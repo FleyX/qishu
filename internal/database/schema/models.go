@@ -3,3 +3,11 @@
 //   sqlc v1.30.0
 
 package schema
+
+type Account struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	Role         string
+	Disabled     int64
+}

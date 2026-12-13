@@ -9,12 +9,177 @@ import (
 	"context"
 )
 
+const activeAccount = `-- name: ActiveAccount :one
+SELECT id, username, password_hash, role, disabled FROM accounts WHERE username = ? AND disabled = 0
+`
+
+func (q *Queries) ActiveAccount(ctx context.Context, username string) (Account, error) {
+	row := q.db.QueryRowContext(ctx, activeAccount, username)
+	var i Account
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Disabled,
+	)
+	return i, err
+}
+
+const addSession = `-- name: AddSession :exec
+INSERT INTO sessions(digest, account_id, created_at, last_seen, idle_ns, lifetime_ns) VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type AddSessionParams struct {
+	Digest     string
+	AccountID  int64
+	CreatedAt  int64
+	LastSeen   int64
+	IdleNs     int64
+	LifetimeNs int64
+}
+
+func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) error {
+	_, err := q.db.ExecContext(ctx, addSession,
+		arg.Digest,
+		arg.AccountID,
+		arg.CreatedAt,
+		arg.LastSeen,
+		arg.IdleNs,
+		arg.LifetimeNs,
+	)
+	return err
+}
+
+const initAdmin = `-- name: InitAdmin :execrows
+INSERT INTO accounts(username, password_hash, role)
+SELECT ?, ?, 'admin' WHERE NOT EXISTS (SELECT 1 FROM accounts)
+`
+
+type InitAdminParams struct {
+	Username     string
+	PasswordHash string
+}
+
+func (q *Queries) InitAdmin(ctx context.Context, arg InitAdminParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, initAdmin, arg.Username, arg.PasswordHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const prune = `-- name: Prune :exec
+DELETE FROM sessions WHERE created_at + lifetime_ns <= CAST(?1 AS INTEGER)
+OR last_seen + idle_ns <= CAST(?1 AS INTEGER)
+`
+
+func (q *Queries) Prune(ctx context.Context, nowNs int64) error {
+	_, err := q.db.ExecContext(ctx, prune, nowNs)
+	return err
+}
+
 const recordVersion = `-- name: RecordVersion :exec
 INSERT INTO schema_versions(version) VALUES (?)
 `
 
 func (q *Queries) RecordVersion(ctx context.Context, version int64) error {
 	_, err := q.db.ExecContext(ctx, recordVersion, version)
+	return err
+}
+
+const revoke = `-- name: Revoke :exec
+DELETE FROM sessions WHERE digest = ?
+`
+
+func (q *Queries) Revoke(ctx context.Context, digest string) error {
+	_, err := q.db.ExecContext(ctx, revoke, digest)
+	return err
+}
+
+const revokeAll = `-- name: RevokeAll :exec
+DELETE FROM sessions WHERE account_id = ?
+`
+
+func (q *Queries) RevokeAll(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, revokeAll, accountID)
+	return err
+}
+
+const sessionAccount = `-- name: SessionAccount :one
+SELECT accounts.id, accounts.username, accounts.password_hash, accounts.role, accounts.disabled FROM accounts JOIN sessions ON accounts.id = sessions.account_id
+WHERE digest = ? AND disabled = 0 AND created_at + lifetime_ns > CAST(?2 AS INTEGER)
+AND last_seen + idle_ns > CAST(?2 AS INTEGER)
+`
+
+type SessionAccountParams struct {
+	Digest string
+	NowNs  int64
+}
+
+func (q *Queries) SessionAccount(ctx context.Context, arg SessionAccountParams) (Account, error) {
+	row := q.db.QueryRowContext(ctx, sessionAccount, arg.Digest, arg.NowNs)
+	var i Account
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.Role,
+		&i.Disabled,
+	)
+	return i, err
+}
+
+const setPassword = `-- name: SetPassword :execrows
+UPDATE accounts SET password_hash = ?1 WHERE id = ?2 AND password_hash = ?3 AND role = ?4 AND disabled = 0
+`
+
+type SetPasswordParams struct {
+	PasswordHash string
+	ID           int64
+	PreviousHash string
+	Role         string
+}
+
+func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setPassword,
+		arg.PasswordHash,
+		arg.ID,
+		arg.PreviousHash,
+		arg.Role,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const tightenSessions = `-- name: TightenSessions :exec
+UPDATE sessions SET idle_ns = min(idle_ns, CAST(?1 AS INTEGER)), lifetime_ns = min(lifetime_ns, CAST(?2 AS INTEGER))
+WHERE idle_ns > CAST(?1 AS INTEGER) OR lifetime_ns > CAST(?2 AS INTEGER)
+`
+
+type TightenSessionsParams struct {
+	IdleNs     int64
+	LifetimeNs int64
+}
+
+func (q *Queries) TightenSessions(ctx context.Context, arg TightenSessionsParams) error {
+	_, err := q.db.ExecContext(ctx, tightenSessions, arg.IdleNs, arg.LifetimeNs)
+	return err
+}
+
+const touch = `-- name: Touch :exec
+UPDATE sessions SET last_seen = ? WHERE digest = ?
+`
+
+type TouchParams struct {
+	LastSeen int64
+	Digest   string
+}
+
+func (q *Queries) Touch(ctx context.Context, arg TouchParams) error {
+	_, err := q.db.ExecContext(ctx, touch, arg.LastSeen, arg.Digest)
 	return err
 }
 

@@ -39,6 +39,15 @@ native 默认允许回环、IPv4 私网、IPv6 唯一本地和链路本地地址
 
 使用规范绝对路径。配置文件须由 Web 账户持有，权限为 0400 或 0600。状态目录须由该账户持有、可读写和进入，权限为 0700 且无默认 ACL。遇到拒绝时核对属主、各级父目录和 ACL，见[启动边界](security.md#web-启动边界)。普通账户运行 go test ./internal/config，ACL 用例需 setfacl 和 getfacl。
 
+## 面板管理员与会话
+
+使用与 Web 相同的普通账户、配置和状态目录。开发时先执行 README 的初始化步骤，再在同一环境运行 make api。未指定状态目录的 mock 只提供外壳与存活检查，账户接口返回 503。native 示例可在 serve 前沿用同样的两个环境变量执行 admin-init。
+
+- 首次运行 `./bin/qishu admin-init owner`。账户名区分大小写，限 1 至 64 个英文字母、数字、点、下划线或连字符。已有任何账户即拒绝初始化。密码为 8 至 72 个 UTF-8 字节，终端隐藏输入，也可从受保护的标准输入读取一行。勿放入命令参数或日志。
+- 忘记密码时先核对状态目录，以 Web 账户运行 `./bin/qishu admin-reset owner`。只允许重置已有且启用的面板管理员。遇到数据库占用时先停 Web，再检查数据库并重试。禁止删除原库重新初始化。
+- 在配置 JSON 中可设 `"idleSeconds":7200`、`"lifetimeSeconds":604800`、`"failureLimit":5`，重启生效。前两项各允许 1 至 31536000 秒，空闲或总时长任一达到即失效。会话保存签发时的两项上限。Web 启动时收紧旧会话上限并清理过期记录，失败则停止启动。放宽策略只影响新会话。失败阈值允许 1 至 100。账户与来源 IP 分别计数，达到阈值后从 1 秒起逐次加倍，上限 64 秒。成功清除对应计数，一小时无失败或重启后清除内存计数。
+- 用两个独立浏览器上下文登录，核对退出仅影响当前会话。刷新 /password，提交当前和新密码，核对两端均需重新登录。再次登录后执行本机重置，复查两端失效。检查登录、改密表单的 Tab、回车、语言与主题。
+
 ## 双服务
 
 仅在隔离 Debian 13 测试机操作。准备专用普通账户 qishu 和同名主组，按上节准备 /etc/qishu/config.json 与 /var/lib/qishu。确认 /run/qishu 未被占用，仅供 systemd 创建和清理。将 bin/qishu 安装为 root 持有的 /usr/local/bin/qishu（0755），将 [两个单元](../deploy/systemd/) 放入 /etc/systemd/system（root 持有，0644），执行 `systemctl daemon-reload`。
@@ -68,7 +77,7 @@ CORE-004、CORE-008 使用本机 Linux Docker Engine 28+、Compose v2 或更新�
 
 ## 验证路径
 
-1. 启动开发双进程，确认 /api/health 经代理返回 ok。切换语言、主题和侧栏，刷新检查偏好。退出两个服务以释放端口。
+1. 启动开发双进程，确认 /api/health 经代理返回 ok。在 5173 端口登录后退出，核对会话接口返回 401。代理须保留浏览器 Host 以便服务端核对 Origin。切换语言、主题和侧栏，刷新检查偏好。退出两个服务以释放端口。
 2. make check 后执行 go test -tags embedded ./...。启动 bin/qishu serve，访问 http://127.0.0.1:7380，确认 HTML、Logo、JS 和 CSS 均可读取。/api/unknown 应返回 JSON 404。
 3. 需要 ARM64 构建时，在生成 web/dist 后运行下列命令。交叉编译无法证明真实机器上的兼容性。
 

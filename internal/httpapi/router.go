@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
+	"qishu/internal/modules/auth"
 	"strings"
 )
 
@@ -19,8 +20,9 @@ func failure(w http.ResponseWriter, status int, code string) {
 	respond(w, status, map[string]any{"error": map[string]string{"code": code}})
 }
 
-func New(assets fs.FS) http.Handler {
+func New(assets fs.FS, service *auth.Service) http.Handler {
 	r := chi.NewRouter()
+	authRoutes(r, service)
 	r.Get("/api/health", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, http.StatusOK, map[string]any{"data": map[string]string{"status": "ok"}})
 	})

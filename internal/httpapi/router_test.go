@@ -8,7 +8,7 @@ import (
 )
 
 func TestRoutes(t *testing.T) {
-	handler := New(fstest.MapFS{"index.html": {Data: []byte("app")}})
+	handler := New(fstest.MapFS{"index.html": {Data: []byte("app")}}, nil)
 	for _, tc := range []struct {
 		method, url string
 		status      int

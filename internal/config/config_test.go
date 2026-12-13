@@ -45,7 +45,7 @@ func TestLoad(t *testing.T) {
 	_, state := fixture(t, `{"mode":"native","listen":"[::1]:8080"}`)
 	c, err := Load()
 	must(t, err)
-	if !reflect.DeepEqual(c, Config{Mode: "native", Listen: "[::1]:8080", DataDir: state}) {
+	if !reflect.DeepEqual(c, Config{IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5, Mode: "native", Listen: "[::1]:8080", DataDir: state}) {
 		t.Fatal(c)
 	}
 	t.Setenv("QISHU_LISTEN", "127.0.0.1:9090")
@@ -60,7 +60,7 @@ func TestLoad(t *testing.T) {
 	}
 	c, err = Load()
 	must(t, err)
-	if !reflect.DeepEqual(c, Config{Mode: "mock", Listen: "127.0.0.1:7380"}) {
+	if !reflect.DeepEqual(c, Config{IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5, Mode: "mock", Listen: "127.0.0.1:7380"}) {
 		t.Fatal(c)
 	}
 	for key, value := range map[string]string{"QISHU_MODE": "secret", "QISHU_LISTEN": "[::1%secret]:80", "QISHU_CONFIG": state + "/secret", "QISHU_DATA_DIR": state + "/secret"} {
@@ -165,5 +165,20 @@ func TestNativeAccess(t *testing.T) {
 	for _, data := range []string{`{"mode":"native","trustedNetworks":[]}`, `{"mode":"native","trustedNetworks":["192.0.2.1/24"]}`, `{"mode":"native","trustedProxies":null}`, `{"mode":"native","trustedProxies":["secret"]}`, `{"trustedProxies":["127.0.0.1/32"]}`, `{"listen":""}`} {
 		fixture(t, data)
 		rejected(t)
+	}
+}
+
+func TestAuthPolicy(t *testing.T) {
+	fixture(t, `{"idleSeconds":3,"lifetimeSeconds":60,"failureLimit":2}`)
+	c, err := Load()
+	must(t, err)
+	if c.IdleSeconds != 3 || c.LifetimeSeconds != 60 || c.FailureLimit != 2 {
+		t.Fatal(c)
+	}
+	for _, bad := range []string{`{"idleSeconds":0}`, `{"lifetimeSeconds":-1}`, `{"failureLimit":101}`} {
+		fixture(t, bad)
+		if _, err = Load(); err == nil {
+			t.Fatal(bad)
+		}
 	}
 }

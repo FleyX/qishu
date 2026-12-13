@@ -10,6 +10,9 @@ import (
 )
 
 type Config struct {
+	IdleSeconds     int            `json:"idleSeconds"`
+	LifetimeSeconds int            `json:"lifetimeSeconds"`
+	FailureLimit    int            `json:"failureLimit"`
 	TrustedNetworks []netip.Prefix `json:"trustedNetworks"`
 	TrustedProxies  []netip.Prefix `json:"trustedProxies"`
 	Listen          string         `json:"listen"`
@@ -26,7 +29,7 @@ func load(uid, euid int) (Config, error) {
 		return Config{}, errors.New("请用同一普通账户直接启动 Web，禁止 root 或切换有效身份")
 	}
 
-	c := Config{Mode: "mock"}
+	c := Config{Mode: "mock", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5}
 	mode, path := os.Getenv("QISHU_MODE"), os.Getenv("QISHU_CONFIG")
 	if mode == "native" {
 		c.Mode = mode
@@ -68,6 +71,9 @@ func load(uid, euid int) (Config, error) {
 }
 
 func (c Config) validate() error {
+	if c.IdleSeconds < 1 || c.LifetimeSeconds < 1 || c.IdleSeconds > 31536000 || c.LifetimeSeconds > 31536000 || c.FailureLimit < 1 || c.FailureLimit > 100 {
+		return errors.New("会话秒数应在 1 到 31536000 之间，失败阈值应在 1 到 100 之间")
+	}
 	if c.Mode != "mock" && c.Mode != "native" {
 		return errors.New("请将 mode 或 QISHU_MODE 设为 mock 或 native")
 	}

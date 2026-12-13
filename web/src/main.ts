@@ -8,11 +8,16 @@ import "element-plus/theme-chalk/base.css";
 import "element-plus/theme-chalk/dark/css-vars.css";
 import "./style.scss";
 import App from "./App.vue";
+import AuthForm from "./features/auth/AuthForm.vue";
 import { i18n } from "./i18n";
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    {
+      path: "/password",
+      component: AuthForm,
+    },
     { path: "/", component: () => import("./Workspace.vue") },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],

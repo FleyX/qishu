@@ -1,0 +1,125 @@
+openapi: 3.0.3
+info: { title: Qishu, version: '1' }
+paths:
+  /api/health:
+    get:
+      responses:
+        '200': &ok
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status]
+                    properties:
+                      status: { type: string, enum: [ok] }
+        default: &error
+          description: 请求失败
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable]
+  /api/csrf:
+    get:
+      responses:
+        '200':
+          description: 当前浏览器写请求凭据
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [csrf]
+                    properties:
+                      csrf: { type: string }
+        default: *error
+  /api/session:
+    get:
+      security: &session [{ cookie: [] }]
+      responses:
+        '200': &user
+          description: 当前面板账户
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [username]
+                    properties:
+                      username: { type: string }
+        '401': *error
+        default: *error
+    post:
+      parameters: &write
+        - { in: header, name: Origin, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '200': *user
+        '400': *error
+        '401': *error
+        '403': *error
+        '429': *error
+        default: *error
+    delete:
+      security: *session
+      parameters: *write
+      responses:
+        '200': *ok
+        '401': *error
+        '403': *error
+        default: *error
+  /api/password:
+    post:
+      security: *session
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password, newPassword]
+              properties:
+                password: { type: string, format: password }
+                newPassword: { type: string, format: password }
+      responses:
+        '200': *ok
+        '400': *error
+        '401': *error
+        '403': *error
+        '429': *error
+        default: *error
+components:
+  securitySchemes:
+    cookie: { type: apiKey, in: cookie, name: __Host-qishu, description: 回环开发使用 qishu }

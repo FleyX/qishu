@@ -4,8 +4,10 @@
 
 ## 内部协议
 
-- 当前仅有 GET /api/health，返回 `{"data":{"status":"ok"}}`。错误使用相应 HTTP 状态与 `{"error":{"code":"not_found"}}`。错误码稳定，用户提示由前端本地化。未知 API 禁止回退 HTML。
-- 新业务接口先定义 OpenAPI 契约，再接入类型生成。REST 负责查询和提交，长操作返回操作 ID，客户端可查询进度与最终结果。
+- 公开存活检查 GET /api/health，返回 `{"data":{"status":"ok"}}`。错误使用相应 HTTP 状态与 `{"error":{"code":"not_found"}}`。错误码稳定，用户提示由前端本地化。未知 API 禁止回退 HTML。
+- 新业务接口先定义 [OpenAPI 契约](openapi.yaml)。在 web 下执行 `pnpm exec openapi-typescript ../docs/openapi.yaml -o src/openapi.d.ts`，make lint 用 --check 拒绝过期类型。
+- GET /api/session 查询本人，POST 登录，DELETE 退出。POST /api/password 校验当前密码并撤销本人全部会话。写操作须带同源 Origin 和 GET /api/csrf 返回的 X-CSRF-Token 值，登录后重新获取。400 参数无效，401 凭据错误或会话失效，403 拒绝访问，429 限流，503 状态不可用。
+- REST 负责查询和提交，长操作返回操作 ID，客户端可查询进度与最终结果。
 - 计划复用 SSE 承载监控、日志、进度和通知。按权限订阅，限制慢消费者缓存，断线后补取快照，不能仅凭事件缺失判断成功。
 - 每项操作传播 context，设置超时并关闭资源。HTTP 断开与取消独立长任务分别处理。结构化 slog 记录操作 ID、目标和结果，遵守脱敏规则。
 

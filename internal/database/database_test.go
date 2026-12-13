@@ -61,7 +61,7 @@ func TestUpgrade(t *testing.T) {
 		must(t, db.Close())
 		v, err := Check(t.Context(), dir)
 		must(t, err)
-		if v != 2 {
+		if v != len(migrations) {
 			t.Fatal(v)
 		}
 	}

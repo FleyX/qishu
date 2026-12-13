@@ -19,6 +19,7 @@ test:
 	cd web && pnpm test
 
 lint:
+	cd web && pnpm exec openapi-typescript ../docs/openapi.yaml -o src/openapi.d.ts --check
 	test -z "$$(gofmt -l $(GOFILES))"
 	go vet ./...
 	cd web && pnpm lint && pnpm exec vue-tsc --noEmit

@@ -30,7 +30,7 @@ func TestHTTPS(t *testing.T) {
 	roots.AddCert(cert.Leaf)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, config.Config{Mode: "native", DataDir: dir}, l) }()
+	go func() { done <- serve(ctx, config.Config{Mode: "native", DataDir: dir}, l, nil) }()
 	defer func() {
 		cancel()
 		if err := <-done; err != nil {

@@ -24,3 +24,23 @@ it("preserves error codes", async () => {
     code: "not_found",
   });
 });
+
+it("distinguishes offline and forbidden responses", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError())
+      .mockResolvedValueOnce(
+        Response.json({ error: { code: "forbidden" } }, { status: 403 }),
+      ),
+  );
+  await expect(request("session")).rejects.toMatchObject({
+    status: 0,
+    code: "offline",
+  });
+  await expect(request("session")).rejects.toMatchObject({
+    status: 403,
+    code: "forbidden",
+  });
+});

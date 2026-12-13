@@ -10,28 +10,35 @@ import (
 	"qishu/internal/config"
 	"qishu/internal/database"
 	"qishu/internal/httpapi"
+	"qishu/internal/modules/auth"
 	"qishu/web"
 	"time"
 )
 
 func Serve(ctx context.Context, c config.Config) error {
+	var service *auth.Service
 	if c.DataDir != "" {
 		db, err := database.Open(ctx, c.DataDir)
 		if err != nil {
 			return err
 		}
 		defer db.Close()
+		service = auth.New(db, c)
+		if err = service.ApplyPolicy(ctx); err != nil {
+			return err
+		}
 	}
+
 	l, err := listen(ctx, c.Listen, (&net.ListenConfig{}).Listen, 250*time.Millisecond)
 	if err != nil {
 		return err
 	}
-	return serve(ctx, c, l)
+	return serve(ctx, c, l, service)
 }
 
-func serve(ctx context.Context, c config.Config, l net.Listener) error {
+func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.Service) error {
 	defer l.Close()
-	s := &http.Server{Addr: c.Listen, Handler: httpapi.Access(c, httpapi.New(web.Assets())), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	s := &http.Server{Addr: c.Listen, Handler: httpapi.Access(c, httpapi.New(web.Assets(), service)), ReadTimeout: 10 * time.Second, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	if c.Mode == "native" && len(c.TrustedProxies) == 0 {
 		cert, err := certificate(c.DataDir, l.Addr().(*net.TCPAddr).IP)
 		if err != nil {

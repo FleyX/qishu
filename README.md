@@ -4,7 +4,7 @@
 
 面向个人 NAS 和 HomeLab 的自托管 Linux 管理面板。首期面向 Debian 13 单机，目标是逐步替代 Cockpit 中常用的存储、共享、任务和系统管理功能。
 
-**当前正在开发 Phase 1 基础运行。** Web 仅允许普通账户启动。可以启动本地 Web 服务，切换主题、语言和导航。概览内容留空。native 默认启用自签名 HTTPS。尚无登录、系统采集或管理能力，仅限隔离测试。健康接口只表示 HTTP 服务能响应。
+**当前正在开发 Phase 1 基础运行。** Web 仅允许普通账户启动。可以启动本地 Web 服务，切换主题、语言和导航。概览内容留空。native 默认启用自签名 HTTPS。支持本机初始化面板管理员、登录和本人改密。尚无系统采集或管理能力，仅限隔离测试。健康接口只表示 HTTP 服务能响应。
 
 ## 本地运行
 
@@ -13,10 +13,12 @@
 ```sh
 make setup
 make build
+export QISHU_DATA_DIR="$(mktemp -d)"
+./bin/qishu admin-init owner
 ./bin/qishu serve
 ```
 
-访问 [本机面板](http://127.0.0.1:7380)，按 Ctrl+C 退出。构建物包含前端资源，运行时无需 Node.js。开发热更新、配置和检查命令见[开发指南](docs/development.md)。
+按提示输入 8 至 72 字节的测试密码。保留临时目录路径，再次启动沿用同一目录。访问 [本机面板](http://127.0.0.1:7380)，按 Ctrl+C 退出。构建物包含前端资源，运行时无需 Node.js。开发热更新、配置和检查命令见[开发指南](docs/development.md)。
 
 ## 设计目标
 

@@ -21,6 +21,9 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 2 && (args[0] == "admin-init" || args[0] == "admin-reset") {
+		return admin(args[1], args[0] == "admin-reset")
+	}
 	if len(args) == 1 {
 		switch args[0] {
 		case "version":
@@ -53,5 +56,5 @@ func run(args []string) error {
 			return app.Serve(ctx, c)
 		}
 	}
-	return fmt.Errorf("usage: qishu serve|helper|db-check|version")
+	return fmt.Errorf("usage: qishu serve|helper|db-check|version|admin-init USER|admin-reset USER")
 }

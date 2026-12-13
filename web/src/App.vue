@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { ref, watchEffect, onUnmounted } from "vue";
+import AuthForm from "./features/auth/AuthForm.vue";
+import { useSession } from "./features/auth/session";
+import { useRoute } from "vue-router";
+import { computed, ref, watchEffect, onUnmounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton, ElIcon, ElConfigProvider } from "element-plus";
 import zh from "element-plus/es/locale/lang/zh-cn";
@@ -13,6 +16,20 @@ import {
   Sunny,
 } from "@element-plus/icons-vue";
 const { t, locale } = useI18n();
+const { user, failure, isPending, refetch, busy, notice, submit } =
+  useSession();
+const route = useRoute();
+const title = computed(() =>
+  isPending.value
+    ? "loading"
+    : failure.value
+      ? "brand"
+      : !user.value
+        ? "login"
+        : route.path === "/password"
+          ? "change"
+          : "home",
+);
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
 const theme = ref(
@@ -30,7 +47,7 @@ function cycleTheme() {
 }
 watchEffect(() => {
   document.documentElement.lang = locale.value;
-  document.title = t("home") + " · " + t("brand");
+  document.title = t(title.value) + " · " + t("brand");
   document.documentElement.classList.toggle(
     "dark",
     theme.value === "dark" || (theme.value === "system" && prefersDark.value),
@@ -49,7 +66,7 @@ watchEffect(() => {
             t("brand")
           }}</strong>
         </div>
-        <nav>
+        <nav v-if="user">
           <RouterLink to="/" :title="t('home')" :aria-label="t('home')"
             ><ElIcon :size="18"><House /></ElIcon
             ><span v-if="!collapsed">{{ t("home") }}</span></RouterLink
@@ -64,7 +81,7 @@ watchEffect(() => {
           :aria-expanded="!collapsed"
           @click="collapsed = !collapsed"
         />
-        <span>{{ t("home") }}</span>
+        <span>{{ t(title) }}</span>
         <div class="tools">
           <ElButton text @click="locale = locale === 'en' ? 'zh-CN' : 'en'">{{
             t("language")
@@ -76,9 +93,48 @@ watchEffect(() => {
             @click="cycleTheme"
             >{{ t(theme) }}</ElButton
           >
+          <template v-if="user">
+            <ElButton
+              text
+              @click="
+                notice = '';
+                $router.push('/password');
+              "
+              >{{ t("change") }}</ElButton
+            >
+            <ElButton text :disabled="busy" @click="submit()"
+              >{{ t("logout") }} · {{ user.username }}</ElButton
+            >
+          </template>
         </div>
       </header>
-      <main><RouterView /></main>
+      <main>
+        <p v-if="isPending" role="status">{{ t("loading") }}</p>
+        <div v-else-if="failure" role="alert">
+          {{ t(failure) }}
+          <ElButton @click="refetch()">{{ t("retry") }}</ElButton>
+        </div>
+        <template v-else>
+          <p v-if="notice" role="alert">{{ t(notice) }}</p>
+          <AuthForm
+            v-if="!user"
+            key="login"
+            :change="false"
+            :busy="busy"
+            @submit="submit"
+          />
+          <RouterView
+            v-else-if="route.path === '/password'"
+            v-slot="{ Component }"
+            ><component
+              :is="Component"
+              :change="true"
+              :busy="busy"
+              @submit="submit"
+          /></RouterView>
+          <RouterView v-else />
+        </template>
+      </main>
     </div>
   </ElConfigProvider>
 </template>
