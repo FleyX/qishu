@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"qishu/internal/config"
 	"qishu/internal/httpapi"
@@ -12,9 +14,31 @@ import (
 )
 
 func Serve(ctx context.Context, c config.Config) error {
-	s := &http.Server{Addr: c.Listen, Handler: httpapi.New(web.Assets()), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	l, err := listen(ctx, c.Listen, (&net.ListenConfig{}).Listen, 250*time.Millisecond)
+	if err != nil {
+		return err
+	}
+	return serve(ctx, c, l)
+}
+
+func serve(ctx context.Context, c config.Config, l net.Listener) error {
+	defer l.Close()
+	s := &http.Server{Addr: c.Listen, Handler: httpapi.Access(c, httpapi.New(web.Assets())), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	if c.Mode == "native" && len(c.TrustedProxies) == 0 {
+		cert, err := certificate(c.DataDir, l.Addr().(*net.TCPAddr).IP)
+		if err != nil {
+			return err
+		}
+		s.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	}
 	result := make(chan error, 1)
-	go func() { result <- s.ListenAndServe() }()
+	go func() {
+		if s.TLSConfig != nil {
+			result <- s.ServeTLS(l, "", "")
+			return
+		}
+		result <- s.Serve(l)
+	}()
 	slog.Info("starting web", "listen", c.Listen, "mode", c.Mode)
 	select {
 	case err := <-result:

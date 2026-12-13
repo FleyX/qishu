@@ -19,9 +19,11 @@
 
 默认普通账户运行 mock，不读取系统配置，也不使用私密目录。QISHU_MODE=native 时默认读取 /etc/qishu/config.json。可用 QISHU_CONFIG 显式指定文件，两个模式都检查指定的文件。最终模式为 native 时状态目录默认 /var/lib/qishu，可用 QISHU_DATA_DIR 指定，mock 也检查显式指定的目录。仅 native 模式探测 Helper，尚无系统采集和持久化。
 
-配置文件为不超过 64 KiB 的 JSON 对象。可选字符串字段 mode 取 mock 或 native，listen 默认 127.0.0.1:7380，仅支持无区域标识的回环 IP 和非零端口。Vite 代理固定指向默认地址。文件校验通过后，非空 QISHU_MODE 和 QISHU_LISTEN 覆盖对应字段。未知键、重复键和无效值会阻止启动。请保留原件，另备有效文件后重新指定路径。
+配置文件为不超过 64 KiB 的 JSON 对象。mode 取 mock 或 native，listen 使用无区域标识的 IP 和非零端口。mock 默认 127.0.0.1:7380，仅限回环 HTTP，Vite 代理指向该地址。native 默认 [::]:7380，双栈系统接受 IPv4 和 IPv6。地址未就绪时从 250 ms 开始加倍退避，最多尝试 6 次，端口占用直接报错。文件校验通过后，非空 QISHU_MODE 和 QISHU_LISTEN 覆盖对应字段。未知键、重复键和无效值会阻止启动。请保留原件，另备有效文件后重新指定路径。
 
-在普通账户下用新的临时目录验证 native 启动。
+native 默认允许回环、IPv4 私网、IPv6 唯一本地和链路本地地址。可用 trustedNetworks 非空 CIDR 数组替换全部默认范围，如 `["127.0.0.1/32","192.0.2.0/24"]`。仅在反代终止 TLS 时设置 trustedProxies，如 `["127.0.0.1/32"]`，同时收窄 listen。见[代理约束](security.md#身份与传输)。
+
+在普通账户下用新的临时目录验证 native 启动。访问 https://127.0.0.1:7380，通过本机 `openssl x509 -in "$base/state/https.pem" -noout -fingerprint -sha256` 核对浏览器证书指纹。
 
 ```sh
 (
@@ -30,6 +32,7 @@
   base=$(mktemp -d)
   mkdir "$base/state"
   printf '%s\n' '{"mode":"native","listen":"127.0.0.1:7380"}' > "$base/config.json"
+  echo "$base"
   QISHU_CONFIG="$base/config.json" QISHU_DATA_DIR="$base/state" ./bin/qishu serve
 )
 ```

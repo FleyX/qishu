@@ -10,9 +10,11 @@ import (
 )
 
 type Config struct {
-	Listen  string `json:"listen"`
-	Mode    string `json:"mode"`
-	DataDir string `json:"-"`
+	TrustedNetworks []netip.Prefix `json:"trustedNetworks"`
+	TrustedProxies  []netip.Prefix `json:"trustedProxies"`
+	Listen          string         `json:"listen"`
+	Mode            string         `json:"mode"`
+	DataDir         string         `json:"-"`
 }
 
 func Load() (Config, error) {
@@ -24,8 +26,11 @@ func load(uid, euid int) (Config, error) {
 		return Config{}, errors.New("请用同一普通账户直接启动 Web，禁止 root 或切换有效身份")
 	}
 
-	c := Config{Listen: "127.0.0.1:7380", Mode: "mock"}
+	c := Config{Mode: "mock"}
 	mode, path := os.Getenv("QISHU_MODE"), os.Getenv("QISHU_CONFIG")
+	if mode == "native" {
+		c.Mode = mode
+	}
 	if mode == "native" && path == "" {
 		path = "/etc/qishu/config.json"
 	}
@@ -39,6 +44,12 @@ func load(uid, euid int) (Config, error) {
 	}
 	if listen := os.Getenv("QISHU_LISTEN"); listen != "" {
 		c.Listen = listen
+	}
+	if c.Listen == "" {
+		c.Listen = "127.0.0.1:7380"
+		if c.Mode == "native" {
+			c.Listen = "[::]:7380"
+		}
 	}
 	if err := c.validate(); err != nil {
 		return Config{}, err
@@ -60,10 +71,22 @@ func (c Config) validate() error {
 	if c.Mode != "mock" && c.Mode != "native" {
 		return errors.New("请将 mode 或 QISHU_MODE 设为 mock 或 native")
 	}
-	// 认证和 TLS 落地前只开放回环地址。
+	for _, networks := range [][]netip.Prefix{c.TrustedNetworks, c.TrustedProxies} {
+		if networks != nil && (len(networks) == 0 || c.Mode != "native") {
+			return errors.New("可信网段和代理仅用于 native，请提供非空 CIDR 数组")
+		}
+		for _, p := range networks {
+			if !p.IsValid() || p.Masked() != p || p.Addr().Is4In6() {
+				return errors.New("请使用规范的 IPv4 或 IPv6 网络前缀")
+			}
+		}
+	}
+	if c.Listen == "" {
+		return nil
+	}
 	addr, err := netip.ParseAddrPort(c.Listen)
-	if err != nil || !addr.Addr().IsLoopback() || addr.Addr().Zone() != "" || addr.Port() == 0 {
-		return errors.New("请将 listen 或 QISHU_LISTEN 设为回环 IP 和非零端口，如 127.0.0.1:7380")
+	if err != nil || addr.Addr().IsMulticast() || (c.Mode == "mock" && !addr.Addr().IsLoopback()) || addr.Addr().Zone() != "" || addr.Port() == 0 {
+		return errors.New("请将 listen 或 QISHU_LISTEN 设为 IP 和非零端口，mock 仅限回环，如 127.0.0.1:7380")
 	}
 	return nil
 }
@@ -93,8 +116,14 @@ func readConfig(path string, uid int, c *Config) error {
 
 	const limit = 64 << 10
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || len(data) > limit || json.Unmarshal(data, c, json.RejectUnknownMembers(true)) != nil {
-		return errors.New("请检查 QISHU_CONFIG 为不超过 64 KiB 的 JSON 对象，仅允许 listen、mode 字符串且键不能重复")
+	var fields map[string]any
+	if err != nil || len(data) > limit || json.Unmarshal(data, &fields) != nil || fields == nil || json.Unmarshal(data, c, json.RejectUnknownMembers(true)) != nil {
+		return errors.New("请检查 QISHU_CONFIG 为不超过 64 KiB 的 JSON 对象，请核对字段、类型及重复键")
+	}
+	for key, value := range fields {
+		if value == nil || (key == "listen" && c.Listen == "") {
+			return errors.New("配置字段不得为 null，listen 不得为空")
+		}
 	}
 	return c.validate()
 }

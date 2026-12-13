@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -44,7 +45,7 @@ func TestLoad(t *testing.T) {
 	_, state := fixture(t, `{"mode":"native","listen":"[::1]:8080"}`)
 	c, err := Load()
 	must(t, err)
-	if c != (Config{Mode: "native", Listen: "[::1]:8080", DataDir: state}) {
+	if !reflect.DeepEqual(c, Config{Mode: "native", Listen: "[::1]:8080", DataDir: state}) {
 		t.Fatal(c)
 	}
 	t.Setenv("QISHU_LISTEN", "127.0.0.1:9090")
@@ -59,7 +60,7 @@ func TestLoad(t *testing.T) {
 	}
 	c, err = Load()
 	must(t, err)
-	if c != (Config{Mode: "mock", Listen: "127.0.0.1:7380"}) {
+	if !reflect.DeepEqual(c, Config{Mode: "mock", Listen: "127.0.0.1:7380"}) {
 		t.Fatal(c)
 	}
 	for key, value := range map[string]string{"QISHU_MODE": "secret", "QISHU_LISTEN": "[::1%secret]:80", "QISHU_CONFIG": state + "/secret", "QISHU_DATA_DIR": state + "/secret"} {
@@ -144,5 +145,25 @@ func TestACLPreserved(t *testing.T) {
 	rejected(t)
 	if read() != before {
 		t.Fatal("default ACL changed")
+	}
+}
+
+func TestNativeAccess(t *testing.T) {
+	fixture(t, `{"trustedNetworks":["192.0.2.0/24"],"trustedProxies":["::1/128"]}`)
+	t.Setenv("QISHU_MODE", "native")
+	c, err := Load()
+	must(t, err)
+	if c.Listen != "[::]:7380" || len(c.TrustedNetworks) != 1 || len(c.TrustedProxies) != 1 {
+		t.Fatal(c)
+	}
+	t.Setenv("QISHU_LISTEN", "192.0.2.1:9443")
+	c, err = Load()
+	must(t, err)
+	if c.Listen != "192.0.2.1:9443" {
+		t.Fatal(c)
+	}
+	for _, data := range []string{`{"mode":"native","trustedNetworks":[]}`, `{"mode":"native","trustedNetworks":["192.0.2.1/24"]}`, `{"mode":"native","trustedProxies":null}`, `{"mode":"native","trustedProxies":["secret"]}`, `{"trustedProxies":["127.0.0.1/32"]}`, `{"listen":""}`} {
+		fixture(t, data)
+		rejected(t)
 	}
 }
