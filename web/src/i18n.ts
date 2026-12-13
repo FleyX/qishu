@@ -261,6 +261,23 @@ export const i18n = createI18n({
       noTasks: "暂无系统级定时器",
       newTask: "新建计划任务",
       taskEditor: "编辑计划任务",
+      editor_retain: "保留版本数（1–100，含现行脚本，保存后裁剪）",
+      editor_empty: "暂无其他脚本版本",
+      editor_versions: "比较历史版本（最近优先）",
+      editor_edit: "继续编辑",
+      editor_reset: "放弃编辑以比较和恢复版本",
+      editor_live: "现行脚本或引用",
+      editor_previous: "所选版本",
+      editor_restoreHint:
+        "恢复只替换脚本，按已保存的计划和身份 {user} 运行，放弃未保存的编辑。",
+      editor_risk:
+        "涉及 root 权限，可控制整个系统。请核对脚本、身份和目标 {name}。",
+      editor_target: "输入完整任务名确认",
+      editor_password: "当前面板密码",
+      editor_restore: "恢复并启用",
+      editor_cleanup: "任务已保存。旧脚本未全部清理，请核查权限及摘要。",
+      restoreTask: "恢复任务脚本",
+      editor_selectUser: "请选择运行身份",
       saveTask: "保存并启用",
       editor_user: "运行用户",
       editor_groups:
@@ -291,7 +308,8 @@ export const i18n = createI18n({
       editor_unavailable: "无法访问 Helper，请检查服务并重试。",
       editor_calendar: "日历语法无效或开机延迟超出 1 至 86400 秒，请检查计划。",
       editor_expired: "计划没有可计算的未来时间。",
-      editor_identity: "没有符合条件的运行身份，请检查本机普通用户。",
+      editor_identity:
+        "请先选择有效的运行身份。若无合适的本机普通用户，可创建普通用户或显式选择 root 并重新认证。",
       editor_reference:
         "请使用 /opt 下 root 持有、公开可读的 .sh 文件，检查父目录权限、链接和 ACL。",
       editor_script: "请检查脚本是否为空、含空字符或超过 32 KiB。",
@@ -300,7 +318,7 @@ export const i18n = createI18n({
       editor_script_changed: "脚本内容或访问权限已变化，请核对原脚本。",
       editor_conflict:
         "名称已占用、任务正在运行，或单元、脚本、身份、启用状态与预期不符。请重新打开并核对。",
-      editor_unsafe: "无法安全写入，请检查目录权限和 ACL。",
+      editor_unsafe: "无法安全写入，请人工核查同名文件、目录权限和 ACL。",
       editor_unknown:
         "结果未知，请人工核对定时器启用与活动状态、服务和脚本，再决定是否重试。",
       editor_removed: "保存失败，已撤销新单元和启用链接，请检查 systemd。",
@@ -700,6 +718,25 @@ export const i18n = createI18n({
       noTasks: "No system timers",
       newTask: "New scheduled task",
       taskEditor: "Edit scheduled task",
+      editor_retain:
+        "Versions to keep (1–100 including current, pruned on save)",
+      editor_empty: "No other script versions",
+      editor_versions: "Compare versions (newest first)",
+      editor_edit: "Continue editing",
+      editor_reset: "Discard edits to compare and restore versions",
+      editor_live: "Current script or reference",
+      editor_previous: "Selected version",
+      editor_restoreHint:
+        "Restore replaces only the script and discards unsaved edits. The saved schedule and account {user} apply.",
+      editor_risk:
+        "Root access allows full control of the system. Review the script, account and target {name}.",
+      editor_target: "Type the full timer name to confirm",
+      editor_password: "Current panel password",
+      editor_restore: "Restore and enable",
+      editor_cleanup:
+        "Task saved. Some expired scripts remain. Check permissions and digests.",
+      restoreTask: "Restore task script",
+      editor_selectUser: "Select a run-as user",
       saveTask: "Save and enable",
       editor_user: "Run as",
       editor_groups:
@@ -733,7 +770,7 @@ export const i18n = createI18n({
         "Check the calendar syntax or use a boot delay of 1 to 86400 seconds.",
       editor_expired: "No future occurrence could be calculated.",
       editor_identity:
-        "Check local regular accounts. No valid identity selected.",
+        "Select a valid run-as user. If no regular account is eligible, create one or explicitly select root and reauthenticate.",
       editor_reference:
         "Use a root-owned, readable .sh file under /opt. Check permissions, links and ACLs.",
       editor_script:
@@ -747,7 +784,7 @@ export const i18n = createI18n({
       editor_conflict:
         "Name taken, job running, or units, script, identity or enablement changed. Reopen and compare.",
       editor_unsafe:
-        "Cannot write safely. Check directory permissions and ACLs.",
+        "Cannot write safely. Check for existing files, directory permissions and ACLs.",
       editor_unknown:
         "Outcome unknown. Check timer activation and enablement, service and script before retrying.",
       editor_removed:

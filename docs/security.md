@@ -16,7 +16,7 @@ Helper 只接受 qishu 账户，Web 只信任 root 对端，双方通过 Linux S
 
 任务查询使用同一端点，单帧最多 300 字节，格式为 `task <timer> <id>\n`，查摘要时 id 留空，保留分隔空格。只接受定时器单元名及 32 位小写十六进制执行 ID，拒绝路径、其他参数及多帧。Helper 从系统总线复核单元名、加载状态和实际目标，调用固定的 /usr/bin/journalctl，限制参数、时间和输出。摘要仅使用 PID 1 的单元事件及 systemd 服务属性。日志同时匹配受信的 _SYSTEMD_UNIT 和 _SYSTEMD_INVOCATION_ID，在 Helper 内只放行有限的状态和进度行，其余整行隐藏。Web 先核对保留期内的执行归属，再复核返回的目标服务。原始日志仍由主机管理。
 
-同一端点另接受 [计划任务编辑](development.md#计划任务编辑) 的 open、preview、save，JSON 单帧最多 256 KiB，拒绝未知字段。Web 核实管理员、来源和 CSRF，Helper 独立核实对端、文件、身份和参数。串行执行。Web 在请求帧中附带绝对截止时间，最多 20 秒，包含套接字排队时间。Helper 拒绝过期、缺少期限或超出上限的请求，失败恢复另限 12 秒。只调用固定的 systemd-analyze 和 systemctl 子命令，脚本只由 systemd 以普通身份执行。保存按 L2 确认并先审计意图，再记录结果。系统和数据库无法原子提交，只有 pending 时按未知处理。不得将 qishu 专用身份分配给计划任务或其他服务。
+同一端点另接受 [计划任务编辑](development.md#计划任务编辑) 的 open、preview、compare、save，JSON 单帧最多 256 KiB，拒绝未知字段。Web 核实管理员、来源和 CSRF，Helper 独立核实对端、文件、身份和参数。串行执行。Web 在请求帧中附带绝对截止时间，最多 20 秒，包含套接字排队时间。Helper 拒绝过期、缺少期限或超出上限的请求，失败恢复另限 12 秒。只调用固定的 systemd-analyze 和 systemctl 子命令，脚本只由 systemd 执行。普通保存按 L2 确认，授权 root、编辑现行 root 任务（含降权）及恢复 root 版本按 L3 逐次核对完整任务名和当前密码，沿用登录限流。Web 仅将认证通过的目标名交给 Helper，不转发密码。Helper 复核原身份、新身份、版本标记及目标，拒绝普通请求越权。变更先审计意图，再记录结果。系统和数据库无法原子提交，只有 pending 时按未知处理。不得将 qishu 专用身份分配给计划任务或其他服务。
 
 ## 身份与传输
 

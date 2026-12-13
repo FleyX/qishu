@@ -335,11 +335,13 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call(logs, "", 403, "forbidden")
 	call(history+"&timer=x.timer", "", 400, "invalid_request")
 	call("tasks", "{}", 405, "method_not_allowed")
-	for _, action := range []string{"open", "preview", "save"} {
+	for _, action := range []string{"open", "preview", "compare", "save"} {
 		call("tasks/editor", `{"action":"`+action+`","draft":{"script":"synthetic-private"}}`, 403, "forbidden")
 	}
 	call("monitor", "", 200, "points")
 	token, csrf = ownerToken, ownerCSRF
+	call("tasks/editor", `{"action":"save","confirmed":true,"draft":{"name":"qishu-demo.timer","user":"root"}}`, 400, "confirmation_required")
+	call("tasks/editor", `{"action":"save","authorizedTarget":"qishu-demo.timer"}`, 400, "invalid_request")
 	call("tasks/editor", `{"action":"open"}`, 503, "editor_unavailable")
 	if strings.Contains(call("audit", "", 200, "taskEditor"), "synthetic-private") {
 		t.Fatal("task content in audit")

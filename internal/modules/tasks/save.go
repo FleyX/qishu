@@ -15,19 +15,21 @@ func Edit(ctx context.Context, q Request) Result {
 		return preview(ctx, d)
 	}
 	r := Result{Code: "invalid"}
-	if q.Action != "open" && (q.Action != "save" || !q.Confirmed || !ValidName.MatchString(d.Name)) {
+	if q.Action != "open" && (!ValidName.MatchString(d.Name) || q.Action != "compare" && (q.Action != "save" || !q.Confirmed)) {
 		return r
 	}
-	if q.Action == "save" && (d.User == "root" || d.User == "qishu") {
+	if q.Action == "save" && (!authorized(q, Draft{}) || d.User == "" || d.User == "qishu") {
 		return Result{Code: "identity"}
 	}
 	users := accounts()
 	if users == nil {
 		return Result{Code: "unavailable"}
 	}
-	if q.Action == "open" {
+	if q.Action == "open" || q.Action == "compare" {
 		for u := range users {
-			r.Users = append(r.Users, u)
+			if u != "root" {
+				r.Users = append(r.Users, u)
+			}
 		}
 		sort.Strings(r.Users)
 		if d.Name != "" {
@@ -41,26 +43,20 @@ func Edit(ctx context.Context, q Request) Result {
 			if !verified(ctx, current, true) {
 				return Result{Code: "conflict"}
 			}
+			if q.Action == "compare" {
+				if d.Revision != current.Revision {
+					return Result{Code: "conflict"}
+				}
+				body, ok := selected(current, q.Version)
+				if !ok {
+					return Result{Code: "script_changed"}
+				}
+				current.Script = body
+			}
 			r.Draft = current
 		}
 		r.Code = "ok"
 		return r
-	}
-	if users[d.User] == "" {
-		return Result{Code: "identity"}
-	}
-	if p := preview(ctx, d); p.Code != "ok" {
-		return p
-	}
-	ext := ""
-	if d.Reference != "" {
-		var ok bool
-		ext, ok = external(d.Reference)
-		if !ok || d.Script != "" {
-			return Result{Code: "reference"}
-		}
-	} else if strings.TrimSpace(d.Script) == "" || len(d.Script) > 32768 || strings.ContainsRune(d.Script, 0) {
-		return Result{Code: "script"}
 	}
 	old := Draft{}
 	if d.Revision != "" {
@@ -80,10 +76,47 @@ func Edit(ctx context.Context, q Request) Result {
 			}
 		}
 	}
-	d.Revision = revision(d, users[d.User], ext)
-	r.Code = publish(ctx, d, old, users)
+	if !authorized(q, old) {
+		return Result{Code: "identity"}
+	}
+	if q.Version != "" {
+		body, ok := selected(old, q.Version)
+		if !ok {
+			return Result{Code: "script_changed"}
+		}
+		d = old
+		d.Script = body
+		d.Reference = ""
+	}
+	if d.Retain < 0 || d.Retain > 100 {
+		return r
+	}
+	expired := indexVersions(&d, old)
+	if users[d.User] == "" {
+		return Result{Code: "identity"}
+	}
+	if p := preview(ctx, d); p.Code != "ok" {
+		return p
+	}
+	ext := ""
+	if d.Reference != "" {
+		var ok bool
+		ext, ok = external(d.Reference)
+		if !ok || d.Script != "" {
+			return Result{Code: "reference"}
+		}
+	} else if strings.TrimSpace(d.Script) == "" || len(d.Script) > 32768 || strings.ContainsRune(d.Script, 0) {
+		return Result{Code: "script"}
+	}
+	d.Revision = revision(d, users[d.User], ext+scriptIdentity(d))
+	r.Code = publish(ctx, &d, old, users)
 	if r.Code == "ok" {
 		r.Draft = d
+		for _, id := range expired {
+			if _, ok := selected(old, id); !ok || os.Remove(versionPath(old.Name, id)) != nil {
+				r.CleanupPending = true
+			}
+		}
 	}
 	return r
 }
@@ -131,7 +164,8 @@ func idle(p map[string]string) bool {
 	return known && job == "" && (p["ActiveState"] == "inactive" || p["ActiveState"] == "failed") && p["MainPID"] == "0" && p["ControlPID"] == "0"
 }
 
-func publish(ctx context.Context, d, old Draft, users map[string]string) (result string) {
+func publish(ctx context.Context, next *Draft, old Draft, users map[string]string) (result string) {
+	d := *next
 	const wants = units + "timers.target.wants"
 	link := wants + "/" + d.Name
 	if ctx.Err() != nil {
@@ -158,15 +192,38 @@ func publish(ctx context.Context, d, old Draft, users map[string]string) (result
 	} else if !absent(link) {
 		return "conflict"
 	}
+	if old.Name != "" && !verified(ctx, old, true) {
+		return "conflict"
+	}
+	var staged os.FileInfo
 	if d.Reference == "" {
 		// 面板配置和脚本共用部署目录，不接管不可信的父级或修改已有权限。
 		if !trusted(filepath.Dir(scripts)) || (absent(scripts) && os.Mkdir(scripts, 0700) != nil) || !trusted(scripts) {
 			return "unsafe"
 		}
-		if absent(d.path()) && !replace(d.path(), "", d.Script) {
-			return "unsafe"
+		indexed := false
+		for _, id := range versions(old) {
+			if versionPath(old.Name, id) == d.path() {
+				indexed = true
+				break
+			}
 		}
-		if v, ok := readFile(d.path()); !ok || v != d.Script {
+		// 不接管同名孤立文件，也不自动重建已丢失的历史。
+		if !indexed {
+			if !writeFile(d.path(), "", d.Script, &staged) {
+				return "unsafe"
+			}
+			if staged == nil {
+				return "unknown"
+			}
+			d.Revision = revision(d, users[d.User], scriptIdentity(d))
+			*next = d
+		}
+		if staged != nil {
+			if !unchanged(d.path(), d.Script, staged) {
+				return "unknown"
+			}
+		} else if v, ok := readFile(d.path()); !ok || v != d.Script {
 			return "unsafe"
 		}
 	}
@@ -211,9 +268,24 @@ func publish(ctx context.Context, d, old Draft, users map[string]string) (result
 			if !verified(ctx, old, false) || !ctl("start", old.Name) || !verified(ctx, old, true) {
 				return
 			}
+			if staged != nil && !idle(show(ctx, d.service())) {
+				return
+			}
 			result = "restored"
 		} else if absent(link) && absent(units+d.Name) && absent(units+d.service()) {
+			if staged != nil {
+				for _, name := range []string{d.Name, d.service()} {
+					state, ok := run(ctx, "systemctl", "show", "-p", "LoadState", "--value", name)
+					if !ok || state != "not-found" {
+						return
+					}
+				}
+			}
 			result = "removed"
+		}
+		// 只有原索引与双单元已恢复，或新任务已完全撤回，才可移除本次暂存版本。
+		if staged != nil && result != "unknown" && (!unchanged(d.path(), d.Script, staged) || os.Remove(d.path()) != nil) {
+			result = "unknown"
 		}
 	}()
 	if old.Name != "" && (!ctl("stop", d.Name) || !idle(show(ctx, d.service()))) {

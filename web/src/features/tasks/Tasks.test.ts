@@ -151,7 +151,17 @@ it.each(["tester", "", null])("handles editor accounts %j", async (account) => {
     await flushPromises();
     if (!account) {
       expect(page.text()).toContain(i18n.global.t("editor_identity"));
-      expect(page.find("form").exists()).toBe(false);
+      const editor = page.getComponent(Editor);
+      expect(editor.get("select").element.value).toBe("");
+      expect(editor.find("input[type=password]").exists()).toBe(false);
+      await editor.get("form").trigger("submit");
+      await flushPromises();
+      await editor.findAll("input[type=checkbox]").at(-1)!.setValue(true);
+      expect(
+        editor.findAll("button").at(-1)!.attributes("disabled"),
+      ).toBeDefined();
+      await editor.get("select").setValue("root");
+      expect(editor.find("input[type=password]").exists()).toBe(true);
       return;
     }
     expect(page.text()).toContain(i18n.global.t("editor_groups"));
@@ -235,3 +245,71 @@ it.each(["admin", "reader"])(
     }
   },
 );
+
+it.each([[], ["tester"]].map((users) => ({ users })))(
+  "protects root recovery with accounts $users",
+  async ({ users }) => {
+    const { page, fetch, router, close } = await setup(false, "admin");
+    const name = "qishu-demo.timer",
+      version = "r" + "b".repeat(64);
+    const draft = {
+      name,
+      user: "root",
+      script: "current",
+      history: "r" + "a".repeat(64) + "," + version,
+      retain: 20,
+      calendar: "daily",
+      boot: 0,
+      reference: "",
+      persistent: false,
+      revision: "first",
+    };
+    try {
+      await flushPromises();
+      fetch.mockImplementation(async (path: string, init?: RequestInit) => {
+        if (path === "/api/csrf")
+          return Response.json({ data: { csrf: "synthetic" } });
+        const q = JSON.parse(String(init?.body));
+        expect(q.password).toBeUndefined();
+        return Response.json({
+          data: {
+            code: "ok",
+            users,
+            times: ["2090"],
+            zone: "UTC",
+            draft:
+              q.action === "compare" ? { ...draft, script: "previous" } : draft,
+          },
+        });
+      });
+      await router.push("/tasks?editor=" + name);
+      await flushPromises();
+      const editor = page.getComponent(Editor);
+      await editor.get("form").trigger("submit");
+      await flushPromises();
+      await editor.findAll("select").at(-1)!.setValue(version);
+      await flushPromises();
+      expect(editor.findAll("pre").map((p) => p.text())).toEqual([
+        "current",
+        "previous",
+      ]);
+      await editor.get("input[type=password]").setValue("synthetic");
+      if (users.length) await editor.get("select").setValue("tester");
+      else await editor.get("textarea").setValue("edited");
+      expect(editor.find("pre").exists()).toBe(false);
+      expect(
+        (editor.get("input[type=password]").element as HTMLInputElement).value,
+      ).toBe("");
+      expect(
+        editor.findAll("button").at(-1)!.attributes("disabled"),
+      ).toBeDefined();
+    } finally {
+      close();
+    }
+  },
+);
+
+it("translates the restore audit action", () => {
+  for (const locale of ["zh-CN", "en"] as const)
+    expect(i18n.global.te("restoreTask", locale)).toBe(true);
+});

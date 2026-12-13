@@ -15,6 +15,7 @@ const props = defineProps<{ name: string }>();
 const { t, te } = useI18n();
 const client = useQueryClient();
 const form = ref<Query["draft"]>({
+  retain: 20,
   name: props.name,
   user: "",
   calendar: "daily",
@@ -29,6 +30,42 @@ const users = ref<string[]>(),
   notice = ref(""),
   confirmed = ref(false),
   reference = ref(false);
+const saved = ref<Result["draft"]>();
+const version = ref(""),
+  compared = ref(""),
+  password = ref(""),
+  confirmName = ref("");
+const privileged = computed(
+  () =>
+    form.value.user === "root" ||
+    saved.value?.user === "root" ||
+    version.value.startsWith("r"),
+);
+const history = computed(
+  () =>
+    saved.value?.history?.split(",").slice(saved.value.reference ? 0 : 1) ?? [],
+);
+function resetConfirmation() {
+  confirmed.value = false;
+  password.value = "";
+  confirmName.value = "";
+}
+watch(
+  version,
+  () => {
+    compared.value = "";
+    resetConfirmation();
+  },
+  { flush: "sync" },
+);
+function load(d: Result["draft"]) {
+  saved.value = { ...d };
+  form.value = { ...d, retain: d.retain ?? 20 };
+  reference.value = !!d.reference;
+  kind.value = d.boot ? "boot" : "custom";
+  seconds.value = d.boot || 60;
+  version.value = "";
+}
 const preview = ref<Result>();
 const kinds = ["minute", "hour", "day", "week", "month", "custom", "boot"];
 const kind = ref("day"),
@@ -63,10 +100,22 @@ const draft = computed(() => ({
   reference: reference.value ? form.value.reference : "",
   script: reference.value ? "" : form.value.script,
 }));
+const changed = computed(
+  () =>
+    saved.value &&
+    (draft.value.user !== saved.value.user ||
+      draft.value.calendar !== saved.value.calendar ||
+      draft.value.boot !== saved.value.boot ||
+      draft.value.persistent !== saved.value.persistent ||
+      draft.value.script !== saved.value.script ||
+      draft.value.reference !== saved.value.reference ||
+      draft.value.retain !== (saved.value.retain ?? 20)),
+);
 watch(
   draft,
   () => {
-    confirmed.value = false;
+    resetConfirmation();
+    version.value = "";
     notice.value = "";
   },
   { flush: "sync" },
@@ -79,17 +128,22 @@ watch(
   { flush: "sync" },
 );
 async function send(action: Query["action"]) {
-  if (busy.value) return;
+  if (busy.value || (action === "save" && !form.value.user)) return;
   busy.value = true;
   notice.value = "";
   if (action === "preview") preview.value = undefined;
   const body: Query = {
     action,
     draft:
-      action === "preview"
+      action === "preview" || action === "compare"
         ? { ...draft.value, script: "", reference: "" }
         : draft.value,
     confirmed: confirmed.value,
+    version:
+      action === "compare" || action === "save" ? version.value : undefined,
+    ...(action === "save" && privileged.value
+      ? { password: password.value, confirmName: confirmName.value }
+      : {}),
   };
   try {
     const r = await request<Result>("tasks/editor", await write(body));
@@ -102,21 +156,31 @@ async function send(action: Query["action"]) {
     if (action === "open") {
       users.value = r.users ?? [];
       if (props.name) {
-        form.value = r.draft;
-        reference.value = !!r.draft.reference;
-        kind.value = r.draft.boot ? "boot" : "custom";
-        seconds.value = r.draft.boot || 60;
+        load(r.draft);
       } else form.value.user = users.value[0] ?? "";
     } else if (action === "preview") preview.value = r;
+    else if (action === "compare") compared.value = r.draft.script;
     else {
-      form.value.revision = r.draft.revision;
+      load(r.draft);
       confirmed.value = false;
-      notice.value = "editor_saved";
+      notice.value = r.cleanupPending ? "editor_cleanup" : "editor_saved";
       await client.invalidateQueries({ queryKey: ["tasks"] });
     }
   } catch (e) {
-    if (e instanceof ApiError && [401, 403].includes(e.status)) {
+    if (
+      e instanceof ApiError &&
+      [
+        "invalid_credentials",
+        "confirmation_required",
+        "rate_limited",
+        "invalid_request",
+      ].includes(e.code)
+    )
+      notice.value = message(e);
+    else if (e instanceof ApiError && [401, 403].includes(e.status)) {
       users.value = undefined;
+      saved.value = undefined;
+      compared.value = "";
       form.value.script = "";
       form.value.reference = "";
       notice.value = message(e);
@@ -128,6 +192,7 @@ async function send(action: Query["action"]) {
       notice.value = e.code;
     } else notice.value = action === "save" ? "editor_unknown" : message(e);
   } finally {
+    if (action === "save") resetConfirmation();
     busy.value = false;
   }
 }
@@ -141,8 +206,8 @@ onMounted(() => send("open"));
     <ElButton v-if="!busy && !users" @click="send('open')">{{
       t("retry")
     }}</ElButton>
-    <p v-if="users && !users.length" role="alert">{{ t("editor_identity") }}</p>
-    <form v-else-if="users" @submit.prevent="send('preview')">
+    <p v-if="users && !form.user" role="alert">{{ t("editor_identity") }}</p>
+    <form v-if="users" @submit.prevent="send('preview')">
       <fieldset :disabled="busy">
         <label
           >{{ t("taskName")
@@ -154,8 +219,12 @@ onMounted(() => send("open"));
         /></label>
         <label
           >{{ t("editor_user")
-          }}<select v-model="form.user">
+          }}<select v-model="form.user" required>
+            <option v-if="!users.length" value="" disabled>
+              {{ t("editor_selectUser") }}
+            </option>
             <option v-for="u in users" :key="u">{{ u }}</option>
+            <option value="root">root</option>
           </select></label
         >
         <p>{{ t("editor_groups") }}</p>
@@ -229,14 +298,82 @@ onMounted(() => send("open"));
             :rows="5"
             spellcheck="false"
         /></label>
+        <label
+          >{{ t("editor_retain")
+          }}<input
+            type="number"
+            min="1"
+            max="100"
+            required
+            v-model="form.retain"
+        /></label>
+        <div v-if="saved">
+          <p v-if="!history.length">{{ t("editor_empty") }}</p>
+          <template v-else>
+            <label
+              >{{ t("editor_versions") }}
+              <select
+                :disabled="changed"
+                v-model="version"
+                @change="version && send('compare')"
+              >
+                <option value="">{{ t("editor_edit") }}</option>
+                <option v-for="(id, i) in history" :key="id" :value="id">
+                  {{ i + 1 }} · {{ id.slice(1, 17) }}
+                  {{ id.startsWith("r") ? "(root)" : "" }}
+                </option>
+              </select></label
+            >
+            <ElButton v-if="changed" @click="load(saved)">{{
+              t("editor_reset")
+            }}</ElButton>
+            <template v-if="compared">
+              <div class="compare">
+                <div>
+                  {{ t("editor_live") }}
+                  <pre tabindex="0">{{ saved.reference || saved.script }}</pre>
+                </div>
+                <div>
+                  {{ t("editor_previous") }}
+                  <pre tabindex="0">{{ compared }}</pre>
+                </div>
+              </div>
+              <p>{{ t("editor_restoreHint", { user: saved.user }) }}</p>
+            </template></template
+          >
+        </div>
+        <div v-if="privileged">
+          <p>{{ t("editor_risk", { name: form.name }) }}</p>
+          <label
+            >{{ t("editor_target")
+            }}<ElInput v-model="confirmName" autocomplete="off"
+          /></label>
+          <label
+            >{{ t("editor_password")
+            }}<ElInput
+              type="password"
+              v-model="password"
+              autocomplete="current-password"
+          /></label>
+        </div>
         <ElCheckbox v-model="confirmed" :disabled="!preview">{{
           t("editor_confirm", { user: form.user })
         }}</ElCheckbox>
         <ElButton
           type="primary"
-          :disabled="!preview || !confirmed || busy"
+          :disabled="
+            !form.user ||
+            !preview ||
+            !confirmed ||
+            busy ||
+            (!!version && !compared) ||
+            (privileged && (!password || confirmName !== form.name)) ||
+            !form.retain ||
+            form.retain < 1 ||
+            form.retain > 100
+          "
           @click="send('save')"
-          >{{ t("saveTask") }}</ElButton
+          >{{ t(version ? "editor_restore" : "saveTask") }}</ElButton
         >
       </fieldset>
     </form>
@@ -244,6 +381,20 @@ onMounted(() => send("open"));
   </section>
 </template>
 <style scoped>
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+pre {
+  max-height: 240px;
+  overflow: auto;
+  background: var(--el-fill-color-light);
+  padding: 8px;
+}
+fieldset > div {
+  min-width: 0;
+}
 section {
   max-width: 760px;
   margin-block: 16px;

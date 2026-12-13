@@ -590,12 +590,17 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "open" | "preview" | "save";
+                        action: "open" | "preview" | "compare" | "save";
+                        version?: string;
+                        confirmName?: string;
+                        password?: string;
                         confirmed: boolean;
                         draft: {
                             name: string;
                             user: string;
                             calendar: string;
+                            readonly history?: string;
+                            retain?: number;
                             boot: number;
                             persistent: boolean;
                             script: string;
@@ -616,10 +621,13 @@ export interface paths {
                             data: {
                                 /** @enum {string} */
                                 code: "ok";
+                                cleanupPending?: boolean;
                                 draft: {
                                     name: string;
                                     user: string;
                                     calendar: string;
+                                    readonly history?: string;
+                                    retain?: number;
                                     boot: number;
                                     persistent: boolean;
                                     script: string;

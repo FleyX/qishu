@@ -47,7 +47,7 @@ internal/database 使用 SQLite 与 sqlc，见[数据库升级与恢复](databas
 
 owner 取 managed、external、unknown。active 和 boot 保留 systemd 状态，另用 na、unknown、readFailed 表示不适用、未知、读取失败，活动状态 failed 表示单元失败。schedule 和 nextState 取 known、na、unknown、failed，分别限定 rules 和 next。无已知时间时省略 next。清单不含脚本，不提供任务事件主题。
 
-管理员 POST /api/tasks/editor 使用同源 CSRF 和单帧 JSON（最多 256 KiB）。users 和 times 无结果时均返回空数组。open 获取普通用户名列表，指定 name 时还返回可编辑配置和 revision。preview 校验 calendar 或 boot 秒数，返回主机时区和最多五个原生时间字符串。save 要求 confirmed，创建时 revision 为空，编辑时必须回传读取基线。响应前复核管理员会话。400 拒绝参数、计划、身份和引用，409 表示冲突或无法安全修改，503 表示不可用、已撤销、已恢复或结果未知。后者按 [恢复步骤](development.md#计划任务编辑) 核实，禁止自动重试。
+管理员 POST /api/tasks/editor 使用同源 CSRF 和单帧 JSON（最多 256 KiB）。users 和 times 无结果时均返回空数组。open 获取普通用户名列表，空数组时允许显式选择 root，新建不预选 root，save 不接受空身份。open 指定 name 时还返回可编辑配置和 revision。preview 校验 calendar 或 boot 秒数，返回主机时区和最多五个原生时间字符串。save 要求 confirmed，创建时 revision 为空，编辑时必须回传读取基线。draft.retain 为每任务保留数（1 至 100，默认 20），只读 history 为逗号分隔的版本标识，按最近使用排序，每项为 r（曾以 root 使用）或 n 加 SHA-256 小写十六进制摘要。compare 传 name、revision 和顶层 version，返回 draft.script 供比较。save 带 version 时只恢复该脚本。涉及 root 另传 confirmName 和 password。cleanupPending 为真表示保存成功但需人工核对过期文件。响应前复核管理员会话。400 拒绝参数、计划、身份和引用，409 表示冲突或无法安全修改，503 表示不可用、已撤销、已恢复或结果未知。后者按 [恢复步骤](development.md#计划任务编辑) 核实，禁止自动重试。
 
 ## ALERT-002 外部通知渠道
 

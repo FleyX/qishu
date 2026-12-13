@@ -2,7 +2,7 @@
 
 ## 当前链路
 
-`cmd/qishu` 分发子命令。serve 通过 internal/config 校验普通账户身份、加载配置文件与环境变量并检查私密目录，交给 internal/app 管理 HTTP 生命周期。internal/httpapi 区分 API、静态资源与前端路由。开发时 Vite 代理 API，构建时通过 embedded 标签把 web/dist 放入二进制。helper 独立监听 /run/qishu/helper.sock，支持自身端点诊断、受限的任务执行证据查询和普通用户计划任务编辑。native Web 通过 internal/helper 探测能力，直接通过系统总线读取定时器清单。Web 核验管理员权限后通过 Helper 打开、预览或保存任务。Helper 离线不阻断 HTTP，历史可回看已保存的摘要，日志和编辑不可用。
+`cmd/qishu` 分发子命令。serve 通过 internal/config 校验普通账户身份、加载配置文件与环境变量并检查私密目录，交给 internal/app 管理 HTTP 生命周期。internal/httpapi 区分 API、静态资源与前端路由。开发时 Vite 代理 API，构建时通过 embedded 标签把 web/dist 放入二进制。helper 独立监听 /run/qishu/helper.sock，支持自身端点诊断、受限的任务执行证据查询和计划任务编辑及脚本版本恢复。native Web 通过 internal/helper 探测能力，直接通过系统总线读取定时器清单。Web 核验管理员权限后通过 Helper 打开、预览或保存任务。Helper 离线不阻断 HTTP，历史可回看已保存的摘要，日志和编辑不可用。
 
 ## 目标链路
 

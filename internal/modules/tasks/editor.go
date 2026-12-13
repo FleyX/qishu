@@ -17,6 +17,8 @@ import (
 )
 
 type Draft struct {
+	History    string `json:"history,omitempty"`
+	Retain     int    `json:"retain,omitempty"`
 	Name       string `json:"name"`
 	User       string `json:"user"`
 	Calendar   string `json:"calendar"`
@@ -27,16 +29,19 @@ type Draft struct {
 	Revision   string `json:"revision"`
 }
 type Request struct {
-	Action    string `json:"action"`
-	Draft     Draft  `json:"draft"`
-	Confirmed bool   `json:"confirmed"`
+	Version          string `json:"version,omitempty"`
+	AuthorizedTarget string `json:"authorizedTarget,omitempty"`
+	Action           string `json:"action"`
+	Draft            Draft  `json:"draft"`
+	Confirmed        bool   `json:"confirmed"`
 }
 type Result struct {
-	Code  string   `json:"code"`
-	Users []string `json:"users"`
-	Zone  string   `json:"zone"`
-	Times []string `json:"times"`
-	Draft Draft    `json:"draft"`
+	CleanupPending bool     `json:"cleanupPending,omitempty"`
+	Code           string   `json:"code"`
+	Users          []string `json:"users"`
+	Zone           string   `json:"zone"`
+	Times          []string `json:"times"`
+	Draft          Draft    `json:"draft"`
 }
 
 var (
@@ -55,7 +60,9 @@ func accounts() map[string]string {
 	if err != nil {
 		return nil
 	}
-	return localAccounts(string(b), web, user.LookupId)
+	users := localAccounts(string(b), web, user.LookupId)
+	users["root"] = "0:0"
+	return users
 }
 
 func localAccounts(passwd string, web *user.User, lookup func(string) (*user.User, error)) map[string]string {

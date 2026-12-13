@@ -163,12 +163,12 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			ok("status", "ok")
 			return
 		case r.URL.Path == "/api/tasks/editor":
-			var q tasks.Request
+			var q auth.TaskChange
 			if !decodeBody(r, &q, 256<<10) {
 				authError(w, auth.Invalid)
 				return
 			}
-			out, err := s.TaskEditor(ctx, token, q)
+			out, err := s.TaskEditor(ctx, token, source, q)
 			if err != nil {
 				authError(w, err)
 				return

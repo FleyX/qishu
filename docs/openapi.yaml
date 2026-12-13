@@ -211,7 +211,10 @@ paths:
               type: object
               required: [action, draft, confirmed]
               properties:
-                action: { type: string, enum: [open, preview, save] }
+                action: { type: string, enum: [open, preview, compare, save] }
+                version: { type: string }
+                confirmName: { type: string }
+                password: { type: string, writeOnly: true }
                 confirmed: { type: boolean }
                 draft: &draft
                   type: object
@@ -220,6 +223,8 @@ paths:
                     name: { type: string }
                     user: { type: string }
                     calendar: { type: string }
+                    history: { type: string, readOnly: true }
+                    retain: { type: integer, minimum: 1, maximum: 100 }
                     boot: { type: integer }
                     persistent: { type: boolean }
                     script: { type: string }
@@ -239,6 +244,7 @@ paths:
                     required: [code, draft, users, zone, times]
                     properties:
                       code: { type: string, enum: [ok] }
+                      cleanupPending: { type: boolean }
                       draft: *draft
                       users: { type: array, items: { type: string } }
                       zone: { type: string }

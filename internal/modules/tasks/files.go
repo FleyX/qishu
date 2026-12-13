@@ -132,12 +132,19 @@ func readDraft(name string, users map[string]string) (Draft, string) {
 	if s != want[units+d.service()] {
 		return Draft{}, "service_changed"
 	}
-	d.Revision = revision(d, users[d.User], ext)
+	if !validHistory(d) {
+		return Draft{}, "script_changed"
+	}
+	d.Revision = revision(d, users[d.User], ext+scriptIdentity(d))
 	return d, ""
 }
 
 // 临时文件与目标同目录。交换后检查旧文件，避免检查与发布间覆盖外部写入。
 func replace(path, old, next string) bool {
+	return writeFile(path, old, next, nil)
+}
+
+func writeFile(path, old, next string, staged *os.FileInfo) bool {
 	tmp, e := os.CreateTemp(filepath.Dir(path), ".qishu-*")
 	if e != nil {
 		return false
@@ -154,6 +161,19 @@ func replace(path, old, next string) bool {
 	}
 	if e == nil {
 		e = tmp.Sync()
+	}
+	if e == nil && staged != nil && old == "" {
+		// 保留原描述符直至改名完成，避免把目标路径上后来替换的文件记为本次创建。
+		if unix.Renameat2(unix.AT_FDCWD, tmp.Name(), unix.AT_FDCWD, path, unix.RENAME_NOREPLACE) != nil {
+			tmp.Close()
+			return false
+		}
+		cleanup = false
+		*staged, _ = tmp.Stat()
+		if tmp.Close() != nil {
+			*staged = nil
+		}
+		return true
 	}
 	if tmp.Close() != nil || e != nil {
 		return false
