@@ -16,6 +16,7 @@ func TestSeries(t *testing.T) {
 	put("stat", "cpu 10 0 0 90 0 0 0 0 5 0\ncpu0 10 0 0 40 0 0 0 0\ncpu2 0 0 0 50 0 0 0 0")
 	s := New("native")
 	s.proc = proc
+	s.sys = fstest.MapFS{}
 	a := s.sample(0)
 	if a.Host != "box" || a.Kernel != "6.test" || *a.Uptime != 100 || a.Points[0].CPU != nil || *a.Points[0].Used != 60 || a.Memory.SwapUsed != 8 || a.Memory.Cached != 15 || a.Points[0].Load[1] != 1.2 {
 		t.Fatal(a)

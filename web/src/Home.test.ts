@@ -15,7 +15,14 @@ it("shows live metrics and only the current user's favorites", async () => {
           mode: "native",
           host: "test-box",
           cores: [],
-          points: [{ at: 900000, cpu: 25 }],
+          points: [
+            {
+              at: 900000,
+              cpu: 25,
+              network: { partial: false, devices: [] },
+              disks: { partial: false, devices: [] },
+            },
+          ],
         },
       });
     if (path === "/api/environment")

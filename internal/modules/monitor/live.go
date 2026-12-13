@@ -23,10 +23,12 @@ type Memory struct {
 	SwapUsed  uint64 `json:"swapUsed"`
 }
 type Point struct {
-	At   int64     `json:"at"`
-	CPU  *float64  `json:"cpu,omitempty"`
-	Used *float64  `json:"used,omitempty"`
-	Load []float64 `json:"load,omitempty"`
+	Network Group     `json:"network"`
+	Disks   Group     `json:"disks"`
+	At      int64     `json:"at"`
+	CPU     *float64  `json:"cpu,omitempty"`
+	Used    *float64  `json:"used,omitempty"`
+	Load    []float64 `json:"load,omitempty"`
 }
 type Snapshot struct {
 	Mode   string  `json:"mode"`
@@ -41,12 +43,16 @@ type ticks [8]uint64
 type Sampler struct {
 	mu       sync.Mutex
 	proc     fs.FS
+	sys      fs.FS
+	counters map[string][2]uint64
 	mode     string
 	previous map[string]ticks
 	last     Snapshot
 }
 
-func New(mode string) *Sampler { return &Sampler{mode: mode, proc: os.DirFS("/proc")} }
+func New(mode string) *Sampler {
+	return &Sampler{mode: mode, proc: os.DirFS("/proc"), sys: os.DirFS("/sys")}
+}
 
 func (s *Sampler) Read(ctx context.Context) (Snapshot, error) {
 	s.mu.Lock()
@@ -59,6 +65,7 @@ func (s *Sampler) Read(ctx context.Context) (Snapshot, error) {
 
 func (s *Sampler) sample(now int64) Snapshot {
 	history := s.last.Points
+	var seconds float64
 	if n := len(history); n > 0 {
 		delta := now - history[n-1].At
 		// 合并多窗口请求。长时间无人查看后重新建立基线，避免跨缺口计算平均值。
@@ -70,6 +77,8 @@ func (s *Sampler) sample(now int64) Snapshot {
 		}
 		if delta < 0 || delta > 10000 {
 			s.previous = nil
+		} else {
+			seconds = float64(delta) / 1000
 		}
 		for len(history) > 0 && history[0].At < now-900000 {
 			history = history[1:]
@@ -79,6 +88,10 @@ func (s *Sampler) sample(now int64) Snapshot {
 	p := Point{At: now}
 	switch s.mode {
 	case "native":
+		baseline := map[string][2]uint64{}
+		p.Network = s.devices("class/net", seconds, baseline)
+		p.Disks = s.devices("block", seconds, baseline)
+		s.counters = baseline
 		read := func(name string) string {
 			b, err := fs.ReadFile(s.proc, name)
 			if err != nil {
@@ -114,6 +127,8 @@ func (s *Sampler) sample(now int64) Snapshot {
 		}
 		s.previous = next
 	case "mock":
+		p.Network = demoGroup("eth0", nil, seconds)
+		p.Disks = demoGroup("sda", new(uint64(1<<40)), seconds)
 		v.Host, v.Kernel, v.Uptime = "demo", "Linux demo", new(now/1000%86400)
 		v.Memory = &Memory{8388608, 5242880, 1048576, 0, 0}
 		p.Load = []float64{0.5, 0.4, 0.3}

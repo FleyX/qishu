@@ -164,8 +164,26 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [at]
+                          required: [at, network, disks]
                           properties:
+                            network: &ioGroup
+                              type: object
+                              required: [devices, partial]
+                              properties:
+                                partial: { type: boolean }
+                                total: &rates { type: array, items: { type: number, minimum: 0 }, minItems: 2, maxItems: 2 }
+                                devices:
+                                  type: array
+                                  items:
+                                    type: object
+                                    required: [id, name, failed]
+                                    properties:
+                                      id: { type: string }
+                                      name: { type: string }
+                                      failed: { type: boolean }
+                                      capacity: { type: integer }
+                                      rates: *rates
+                            disks: *ioGroup
                             at: { type: integer }
                             cpu: { type: number }
                             used: { type: number }

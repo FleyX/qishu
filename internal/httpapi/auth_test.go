@@ -171,7 +171,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("settings", "", 401, "unauthorized")
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	login("owner", "synthetic-secret")
-	call("monitor", "", 200, "cores")
+	call("monitor", "", 200, "network")
 	call("environment", "", 200, `"helper":true`)
 	var settings struct{ Data config.Settings }
 	if json.Unmarshal([]byte(call("settings", "", 200, `"history":[]`)), &settings) != nil || !settings.Data.Writable {
@@ -203,7 +203,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", `{"action":"create","username":"other","role":"admin","newPassword":"reader-secret","confirmed":true,"confirmUsername":"other","password":"reader-secret"}`, 401, "invalid_credentials")
 	call("accounts", "", 200, "guest")
 	login("guest", "reader-secret")
-	call("monitor", "", 200, "points")
+	call("monitor", "", 200, "disks")
 	for _, key := range []string{"helper", "dependency", "installed"} {
 		if strings.Contains(call("environment", "", 200, "resources"), key) {
 			t.Fatal(key)

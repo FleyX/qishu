@@ -521,6 +521,28 @@ export interface paths {
                                     swapUsed: number;
                                 };
                                 points: {
+                                    network: {
+                                        partial: boolean;
+                                        total?: number[];
+                                        devices: {
+                                            id: string;
+                                            name: string;
+                                            failed: boolean;
+                                            capacity?: number;
+                                            rates?: number[];
+                                        }[];
+                                    };
+                                    disks: {
+                                        partial: boolean;
+                                        total?: number[];
+                                        devices: {
+                                            id: string;
+                                            name: string;
+                                            failed: boolean;
+                                            capacity?: number;
+                                            rates?: number[];
+                                        }[];
+                                    };
                                     at: number;
                                     cpu?: number;
                                     used?: number;
