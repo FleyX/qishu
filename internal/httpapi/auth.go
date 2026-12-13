@@ -70,6 +70,7 @@ func authError(w http.ResponseWriter, err error) {
 }
 
 func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader, poolsRead zfs.Reader, datasetsRead zfs.DatasetReader, monitorRead zfs.MonitorReader) {
+	snapshotsRead := zfs.NewSnapshots(poolsRead)
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s == nil {
@@ -122,6 +123,22 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 		}
 		source := addr.Addr().WithZone("").Unmap().String()
 		switch {
+		case r.URL.Path == "/api/zfs/snapshots":
+			var wake *auth.SnapshotWake
+			if r.Method == http.MethodPost {
+				wake = new(auth.SnapshotWake)
+			}
+			if r.URL.RawQuery != "" || wake != nil && !credentials(r, wake) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.Snapshots(ctx, token, wake, snapshotsRead)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
+			return
 		case r.URL.Path == "/api/disks/check":
 			var q disks.Check
 			if r.URL.RawQuery != "" || !credentials(r, &q) {
@@ -668,6 +685,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/zfs/volumes", handler)
 	r.Post("/api/zfs/delete", handler)
 	r.Post("/api/mounts", handler)
+	r.Get("/api/zfs/snapshots", handler)
+	r.Post("/api/zfs/snapshots", handler)
 	r.Get("/api/zfs/datasets", handler)
 	r.Get("/api/tasks", handler)
 	r.Get("/api/tasks/history", handler)

@@ -251,3 +251,7 @@ ORDER BY a.id DESC LIMIT 1;
 -- name: ReplacementEvidence :one
 SELECT result FROM audit_events WHERE action = 'replacementEvidence' AND target = ?
 ORDER BY id DESC LIMIT 1;
+
+-- name: SnapshotEvidence :many
+SELECT DISTINCT action, target FROM audit_events
+WHERE action IN ('snapshotCreated', 'externalSnapshotCreated') AND result = 'success';

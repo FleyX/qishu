@@ -310,6 +310,60 @@ paths:
                             state: { type: string }
         default:
           description: 认证或参数错误
+  /api/zfs/snapshots:
+    get:
+      security: *session
+      responses: &snapshotResponses
+        '200':
+          description: 默认跳过可能唤醒的池，仅管理员可获得单次读取票据。创建时间为 Unix 毫秒，占用为字节。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [mode, available, skipped, failed, items]
+                    properties:
+                      mode: { type: string, enum: [native, mock] }
+                      available: { type: boolean }
+                      skipped:
+                        type: array
+                        items:
+                          type: object
+                          required: [pool]
+                          properties:
+                            pool: { type: string }
+                            ticket: { type: string }
+                      failed: { type: array, items: { type: string } }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, dataset, createdAt, used, origin]
+                          properties:
+                            name: { type: string }
+                            dataset: { type: string }
+                            createdAt: { type: integer }
+                            used: { type: integer }
+                            origin: { type: string, enum: [qishu, external, unknown] }
+        default: *error
+    post:
+      security: *session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pool, ticket, allowWake]
+              properties:
+                pool: { type: string }
+                ticket: { type: string }
+                allowWake: { type: boolean, enum: [true] }
+      responses: *snapshotResponses
   /api/zfs/datasets:
     get:
       security: *session

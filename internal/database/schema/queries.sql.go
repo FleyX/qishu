@@ -1182,6 +1182,39 @@ func (q *Queries) SetSampling(ctx context.Context, arg SetSamplingParams) error 
 	return err
 }
 
+const snapshotEvidence = `-- name: SnapshotEvidence :many
+SELECT DISTINCT action, target FROM audit_events
+WHERE action IN ('snapshotCreated', 'externalSnapshotCreated') AND result = 'success'
+`
+
+type SnapshotEvidenceRow struct {
+	Action string
+	Target string
+}
+
+func (q *Queries) SnapshotEvidence(ctx context.Context) ([]SnapshotEvidenceRow, error) {
+	rows, err := q.db.QueryContext(ctx, snapshotEvidence)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SnapshotEvidenceRow
+	for rows.Next() {
+		var i SnapshotEvidenceRow
+		if err := rows.Scan(&i.Action, &i.Target); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const startScan = `-- name: StartScan :exec
 INSERT INTO operations (id, kind, status, progress, result, updated_at) VALUES (?, 'scan', 'running', 0, 'pending', ?)
 `

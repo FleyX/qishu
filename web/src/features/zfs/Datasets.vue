@@ -116,6 +116,16 @@ const failure = computed(() => {
               <span>{{ t("dsReferenced") }} {{ capacity(d.referenced) }}</span>
             </span>
           </summary>
+          <ElButton
+            v-if="expanded.has(d.name)"
+            @click="
+              $router.push({
+                path: '/zfs/snapshots',
+                query: { dataset: d.name },
+              })
+            "
+            >{{ t("snapshots") }}</ElButton
+          >
           <Properties
             v-if="
               props.admin &&

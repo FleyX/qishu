@@ -28,6 +28,7 @@ var (
 )
 
 type Service struct {
+	snapshotTickets  map[string]snapshotGrant
 	sender           channelSender
 	TaskArchive      tasks.Archive
 	notificationDays int

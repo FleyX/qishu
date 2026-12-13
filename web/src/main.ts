@@ -15,6 +15,10 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: "/zfs/snapshots",
+      component: () => import("./features/zfs/Snapshots.vue"),
+    },
+    {
       path: "/zfs/datasets",
       component: () => import("./features/zfs/Datasets.vue"),
     },
