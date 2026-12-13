@@ -22,6 +22,8 @@ type Inbox struct {
 	Items  []Notification `json:"items"`
 }
 type Delivery struct {
+	Instance  int64  `json:"instance,omitempty"`
+	Test      bool   `json:"test,omitempty"`
 	ID        int64  `json:"id"`
 	CreatedAt int64  `json:"createdAt"`
 	Channel   string `json:"channel"`
@@ -117,7 +119,7 @@ func (s *Service) Deliveries(ctx context.Context, token string, before int64) ([
 	err := s.adminTx(ctx, token, event{"?", "deliveries", "-"}, false, func(q *schema.Queries) error {
 		rows, err := q.ListDeliveries(ctx, schema.ListDeliveriesParams{CreatedAt: s.notificationCutoff(), ID: pageEnd(before)})
 		for _, r := range rows {
-			out = append(out, Delivery{r.ID, r.CreatedAt, r.Channel, r.Result, r.Reason})
+			out = append(out, Delivery{r.Instance, r.Trial != 0, r.ID, r.CreatedAt, r.Channel, r.Result, r.Reason})
 		}
 		return err
 	})

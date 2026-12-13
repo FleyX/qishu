@@ -27,6 +27,7 @@ var (
 )
 
 type Service struct {
+	sender           channelSender
 	notificationDays int
 	samplingMu       sync.Mutex
 	SwitchAccess     func(config.Config, string) error

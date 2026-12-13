@@ -253,6 +253,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				}
 			case "/api/settings":
 				data, err = s.Settings(ctx, token)
+			case "/api/channels":
+				data, err = s.Channels(ctx, token)
 			case "/api/accounts":
 				data, err = s.Accounts(ctx, token)
 			case "/api/audit", "/api/notifications", "/api/deliveries":
@@ -318,6 +320,20 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				return
 			}
 			ok("status", "ok")
+			return
+		case r.URL.Path == "/api/channels":
+			var m auth.ChannelChange
+			if !credentials(r, &m) {
+				s.Reject(ctx, token, auth.Invalid)
+				authError(w, auth.Invalid)
+				return
+			}
+			result, err := s.ChangeChannel(ctx, token, m)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"data": result})
 			return
 		case r.URL.Path == "/api/accounts":
 			var m auth.Mutation
@@ -392,6 +408,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/notifications", handler)
 	r.Post("/api/notifications", handler)
 	r.Get("/api/deliveries", handler)
+	r.Get("/api/channels", handler)
+	r.Post("/api/channels", handler)
 	r.Get("/api/audit", handler)
 	r.Get("/api/settings", handler)
 	r.Post("/api/settings", handler)

@@ -263,6 +263,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("notifications", `{"id":2}`, 200, "ok")
 	call("notifications", "", 200, `"unread":0`)
 	call("deliveries", "", 403, "forbidden")
+	call("channels", "", 403, "forbidden")
+	call("channels", `{"action":"test","id":1,"confirmed":true}`, 403, "forbidden")
 	call("settings", "", 403, "forbidden")
 	call("settings", `{}`, 403, "forbidden")
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
@@ -270,6 +272,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("password", `{"password":"reader-secret","newPassword":"replacement"}`, 200, "ok")
 	call("notifications", "", 401, "unauthorized")
 	call("deliveries", "", 401, "unauthorized")
+	call("channels", "", 401, "unauthorized")
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
 	call("navigation", "", 401, "unauthorized")
@@ -281,6 +284,13 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	login("owner", "synthetic-secret")
 	call("notifications", "", 200, `"unread":2`)
 	call("deliveries", "", 200, "inbox")
+	call("channels", `{"action":"create","kind":"webhook","endpoint":"https://127.0.0.1/"}`, 400, "invalid_request")
+	created := call("channels", `{"action":"create","kind":"webhook","endpoint":"https://example.invalid/private","secret":"private-token"}`, 200, `"id":1`)
+	call("channels", `{"action":"test","id":1}`, 400, "confirmation_required")
+	call("channels", `{"action":"enable","id":1,"confirmed":true}`, 200, "success")
+	if strings.Contains(created+call("channels", "", 200, `"enabled":true`)+call("audit", "", 200, "channel_enable"), "private") {
+		t.Fatal("channel data exposed")
+	}
 	audit := call("audit", "", 200, "createdAt")
 	for _, want := range []string{`"actor":"guest","action":"submit_scan","target":"environment","result":"denied"`, `"actor":"owner","action":"rescan","target":"environment","result":"success"`, `"actor":"guest","action":"audit","target":"-","result":"denied"`, `"actor":"owner","action":"create_reader","target":"guest","result":"failed"`, `"action":"create_reader","target":"guest","result":"success"`} {
 		if !strings.Contains(audit, want) {

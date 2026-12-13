@@ -106,6 +106,20 @@ func (q *Queries) AddDelivery(ctx context.Context, arg AddDeliveryParams) error 
 	return err
 }
 
+const addInstanceDelivery = `-- name: AddInstanceDelivery :exec
+INSERT INTO delivery_instances(delivery_id,instance,trial) VALUES(last_insert_rowid(),?,?)
+`
+
+type AddInstanceDeliveryParams struct {
+	Instance int64
+	Trial    int64
+}
+
+func (q *Queries) AddInstanceDelivery(ctx context.Context, arg AddInstanceDeliveryParams) error {
+	_, err := q.db.ExecContext(ctx, addInstanceDelivery, arg.Instance, arg.Trial)
+	return err
+}
+
 const addNotification = `-- name: AddNotification :one
 INSERT INTO notifications(created_at,content,audience) VALUES(?,?,?) RETURNING id
 `
@@ -148,6 +162,55 @@ func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) error {
 	return err
 }
 
+const channel = `-- name: Channel :one
+SELECT id, kind, enabled, config FROM channels WHERE id=?
+`
+
+func (q *Queries) Channel(ctx context.Context, id int64) (Channel, error) {
+	row := q.db.QueryRowContext(ctx, channel, id)
+	var i Channel
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Enabled,
+		&i.Config,
+	)
+	return i, err
+}
+
+const channels = `-- name: Channels :many
+SELECT id,kind,enabled FROM channels ORDER BY id DESC
+`
+
+type ChannelsRow struct {
+	ID      int64
+	Kind    string
+	Enabled int64
+}
+
+func (q *Queries) Channels(ctx context.Context) ([]ChannelsRow, error) {
+	rows, err := q.db.QueryContext(ctx, channels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChannelsRow
+	for rows.Next() {
+		var i ChannelsRow
+		if err := rows.Scan(&i.ID, &i.Kind, &i.Enabled); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countAdmins = `-- name: CountAdmins :one
 SELECT count(*) FROM accounts WHERE disabled = 0 AND role = 'admin'
 `
@@ -175,6 +238,22 @@ func (q *Queries) CountUnread(ctx context.Context, arg CountUnreadParams) (int64
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const createChannel = `-- name: CreateChannel :one
+INSERT INTO channels(kind,config) VALUES(?,?) RETURNING id
+`
+
+type CreateChannelParams struct {
+	Kind   string
+	Config string
+}
+
+func (q *Queries) CreateChannel(ctx context.Context, arg CreateChannelParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, createChannel, arg.Kind, arg.Config)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const createLink = `-- name: CreateLink :exec
@@ -216,6 +295,15 @@ func (q *Queries) DeleteAccount(ctx context.Context, id int64) error {
 	return err
 }
 
+const deleteChannel = `-- name: DeleteChannel :exec
+DELETE FROM channels WHERE id=?
+`
+
+func (q *Queries) DeleteChannel(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteChannel, id)
+	return err
+}
+
 const deleteLink = `-- name: DeleteLink :execrows
 DELETE FROM app_links WHERE id=?
 `
@@ -240,6 +328,20 @@ func (q *Queries) DistributeNotification(ctx context.Context, id int64) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const enableChannel = `-- name: EnableChannel :exec
+UPDATE channels SET enabled=? WHERE id=?
+`
+
+type EnableChannelParams struct {
+	Enabled int64
+	ID      int64
+}
+
+func (q *Queries) EnableChannel(ctx context.Context, arg EnableChannelParams) error {
+	_, err := q.db.ExecContext(ctx, enableChannel, arg.Enabled, arg.ID)
+	return err
 }
 
 const favorite = `-- name: Favorite :execrows
@@ -368,7 +470,7 @@ func (q *Queries) ListAudit(ctx context.Context, id int64) ([]AuditEvent, error)
 }
 
 const listDeliveries = `-- name: ListDeliveries :many
-SELECT id, created_at, channel, result, reason FROM deliveries WHERE created_at>=? AND id<? ORDER BY id DESC LIMIT 50
+SELECT deliveries.id, deliveries.created_at, deliveries.channel, deliveries.result, deliveries.reason,CAST(coalesce(instance,0) AS INTEGER) AS instance,CAST(coalesce(trial,0) AS INTEGER) AS trial FROM deliveries LEFT JOIN delivery_instances ON delivery_id=id WHERE created_at>=? AND id<? ORDER BY id DESC LIMIT 50
 `
 
 type ListDeliveriesParams struct {
@@ -376,21 +478,33 @@ type ListDeliveriesParams struct {
 	ID        int64
 }
 
-func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]Delivery, error) {
+type ListDeliveriesRow struct {
+	ID        int64
+	CreatedAt int64
+	Channel   string
+	Result    string
+	Reason    string
+	Instance  int64
+	Trial     int64
+}
+
+func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]ListDeliveriesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDeliveries, arg.CreatedAt, arg.ID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Delivery
+	var items []ListDeliveriesRow
 	for rows.Next() {
-		var i Delivery
+		var i ListDeliveriesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.CreatedAt,
 			&i.Channel,
 			&i.Result,
 			&i.Reason,
+			&i.Instance,
+			&i.Trial,
 		); err != nil {
 			return nil, err
 		}

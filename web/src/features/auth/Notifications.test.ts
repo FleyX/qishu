@@ -53,15 +53,23 @@ it.each([false, true])(
     other.remove();
     expect(page.text()).toContain("未读 0 条");
     expect(page.text()).toContain("已读");
-    expect(fetch.mock.calls.some(([path]) => path.includes("deliveries"))).toBe(
-      false,
-    );
+    expect(
+      fetch.mock.calls.some(
+        ([path]) => path.includes("deliveries") || path.includes("channels"),
+      ),
+    ).toBe(false);
     page.unmount();
   },
 );
 it("separates denied, empty and unavailable states and clears delivery details", async () => {
   let denied = false;
   vi.stubGlobal("fetch", async (path: string) => {
+    if (path.includes("channels"))
+      return denied
+        ? Response.json({ error: { code: "forbidden" } }, { status: 403 })
+        : Response.json({
+            data: [{ id: 17, kind: "webhook", enabled: false }],
+          });
     if (path.includes("deliveries"))
       return denied
         ? Response.json({ error: { code: "forbidden" } }, { status: 403 })
@@ -71,8 +79,19 @@ it("separates denied, empty and unavailable states and clears delivery details",
                 id: 2,
                 createdAt: 1,
                 channel: "smtp",
+                instance: 9,
+                test: true,
                 result: "failed",
                 reason: "timeout",
+              },
+              {
+                id: 1,
+                createdAt: 1,
+                channel: "webhook",
+                instance: 17,
+                test: true,
+                result: "suppressed",
+                reason: "unavailable",
               },
             ],
           });
@@ -83,13 +102,18 @@ it("separates denied, empty and unavailable states and clears delivery details",
   const page = setup(true);
   await flushPromises();
   expect(page.text()).toContain("发送超时");
+  expect(page.text()).toContain("模拟模式下未发送");
+  expect(page.text()).toContain("Webhook #17");
+  expect(page.text()).toContain("邮件 #9 定向试发");
   expect(page.text()).toContain("账户服务不可用");
   expect(page.text()).not.toContain("暂无记录");
   denied = true;
-  for (const button of page.findAll("button")) await button.trigger("click");
+  for (const button of page.findAll("button"))
+    if (button.text() === "刷新") await button.trigger("click");
   await flushPromises();
   expect(page.text()).toContain("访问被拒绝");
   expect(page.text()).not.toContain("发送超时");
+  expect(page.text()).not.toContain("Webhook #17");
   expect(page.text()).toContain("暂无记录");
   i18n.global.locale.value = "en";
   await page.setProps({ admin: false });

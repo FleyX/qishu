@@ -139,7 +139,7 @@ WHERE a.disabled=0 AND (n.audience='all' OR a.role='admin');
 INSERT INTO deliveries(created_at,channel,result,reason) VALUES(?,?,?,?);
 
 -- name: ListDeliveries :many
-SELECT * FROM deliveries WHERE created_at>=? AND id<? ORDER BY id DESC LIMIT 50;
+SELECT deliveries.*,CAST(coalesce(instance,0) AS INTEGER) AS instance,CAST(coalesce(trial,0) AS INTEGER) AS trial FROM deliveries LEFT JOIN delivery_instances ON delivery_id=id WHERE created_at>=? AND id<? ORDER BY id DESC LIMIT 50;
 
 -- name: ListInbox :many
 SELECT n.id,n.created_at,n.content,r.seen FROM notification_receipts r JOIN notifications n ON n.id=r.notification_id
@@ -159,3 +159,21 @@ DELETE FROM notifications WHERE created_at<?;
 
 -- name: PruneDeliveries :exec
 DELETE FROM deliveries WHERE created_at<?;
+
+-- name: Channels :many
+SELECT id,kind,enabled FROM channels ORDER BY id DESC;
+
+-- name: Channel :one
+SELECT * FROM channels WHERE id=?;
+
+-- name: CreateChannel :one
+INSERT INTO channels(kind,config) VALUES(?,?) RETURNING id;
+
+-- name: EnableChannel :exec
+UPDATE channels SET enabled=? WHERE id=?;
+
+-- name: DeleteChannel :exec
+DELETE FROM channels WHERE id=?;
+
+-- name: AddInstanceDelivery :exec
+INSERT INTO delivery_instances(delivery_id,instance,trial) VALUES(last_insert_rowid(),?,?);

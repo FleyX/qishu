@@ -657,6 +657,65 @@ paths:
       responses:
         '200': *ok
         default: *error
+  /api/channels:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 管理员可见的实例，不返回投递配置
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, kind, enabled]
+                      properties:
+                        id: { type: integer }
+                        kind: { type: string, enum: [webhook, smtp] }
+                        enabled: { type: boolean }
+        default: *error
+    post:
+      security: *session
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [create, enable, disable, delete, test] }
+                id: { type: integer, minimum: 1 }
+                kind: { type: string, enum: [webhook, smtp] }
+                endpoint: { type: string, writeOnly: true }
+                username: { type: string, writeOnly: true }
+                secret: { type: string, writeOnly: true }
+                sender: { type: string, writeOnly: true }
+                recipient: { type: string, writeOnly: true }
+                confirmed: { type: boolean }
+      responses:
+        '200':
+          description: 变更或试发结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id, result, reason]
+                    properties:
+                      id: { type: integer }
+                      result: { type: string, enum: [success, failed, suppressed] }
+                      reason: { type: string, enum: ['', timeout, rejected, unavailable] }
+        default: *error
   /api/deliveries:
     get:
       security: *session
@@ -678,6 +737,8 @@ paths:
                       properties:
                         id: { type: integer }
                         createdAt: { type: integer }
+                        instance: { type: integer }
+                        test: { type: boolean }
                         channel: { type: string, enum: [inbox, webhook, smtp] }
                         result: { type: string, enum: [success, failed, suppressed] }
                         reason: { type: string, enum: ['', timeout, rejected, unavailable] }

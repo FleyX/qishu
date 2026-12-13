@@ -46,3 +46,21 @@ internal/database 使用 SQLite 与 sqlc，见[数据库升级与恢复](databas
 登录后 GET /api/tasks 查询[系统级计划任务](development.md#计划任务清单)，读取前后复核会话，不延长空闲时间。at 和 next 为 Unix 毫秒。items 按名称升序，upcoming 为同次读取的近期任务。partial 为 true 时空数组不证明没有任务。系统总线或两种枚举均不可用返回 503。
 
 owner 取 managed、external、unknown。active 和 boot 保留 systemd 状态，另用 na、unknown、readFailed 表示不适用、未知、读取失败，活动状态 failed 表示单元失败。schedule 和 nextState 取 known、na、unknown、failed，分别限定 rules 和 next。无已知时间时省略 next。无任务写接口和事件主题。
+
+## ALERT-002 外部通知渠道
+
+管理员在通知中心管理实例。GET /api/channels 只返回 id、kind 和 enabled。POST 沿用同源与 CSRF 校验。create 指定 kind，默认停用。webhook 填完整 HTTPS endpoint，可选 secret 作为 Bearer 令牌，向目标 POST 含 text 的 JSON。smtp 填主机名 endpoint、单个发件地址 sender 和收件地址 recipient，username 和 secret 同时提供时使用 TLS 内的 PLAIN 认证。修改配置时新建、试发、切换启停后删除旧实例。实例编号不复用。
+
+enable、disable、delete 和 test 只传 action、id 和 confirmed=true。试发允许停用实例，固定内容为 Qishu test。收到 HTTP 2xx 或 SMTP 在 DATA 结束后确认接收才算 success，不保证最终进入邮箱。非 2xx 或 SMTP 否定回复为 failed/rejected，超时为 failed/timeout，其他失败为 failed/unavailable。协议结果在 HTTP 200 的 data 内，按 id 对应。GET /api/deliveries 以 instance 标识实例，试发附 test=true。服务中断或记录失败时可能已发出，请先核对记录与收件端再决定是否重试。
+
+仅 native 可外联。mock 的试发和常规投递均不解析地址、不拨号，逐实例返回并记录 suppressed/unavailable（模拟模式未发送），试发的 channel_result 同样为 suppressed。
+
+内部 SendEnabled 逐个复核已启用实例，独立投递可对外发送的安全摘要并返回各自结果。停用或删除不撤回已经开始的发送。站内 Notify 不自动外发，告警生产和级别路由属于 ALERT-003、ALERT-004。
+
+### 隔离验收
+
+基线 e3e73c5。TestChannelMock 检查两种渠道的试发和常规投递均未拨号、未报成功并保留记录。TestChannelDelivery 将拨号限定在回环 TLS 收件端，分别创建三个 Webhook 和三个 SMTP 实例，核对认证、定向收件、拒绝和超时。停用两个后常规投递四条，两条成功、两条拒绝。核对十条记录的实例与试发标记、删除后历史及查询和审计脱敏。TestChannelBoundary 检查地址限制，TestChannelRevokedDuringTrial 检查发送中撤销会话。HTTP 测试覆盖只读拒绝、失效会话、确认与配置回显。组件测试覆盖部分失败、无权限和清除旧数据。
+
+返修前（20b41dc）普通账户以临时状态目录运行 mock 嵌入构建。Chromium 1280 × 720 下交叉切换中文、英文与深浅主题，使用 Enter 新增、Tab 移动、空格打开试发和 Escape 取消，四组均通过且无横向溢出。本轮新增的未发送提示通过组件测试核对，未重跑浏览器验收。未接触真实收件人，未验证公网服务商兼容性。
+
+本次 `make check` 通过，包括 Go 全包、3 项 Python 测试、前端测试及嵌入构建。`go test -race -count=1 ./internal/modules/auth -run Channel` 通过。

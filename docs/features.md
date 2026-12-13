@@ -60,7 +60,7 @@ MON-005、MON-006 已有[历史监控](development.md#历史监控)、临时库�
 - [ ] TASK-008 P1 超时、并发保护、重试和成功依赖
 - [ ] TASK-009 P0 面板停用、卸载后独立执行验证
 - [x] ALERT-001 P0 站内通知、已读管理及发送记录（见[通知中心](backend.md#alert-001-通知中心)和[保留期](database.md#通知保留期)）
-- [ ] ALERT-002 P0 Webhook 与 SMTP 配置、试发及失败反馈
+- [x] ALERT-002 P0 Webhook 与 SMTP 配置、试发及失败反馈（见[渠道与隔离验收](backend.md#alert-002-外部通知渠道)）
 - [ ] ALERT-003 P0 资源阈值、持续时间、任务失败和恢复通知
 - [ ] ALERT-004 P1 去重、免打扰、严重程度与渠道路由
 

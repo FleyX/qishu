@@ -1,0 +1,210 @@
+package auth
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/mail"
+	"net/netip"
+	"net/smtp"
+	"net/textproto"
+	"net/url"
+	"strings"
+	"time"
+)
+
+type ChannelConfig struct {
+	Kind      string `json:"kind"`
+	Endpoint  string `json:"endpoint"`
+	Username  string `json:"username"`
+	Secret    string `json:"secret"`
+	Sender    string `json:"sender"`
+	Recipient string `json:"recipient"`
+}
+
+func (c ChannelConfig) valid() bool {
+	if len(c.Endpoint) > 2048 || len(c.Secret) > 1024 || strings.ContainsAny(c.Username+c.Secret+c.Sender+c.Recipient+c.Endpoint, "\x00\r\n") {
+		return false
+	}
+	switch c.Kind {
+	case "webhook":
+		u, err := url.Parse(c.Endpoint)
+		return err == nil && u.Scheme == "https" && validHost(u.Hostname()) && (u.Port() == "" || u.Port() == "443") && u.User == nil && u.Fragment == "" && c.Username+c.Sender+c.Recipient == ""
+	case "smtp":
+		for _, v := range []string{c.Sender, c.Recipient} {
+			a, err := mail.ParseAddress(v)
+			if err != nil || a.Address != v || len(v) > 254 {
+				return false
+			}
+		}
+		return validHost(c.Endpoint) && (c.Username == "") == (c.Secret == "")
+	}
+	return false
+}
+
+func validHost(host string) bool {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.Zone() == "" && publicIP(ip)
+	}
+	if len(host) > 253 || !strings.Contains(host, ".") {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+type channelSender struct {
+	dial    func(context.Context, string, string) (net.Conn, error)
+	roots   *x509.CertPool
+	timeout time.Duration
+}
+
+func publicIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return false
+	}
+	for _, block := range []string{"100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "2001::/23", "2001:db8::/32", "2002::/16"} {
+		if netip.MustParsePrefix(block).Contains(ip) {
+			return false
+		}
+	}
+	return ip.Is4() || netip.MustParsePrefix("2000::/3").Contains(ip)
+}
+
+func dialPublic(ctx context.Context, network, address string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || (port != "443" && port != "465") {
+		return nil, Invalid
+	}
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	if err != nil {
+		return nil, err
+	}
+	// 所有解析结果都须通过检查，直接拨号数字地址以避免二次解析。
+	for _, ip := range ips {
+		if !publicIP(ip) {
+			return nil, Invalid
+		}
+	}
+	err = Invalid
+	for _, ip := range ips {
+		var conn net.Conn
+		conn, err = (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+	}
+	return nil, err
+}
+
+func (s channelSender) send(ctx context.Context, c ChannelConfig, summary string) string {
+	if s.timeout == 0 {
+		s.timeout = 5 * time.Second
+	}
+	if s.dial == nil {
+		s.dial = dialPublic
+	}
+	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	defer cancel()
+	var err error
+	if c.Kind == "webhook" {
+		payload, _ := json.Marshal(map[string]string{"text": summary})
+		req, e := http.NewRequestWithContext(ctx, http.MethodPost, c.Endpoint, bytes.NewReader(payload))
+		if e != nil {
+			return "unavailable"
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if c.Secret != "" {
+			req.Header.Set("Authorization", "Bearer "+c.Secret)
+		}
+		tr := http.Transport{DialContext: s.dial, TLSClientConfig: &tls.Config{RootCAs: s.roots}, DisableKeepAlives: true, MaxResponseHeaderBytes: 16384}
+		// 单次 RoundTrip 不跟随重定向，也不使用环境代理。
+		res, e := tr.RoundTrip(req)
+		if e == nil {
+			res.Body.Close()
+			if res.StatusCode/100 != 2 {
+				return "rejected"
+			}
+			return ""
+		}
+		err = e
+	} else {
+		err = s.email(ctx, c, summary)
+	}
+	if err == nil {
+		return ""
+	}
+	var n net.Error
+	var p *textproto.Error
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.As(err, &n) && n.Timeout() {
+		return "timeout"
+	}
+	if errors.As(err, &p) {
+		return "rejected"
+	}
+	return "unavailable"
+}
+
+// 限制整个 SMTP 会话的入站字节，避免异常长的多行回复耗尽内存。
+type boundedConn struct {
+	net.Conn
+	reader io.Reader
+}
+
+func (c boundedConn) Read(b []byte) (int, error) { return c.reader.Read(b) }
+
+func (s channelSender) email(ctx context.Context, c ChannelConfig, summary string) error {
+	raw, err := s.dial(ctx, "tcp", net.JoinHostPort(c.Endpoint, "465"))
+	if err != nil {
+		return err
+	}
+	defer raw.Close()
+	stop := context.AfterFunc(ctx, func() { raw.Close() })
+	defer stop()
+	deadline, _ := ctx.Deadline()
+	if err = raw.SetDeadline(deadline); err != nil {
+		return err
+	}
+	conn := tls.Client(boundedConn{raw, io.LimitReader(raw, 128<<10)}, &tls.Config{ServerName: c.Endpoint, RootCAs: s.roots})
+	client, err := smtp.NewClient(conn, c.Endpoint)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if c.Username != "" {
+		if err = client.Auth(smtp.PlainAuth("", c.Username, c.Secret, c.Endpoint)); err != nil {
+			return err
+		}
+	}
+	if err = client.Mail(c.Sender); err != nil {
+		return err
+	}
+	if err = client.Rcpt(c.Recipient); err != nil {
+		return err
+	}
+	w, err := client.Data()
+	if err != nil {
+		return err
+	}
+	if _, err = fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: Qishu\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n", c.Sender, c.Recipient, summary); err != nil {
+		return err
+	}
+	return w.Close()
+}

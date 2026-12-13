@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
+import Channels from "./Channels.vue";
 import ResultList from "../../components/ResultList.vue";
 import { request } from "../../api";
 import { message, write } from "./session";
@@ -155,6 +156,12 @@ async function mark(id: number, event: MouseEvent) {
     </tbody>
   </ResultList>
   <template v-if="admin">
+    <Channels
+      @tested="
+        deliveryBefore = 0;
+        reload();
+      "
+    />
     <h2>{{ t("deliveries") }}</h2>
     <ResultList
       :pending="pending"
@@ -183,9 +190,22 @@ async function mark(id: number, event: MouseEvent) {
       <tbody>
         <tr v-for="row in records" :key="row.id">
           <td>{{ new Date(row.createdAt).toLocaleString(locale) }}</td>
-          <td>{{ t(row.channel) }}</td>
+          <td>
+            {{ t(row.channel) }} {{ row.instance ? "#" + row.instance : "" }}
+            {{ row.test ? t("channel_test") : "" }}
+          </td>
           <td>{{ t(row.result) }}</td>
-          <td>{{ row.reason ? t("delivery_" + row.reason) : "—" }}</td>
+          <td>
+            {{
+              row.reason
+                ? t(
+                    row.result === "suppressed" && row.reason === "unavailable"
+                      ? "delivery_mock"
+                      : "delivery_" + row.reason,
+                  )
+                : "—"
+            }}
+          </td>
         </tr>
       </tbody>
     </ResultList>
