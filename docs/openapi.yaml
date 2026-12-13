@@ -995,7 +995,7 @@ paths:
               type: object
               required: [action, draft, confirmed]
               properties:
-                action: { type: string, enum: [open, preview, compare, save, previewImport, import, inspect, enable, disable, run, stop, delete, inspectScrub, previewScrub, startScrub, scheduleScrub, openSchedule, previewSchedule, saveSchedule, previewReplication, reviewReplication, runReplication, scheduleReplication, previewCredential, applyCredential] }
+                action: { type: string, enum: [open, preview, compare, save, previewImport, import, inspect, enable, disable, run, stop, delete, inspectScrub, previewScrub, startScrub, scheduleScrub, openSchedule, previewSchedule, saveSchedule, previewReplication, reviewReplication, runReplication, scheduleReplication, previewDrill, reviewDrill, runDrill, scheduleDrill, cancelDrill, previewCredential, applyCredential] }
                 credential:
                   type: object
                   required: [operation, name]
@@ -1014,13 +1014,13 @@ paths:
                   required: [source, target, recursive, window]
                   properties:
                     peer: { type: string, pattern: '^[a-z][a-z0-9_]{0,31}$' }
-                    direction: { type: string, enum: [push, pull] }
+                    direction: { type: string, enum: [push, pull, drill] }
                     source: { type: string }
                     target: { type: string }
                     recursive: { type: boolean }
                     window: { type: string }
                 pool: { type: string }
-                allowWake: { type: boolean, description: 仅同意本次巡检、策略或复制请求读取指定池，可能唤醒磁盘 }
+                allowWake: { type: boolean, description: 仅同意本次巡检、策略、演练或复制请求读取指定池，可能唤醒磁盘 }
                 version: { type: string }
                 confirmName: { type: string }
                 password: { type: string, writeOnly: true }
@@ -1105,6 +1105,19 @@ paths:
                       authorization: { type: string, description: 仅含受限公钥授权行 }
                       replicaBlocked: { type: boolean }
                       schedule: *snapshotSchedule
+                      drill:
+                        type: object
+                        required: [at, guid, current, status, readable, integrity, samples, leftover]
+                        properties:
+                          at: { type: integer }
+                          guid: { type: string }
+                          current: { type: boolean }
+                          status: { type: string, enum: [unknown, verified, failed, outside_window] }
+                          readable: { type: boolean }
+                          integrity: { type: string, enum: [unknown, verified, mismatch, none] }
+                          samples: { type: integer }
+                          leftover: { type: string }
+                          previous: { type: array, items: { type: string } }
                       replication:
                         type: array
                         items:
@@ -1115,7 +1128,7 @@ paths:
                             target: { type: string }
                             point: { type: string }
                             guid: { type: string }
-                            mode: { type: string, enum: [full, incremental, resume, verified] }
+                            mode: { type: string, enum: [full, incremental, resume, verified, drill] }
                             baseline: { type: string }
                       scrub:
                         type: object

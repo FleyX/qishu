@@ -1835,7 +1835,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule" | "previewReplication" | "reviewReplication" | "runReplication" | "scheduleReplication" | "previewCredential" | "applyCredential";
+                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule" | "previewReplication" | "reviewReplication" | "runReplication" | "scheduleReplication" | "previewDrill" | "reviewDrill" | "runDrill" | "scheduleDrill" | "cancelDrill" | "previewCredential" | "applyCredential";
                         credential?: {
                             /** @enum {string} */
                             operation: "create" | "public" | "activate" | "test" | "rotate" | "unlink";
@@ -1852,14 +1852,14 @@ export interface paths {
                         replication?: {
                             peer?: string;
                             /** @enum {string} */
-                            direction?: "push" | "pull";
+                            direction?: "push" | "pull" | "drill";
                             source: string;
                             target: string;
                             recursive: boolean;
                             window: string;
                         };
                         pool?: string;
-                        /** @description 仅同意本次巡检、策略或复制请求读取指定池，可能唤醒磁盘 */
+                        /** @description 仅同意本次巡检、策略、演练或复制请求读取指定池，可能唤醒磁盘 */
                         allowWake?: boolean;
                         version?: string;
                         confirmName?: string;
@@ -1965,13 +1965,26 @@ export interface paths {
                                         state: string;
                                     }[];
                                 };
+                                drill?: {
+                                    at: number;
+                                    guid: string;
+                                    current: boolean;
+                                    /** @enum {string} */
+                                    status: "unknown" | "verified" | "failed" | "outside_window";
+                                    readable: boolean;
+                                    /** @enum {string} */
+                                    integrity: "unknown" | "verified" | "mismatch" | "none";
+                                    samples: number;
+                                    leftover: string;
+                                    previous?: string[];
+                                };
                                 replication?: {
                                     source: string;
                                     target: string;
                                     point: string;
                                     guid: string;
                                     /** @enum {string} */
-                                    mode: "full" | "incremental" | "resume" | "verified";
+                                    mode: "full" | "incremental" | "resume" | "verified" | "drill";
                                     baseline: string;
                                 }[];
                                 scrub?: {

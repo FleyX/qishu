@@ -47,6 +47,7 @@ type Request struct {
 	Confirmed        bool              `json:"confirmed"`
 }
 type Result struct {
+	Drill           *DrillEvidence    `json:"drill,omitempty"`
 	CredentialState string            `json:"credentialState,omitempty"`
 	Authorization   string            `json:"authorization,omitempty"`
 	ReplicaFailure  int64             `json:"replicaFailure,omitempty"`

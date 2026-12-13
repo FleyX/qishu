@@ -107,6 +107,12 @@ func TestReplicationAuthorization(t *testing.T) {
 }
 
 func TestManualReplicaAlert(t *testing.T) {
+	for _, kind := range []string{"replica", "drill"} {
+		t.Run(kind, func(t *testing.T) { checkManualAlert(t, kind) })
+	}
+}
+
+func checkManualAlert(t *testing.T, kind string) {
 	s, now := fixture(t)
 	token := signedIn(t, s, "test")
 	p := defaultAlerts()
@@ -117,7 +123,7 @@ func TestManualReplicaAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 	*now = now.Add(time.Second)
-	const unit = "qishu-replica_0123456789abcdef0123_123456789abc.service"
+	unit := "qishu-" + kind + "_0123456789abcdef0123_123456789abc.service"
 	s.TaskArchive.Now = s.now
 	s.TaskArchive.ReplicaFailures = func(context.Context) ([]tasks.Evidence, error) {
 		return []tasks.Evidence{{Service: unit, Runs: []tasks.Run{{ID: strings.Repeat("a", 32), Result: "failed", End: now.UnixMilli()}}}}, nil
@@ -159,6 +165,48 @@ func TestCredentialAuthorization(t *testing.T) {
 	m.Confirmed = true
 	m.Draft.Revision = "ticket"
 	check(admin, nil)
+	*now = now.Add(8 * 24 * time.Hour)
+	check(admin, Unauthorized)
+}
+
+func TestDrillAuthorization(t *testing.T) {
+	s, now := fixture(t)
+	ctx := t.Context()
+	admin := signedIn(t, s, "test")
+	if err := s.Manage(ctx, admin, "loopback", Mutation{Action: "create", Role: "reader", Username: "other", NewPassword: "synthetic"}); err != nil {
+		t.Fatal(err)
+	}
+	m := TaskChange{Action: "previewDrill", Replication: &tasks.Replication{Direction: "drill", Source: "vault", Target: "vault@s"}, AllowWake: true}
+	check := func(token string, want error) {
+		t.Helper()
+		if _, err := s.TaskEditor(ctx, token, "loopback", m); err != want {
+			t.Fatalf("want %v got %v", want, err)
+		}
+	}
+	check(signedIn(t, s, "other"), Forbidden)
+	m.AllowWake = false
+	check(admin, Invalid)
+	m.AllowWake = true
+	m.Action = "runDrill"
+	m.Confirmed = true
+	m.Draft.Revision = "ticket"
+	grant := func() { s.snapshotAction("drill:"+admin, "ticket", true) }
+	grant()
+	s.ResetDrill(admin)
+	check(admin, Confirmation)
+	grant()
+	if _, err := s.TaskEditor(ctx, admin, "loopback", TaskChange{Action: "cancelDrill"}); err != nil {
+		t.Fatal(err)
+	}
+	check(admin, Confirmation)
+	grant()
+	check(admin, nil)
+	check(admin, Confirmation)
+	grant()
+	m.Action = "scheduleDrill"
+	m.Confirmed = true
+	m.Draft = tasks.Draft{Calendar: "daily", Revision: "ticket"}
+	check(admin, Confirmation)
 	*now = now.Add(8 * 24 * time.Hour)
 	check(admin, Unauthorized)
 }

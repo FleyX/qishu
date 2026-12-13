@@ -9,6 +9,10 @@ import (
 	"qishu/internal/modules/tasks"
 )
 
+func (s *Service) ResetDrill(token string) {
+	s.snapshotAction("drill:"+token, "", false)
+}
+
 func (s *Service) ResetSchedule(token string) {
 	s.snapshotAction("schedule:"+token, "", false)
 }
@@ -33,6 +37,9 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 	change := q.Action == "saveSchedule" || q.ReplicaChange() || q.ScrubChange() || q.Action == "save" || q.Action == "import" || q.ControlChange()
 	if q.IsReplica() {
 		q.Owner = digest("replica:" + token)
+		if strings.HasSuffix(q.Action, "Drill") {
+			q.Owner = digest("drill:" + token)
+		}
 	}
 	if q.IsSchedule() || q.ScrubChange() || q.ReplicaChange() {
 		e.action = q.Action
@@ -59,12 +66,14 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		}
 		e.target = q.Credential.Name
 		e.action = q.Action + "_" + q.Credential.Operation
+	} else if q.Action == "cancelDrill" {
+		e.action = q.Action
 	} else if q.IsReplica() {
 		if q.Schedule != nil || q.Replication == nil || !q.Replication.Valid() || !q.AllowWake {
 			return out, Invalid
 		}
 		e.target = q.Replication.Target
-		if q.Action == "previewReplication" || q.Action == "reviewReplication" {
+		if q.Action == "previewDrill" || q.Action == "reviewDrill" || q.Action == "previewReplication" || q.Action == "reviewReplication" {
 			e.action = q.Action
 		}
 	} else if q.ScrubChange() && tasks.ValidPool(q.Pool) {
@@ -74,6 +83,15 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 	}
 	if a.Role != "admin" {
 		return out, Forbidden
+	}
+	// 先在 Web 端消费，取消时即使 Helper 正忙也不保留可提交的旧授权。
+	switch q.Action {
+	case "previewDrill", "reviewDrill", "cancelDrill":
+		s.ResetDrill(token)
+	case "runDrill", "scheduleDrill":
+		if !s.snapshotAction("drill:"+token, q.Draft.Revision, false) || q.Draft.Revision == "" {
+			return out, Confirmation
+		}
 	}
 	if q.IsSchedule() {
 		q.Owner = digest("schedule:" + token)
@@ -88,7 +106,7 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		if e.target == "-" || !q.Confirmed {
 			return out, Invalid
 		}
-		if q.Action == "scheduleReplication" || q.Action == "saveSchedule" || q.Action == "scheduleScrub" || m.ConfirmName != "" || m.Password != "" || q.Draft.User == "root" || strings.HasPrefix(q.Version, "r") {
+		if q.Action == "scheduleDrill" || q.Action == "scheduleReplication" || q.Action == "saveSchedule" || q.Action == "scheduleScrub" || m.ConfirmName != "" || m.Password != "" || q.Draft.User == "root" || strings.HasPrefix(q.Version, "r") {
 			if m.ConfirmName != e.target || m.Password == "" {
 				return out, Confirmation
 			}
@@ -112,9 +130,11 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		if !q.ValidReplica() {
 			return out, Invalid
 		}
-		e.target = q.Replication.Source + " → " + q.Replication.Target
-		if q.Replication.Peer != "" {
-			e.target = q.Replication.Direction + " " + q.Replication.Peer + " " + e.target
+		if q.Replication != nil {
+			e.target = q.Replication.Source + " → " + q.Replication.Target
+			if q.Replication.Peer != "" {
+				e.target = q.Replication.Direction + " " + q.Replication.Peer + " " + e.target
+			}
 		}
 	}
 	if change || q.IsCredential() || q.IsSchedule() || q.IsReplica() {
@@ -134,7 +154,7 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 			if out.ReplicaBlocked {
 				result = "unknown"
 			}
-			if q.Action == "runReplication" {
+			if q.Action == "runDrill" || q.Action == "runReplication" {
 				result = "repQueued"
 			}
 		} else if out.Code == "unknown" {
@@ -146,6 +166,9 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 	}
 	if _, err = s.Observe(ctx, token, true); err != nil {
 		return tasks.Result{}, err
+	}
+	if q.Action == "previewDrill" && out.Code == "ok" && out.Draft.Revision != "" {
+		s.snapshotAction("drill:"+token, out.Draft.Revision, true)
 	}
 	if q.IsSchedule() && out.Schedule != nil && out.Schedule.Ticket != "" {
 		s.snapshotAction("schedule:"+token, out.Schedule.Ticket, true)

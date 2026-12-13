@@ -337,3 +337,16 @@ func TestRestoreFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestDrillFrame(t *testing.T) {
+	now := time.Now().UTC()
+	frame := `{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `","request":{"action":"previewDrill","owner":"` + strings.Repeat("a", 64) + `","allowWake":true,"replication":{"direction":"drill","source":"vault","target":"vault@s"}}}`
+	if _, ok := decodeEditor([]byte(frame), now); !ok {
+		t.Fatal("preview")
+	}
+	for _, bad := range []string{strings.Replace(frame, "true", "false", 1), strings.Replace(frame, "vault@s", "other@s", 1), strings.Replace(frame, "previewDrill", "runDrill", 1), strings.Replace(frame, "previewDrill", "previewReplication", 1)} {
+		if _, ok := decodeEditor([]byte(bad), now); ok {
+			t.Fatal("unsafe drill")
+		}
+	}
+}

@@ -615,6 +615,9 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					data, err = s.Observe(ctx, token, false)
 				} else {
 					data, err = s.Current(ctx, token)
+					if err == nil {
+						s.ResetDrill(token)
+					}
 				}
 			}
 			if err != nil {

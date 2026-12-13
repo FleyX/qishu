@@ -6,6 +6,7 @@ import "element-plus/theme-chalk/el-checkbox.css";
 import { useI18n } from "vue-i18n";
 import { request, ApiError } from "../../api";
 import { write, message } from "../auth/session";
+import RecoveryDrill from "./RecoveryDrill.vue";
 import ReplicationCredential from "./ReplicationCredential.vue";
 import type { paths } from "../../openapi";
 type Endpoint = paths["/api/tasks/editor"]["post"];
@@ -183,6 +184,7 @@ async function submit(kind: "preview" | "review" | "confirm") {
           t("repPreview")
         }}</ElButton>
       </template>
+      <RecoveryDrill v-if="!form.direction" />
       <ReplicationCredential
         v-if="form.direction && !result"
         v-model:busy="busy"
