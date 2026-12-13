@@ -366,7 +366,19 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "list" | "create" | "update" | "unlink" | "test";
+                        action: "list" | "create" | "update" | "unlink" | "test" | "transfer";
+                        local?: string;
+                        path?: string;
+                        /** @enum {string} */
+                        direction?: "upload" | "download";
+                        /** @enum {string} */
+                        mode?: "copy" | "sync";
+                        task?: string;
+                        calendar?: string;
+                        window?: string;
+                        success?: string;
+                        confirmTarget?: string;
+                        password?: string;
                         name?: string;
                         /** @enum {string} */
                         provider?: "s3" | "webdav" | "sftp" | "onedrive" | "drive";
@@ -385,7 +397,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description 仅返回连接标识、归属与任务关联，测试结果仅对本次有效 */
+                /** @description 连接标识、归属与任务关联、传输预估或已提交的单元名。提交不表示传输成功。 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -396,6 +408,12 @@ export interface paths {
                                 /** @enum {string} */
                                 code: "ok" | "preview";
                                 ticket?: string;
+                                unit?: string;
+                                changes?: {
+                                    added: number;
+                                    overwritten: number;
+                                    deleted: number;
+                                };
                                 items: {
                                     name: string;
                                     provider: string;
@@ -416,7 +434,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "unauthorized" | "forbidden" | "unavailable" | "remote_conflict" | "remote_failed" | "remote_unavailable" | "remote_unknown";
+                                code: "invalid_request" | "confirmation_required" | "invalid_credentials" | "rate_limited" | "unauthorized" | "forbidden" | "unavailable" | "remote_conflict" | "remote_failed" | "remote_unavailable" | "remote_unknown";
                             };
                         };
                     };

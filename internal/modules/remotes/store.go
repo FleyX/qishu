@@ -24,11 +24,14 @@ type Item struct {
 	Tasks    []string `json:"tasks"`
 }
 type Result struct {
-	Code   string `json:"code"`
-	Items  []Item `json:"items"`
-	Ticket string `json:"ticket,omitempty"`
+	Changes *Changes `json:"changes,omitempty"`
+	Unit    string   `json:"unit,omitempty"`
+	Code    string   `json:"code"`
+	Items   []Item   `json:"items"`
+	Ticket  string   `json:"ticket,omitempty"`
 }
 type grant struct {
+	scope   [32]byte
 	binding [32]byte
 	until   time.Time
 }
@@ -199,6 +202,7 @@ func (m *Manager) Apply(ctx context.Context, owner string, q Request) Result {
 	if !q.Valid() || !digest.MatchString(owner) || ctx.Err() != nil {
 		return conflict
 	}
+	q.AuthorizedTarget = ""
 	ticket := q.Ticket
 	g := m.grants[ticket]
 	delete(m.grants, ticket)
@@ -226,8 +230,16 @@ func (m *Manager) Apply(ctx context.Context, owner string, q Request) Result {
 			return conflict
 		}
 		item = Item{Name: q.Name, Provider: q.Provider, Tasks: []string{}}
-	} else if !exists || item.Name != q.Name || item.External || item.Version != q.Version || q.Action == "update" && item.Provider != q.Provider {
+	} else if !exists || item.Name != q.Name || item.External && q.Action != "transfer" || item.Version != q.Version || q.Action == "update" && item.Provider != q.Provider {
 		return conflict
+	}
+	out := Result{Code: "preview", Items: []Item{item}}
+	var scope [32]byte
+	if q.Action == "transfer" {
+		out, scope = m.syncPlan(ctx, q, item, items, ticket, g)
+		if out.Code != "preview" {
+			return out
+		}
 	}
 	if ticket == "" {
 		if m.grants == nil {
@@ -244,8 +256,9 @@ func (m *Manager) Apply(ctx context.Context, owner string, q Request) Result {
 		var nonce [32]byte
 		rand.Read(nonce[:])
 		ticket = fmt.Sprintf("%x", nonce)
-		m.grants[ticket] = grant{binding, time.Now().Add(2 * time.Minute)}
-		return Result{Code: "preview", Items: []Item{item}, Ticket: ticket}
+		m.grants[ticket] = grant{scope, binding, time.Now().Add(2 * time.Minute)}
+		out.Ticket = ticket
+		return out
 	}
 	body := configs[q.Name]
 	if q.Action == "test" {

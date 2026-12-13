@@ -343,6 +343,37 @@ export const i18n = createI18n({
         "保存完整配置和新凭据，关联任务下次将使用新配置。保存后请单独测试。",
       remoteUnlinkHint:
         "删除系统保存的连接和凭据。远端数据保留，第三方授权需另行撤销。",
+      remote_transfer: "同步文件",
+      cloudExternal:
+        "仅引用 Box、Dropbox、Google Drive 和 OneDrive 的标准令牌配置。额外选项、其他服务或不符合受管命名规则的连接会被阻断。",
+      cloudSourceId:
+        "下载 Sync 须取得独立目录 ID，仅支持能提供该 ID 的 Google Drive、OneDrive、Box 和 Dropbox 连接。",
+      cloudQueued: "已提交，执行结果待核对",
+      cloudScheduled: "计划已保存",
+      cloud_upload: "上传",
+      cloud_download: "下载",
+      cloudDirection: "方向",
+      cloudMode: "模式",
+      cloud_copy: "Copy 保留目标独有文件，可能覆盖同名文件。",
+      cloud_sync: "Sync 会删除目标独有文件，不设删除数量或比例上限。",
+      cloud_local: "本地目录（/srv/qishu-sync/ 下的一级目录）",
+      cloud_path: "{name} 的已有子目录（相对路径）",
+      cloud_task: "留空立即执行，或填写计划名（如 qishu-backup.timer）",
+      cloud_calendar: "计划表达式（如 daily，已有同名关联会更新）",
+      cloud_window: "允许唤醒窗口（本机时间，如 22:00-06:00，留空不限）",
+      cloud_success: "成功后触发的计划名（可选）",
+      cloudWake: "预览将读取两端，允许本次唤醒磁盘。",
+      cloudCounts: "预计新增 {added}，覆盖 {overwritten}，删除 {deleted}",
+      cloudConfirm:
+        "确认后允许本次唤醒。计划任务在授权窗口内自动执行，无需逐次确认。",
+      cloudTarget: "输入目标 {target}",
+      cloudPassword: "当前密码",
+      cloudSubmitted: "已提交 {unit}，请在主机日志核对结果。",
+      cloudSaved: "计划已保存。可在计划任务中查看执行记录和启停状态。",
+      cloudSchedule: "计划",
+      cloudAnytime: "不限时段",
+      cloudFailed:
+        "无法预览。请检查源是否为空、目录身份、凭据、权限及 Rclone。",
       remoteSaved: "配置已保存，连接尚未验证。",
       remoteRemoved: "已解除关联。",
       remoteTested: "本次根目录读取成功。",
@@ -1271,6 +1302,44 @@ export const i18n = createI18n({
         "Save the full configuration and credentials for subsequent runs. Test the connection separately.",
       remoteUnlinkHint:
         "Remove stored configuration and credentials. Remote data stays intact. Revoke provider access separately.",
+      remote_transfer: "Transfer files",
+      cloudExternal:
+        "Only standard token configurations for Box, Dropbox, Google Drive and OneDrive can be referenced. Extra options, other services and names outside the managed format are blocked.",
+      cloudSourceId:
+        "Download Sync requires an independent directory ID from Google Drive, OneDrive, Box or Dropbox.",
+      cloudQueued: "Submitted, outcome unverified",
+      cloudScheduled: "Schedule saved",
+      cloud_upload: "Upload",
+      cloud_download: "Download",
+      cloudDirection: "Direction",
+      cloudMode: "Mode",
+      cloud_copy:
+        "Copy keeps destination-only files and may overwrite matching files.",
+      cloud_sync:
+        "Sync deletes destination-only files without a count or percentage limit.",
+      cloud_local: "Local directory (direct child of /srv/qishu-sync/)",
+      cloud_path: "Existing subdirectory on {name} (relative path)",
+      cloud_task:
+        "Leave blank to run now or enter a timer name (e.g. qishu-backup.timer)",
+      cloud_calendar: "Calendar (e.g. daily, updates a matching linked task)",
+      cloud_window:
+        "Wake window (local time, e.g. 22:00-06:00, blank for any time)",
+      cloud_success: "Timer to trigger on success (optional)",
+      cloudWake: "Preview reads both sides and permits a one-time disk wake.",
+      cloudCounts:
+        "Estimated additions {added}, overwrites {overwritten}, deletions {deleted}",
+      cloudConfirm:
+        "Confirm to permit this wake. Scheduled runs proceed automatically within the authorized window.",
+      cloudTarget: "Type the destination {target}",
+      cloudPassword: "Current password",
+      cloudSubmitted:
+        "Submitted {unit}. Verify the outcome in the host journal.",
+      cloudSaved:
+        "Schedule saved. Check run history and status in Scheduled tasks.",
+      cloudSchedule: "Schedule",
+      cloudAnytime: "Any time",
+      cloudFailed:
+        "Preview failed. Check for an empty source, directory identity, credentials, permissions and Rclone.",
       remoteSaved: "Configuration saved. Connection unverified.",
       remoteRemoved: "Remote unlinked.",
       remoteTested: "This root listing succeeded.",

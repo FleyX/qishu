@@ -18,6 +18,15 @@ func editRevision(d Draft, disabled bool) string {
 }
 
 func Edit(ctx context.Context, q Request) Result {
+	return edit(ctx, q, false)
+}
+
+// 云同步脚本与连接关联一起维护，普通编辑和历史恢复不能绕过方向复核。
+func SaveCloud(ctx context.Context, d Draft) Result {
+	return edit(ctx, Request{Action: "save", Confirmed: true, AuthorizedTarget: d.Name, Draft: d}, true)
+}
+
+func edit(ctx context.Context, q Request, cloud bool) Result {
 	if q.IsScrub() {
 		return scrub(ctx, q)
 	}
@@ -115,6 +124,9 @@ func Edit(ctx context.Context, q Request) Result {
 		d = old
 		d.Script = body
 		d.Reference = ""
+	}
+	if !cloud && (strings.HasPrefix(old.Script, "# qishu-cloud ") || strings.HasPrefix(d.Script, "# qishu-cloud ")) {
+		return Result{Code: "policy"}
 	}
 	if !canLink(ctx, d, old, users) {
 		return Result{Code: "policy"}

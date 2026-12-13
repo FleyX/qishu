@@ -25,8 +25,24 @@ it.each(["zh-CN", "en"])(
         return Response.json({
           data:
             q.action === "list"
-              ? { code: "ok", items: [item] }
-              : { code: "preview", items: [item], ticket: "one" },
+              ? {
+                  code: "ok",
+                  items: [
+                    item,
+                    {
+                      ...item,
+                      name: "outside",
+                      provider: "external",
+                      external: true,
+                    },
+                  ],
+                }
+              : {
+                  code: "preview",
+                  items: [item],
+                  ticket: "one",
+                  changes: { added: 3, overwritten: 2, deleted: 0 },
+                },
         });
       }),
     );
@@ -49,6 +65,11 @@ it.each(["zh-CN", "en"])(
       await page.setProps({ admin: true });
       await flushPromises();
       expect(page.text()).toContain("copy.timer");
+      const external = page.findAll("tbody tr")[1]!;
+      expect(external.findAll("button")).toHaveLength(1);
+      await external.get("button").trigger("click");
+      expect(page.text()).toContain(i18n.global.t("cloudExternal"));
+      await page.get(".dialog .el-button").trigger("click");
       await page.get("td button").trigger("click");
       await page.get(".dialog .el-button--primary").trigger("click");
       await flushPromises();
@@ -58,6 +79,28 @@ it.each(["zh-CN", "en"])(
         { action: "list" },
         { action: "test", name: "demo", version: "v" },
       ]);
+      await page.findAll("td button")[1]!.trigger("click");
+      const fields = page.findAll(".dialog .el-input input");
+      await fields[0]!.setValue("/srv/qishu-sync/photos");
+      await fields[1]!.setValue("album");
+      await page.get(".dialog .el-button--primary").trigger("click");
+      await flushPromises();
+      expect(calls.at(-1)).toMatchObject({
+        action: "transfer",
+        mode: "copy",
+        direction: "upload",
+        allowWake: true,
+      });
+      expect(page.text()).toContain("/srv/qishu-sync/photos → demo:album");
+      expect(
+        page.get(".dialog .el-button--primary").attributes("disabled"),
+      ).toBeDefined();
+      const verify = page.findAll(".dialog input");
+      await verify[0]!.setValue("demo:album");
+      await verify[1]!.setValue("synthetic");
+      expect(
+        page.get(".dialog .el-button--primary").attributes("disabled"),
+      ).toBeUndefined();
       await page.setProps({ admin: false });
       expect(page.text()).not.toContain("copy.timer");
     } finally {

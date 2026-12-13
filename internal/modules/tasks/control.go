@@ -207,7 +207,7 @@ func control(ctx context.Context, q Request) Result {
 			return Result{Code: "unknown"}
 		}
 		if removeUnits(ctx, d, users[d.User], held, c, rev) {
-			return Result{Code: "ok"}
+			return Result{Code: "ok", DeletedCloud: strings.HasPrefix(d.Script, "# qishu-cloud ")}
 		}
 	}
 	return Result{Code: "unknown"}

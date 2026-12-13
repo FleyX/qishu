@@ -9,7 +9,7 @@ import (
 	"qishu/internal/modules/remotes"
 )
 
-func (s *Service) Remote(ctx context.Context, token string, q remotes.Request) (out remotes.Result, err error) {
+func (s *Service) Remote(ctx context.Context, token, source, password, confirm string, q remotes.Request) (out remotes.Result, err error) {
 	e := event{"?", "remoteRequest", "-"}
 	defer s.failed(ctx, &e, &err)
 	db := schema.New(s.db)
@@ -25,8 +25,35 @@ func (s *Service) Remote(ctx context.Context, token string, q remotes.Request) (
 	if a.Role != "admin" {
 		return out, Forbidden
 	}
+	if q.AuthorizedTarget != "" {
+		return out, Invalid
+	}
+	if q.Action == "transfer" && q.Confirmed {
+		if confirm != q.Target() || password == "" {
+			return out, Confirmation
+		}
+		checked, err := s.verify(ctx, a.Username, password, source)
+		if err != nil {
+			return out, err
+		}
+		if checked != a {
+			return out, Unauthorized
+		}
+		q.AuthorizedTarget = confirm
+	} else if password != "" || confirm != "" {
+		return out, Invalid
+	}
 	if !q.Valid() {
 		return out, Invalid
+	}
+	if q.Action == "transfer" {
+		e.action = "remote_" + q.Direction + "_" + q.Mode
+		e.target = q.Name
+		if q.Task != "" {
+			e.target += "/" + q.Task
+		} else if q.Confirmed {
+			e.target += "/qishu-cloud-" + q.Ticket[:24] + ".service"
+		}
 	}
 	s.mu.Lock()
 	native := s.policy.Mode == "native"
@@ -47,6 +74,12 @@ func (s *Service) Remote(ctx context.Context, token string, q remotes.Request) (
 		result := "failed"
 		if out.Code == "ok" {
 			result = "success"
+			if q.Action == "transfer" {
+				result = "cloudQueued"
+				if q.Task != "" {
+					result = "cloudScheduled"
+				}
+			}
 		} else if out.Code == "unknown" {
 			result = "unknown"
 		}

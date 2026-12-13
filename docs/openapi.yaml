@@ -211,7 +211,17 @@ paths:
               additionalProperties: false
               required: [action]
               properties:
-                action: { type: string, enum: [list, create, update, unlink, test] }
+                action: { type: string, enum: [list, create, update, unlink, test, transfer] }
+                local: { type: string }
+                path: { type: string }
+                direction: { type: string, enum: [upload, download] }
+                mode: { type: string, enum: [copy, sync] }
+                task: { type: string }
+                calendar: { type: string }
+                window: { type: string }
+                success: { type: string }
+                confirmTarget: { type: string }
+                password: { type: string, writeOnly: true }
                 name: { type: string }
                 provider: { type: string, enum: [s3, webdav, sftp, onedrive, drive] }
                 endpoint: { type: string }
@@ -226,7 +236,7 @@ paths:
                 allowWake: { type: boolean }
       responses:
         '200':
-          description: 仅返回连接标识、归属与任务关联，测试结果仅对本次有效
+          description: 连接标识、归属与任务关联、传输预估或已提交的单元名。提交不表示传输成功。
           content:
             application/json:
               schema:
@@ -239,6 +249,14 @@ paths:
                     properties:
                       code: { type: string, enum: [ok, preview] }
                       ticket: { type: string }
+                      unit: { type: string }
+                      changes:
+                        type: object
+                        required: [added, overwritten, deleted]
+                        properties:
+                          added: { type: integer }
+                          overwritten: { type: integer }
+                          deleted: { type: integer }
                       items:
                         type: array
                         items:
@@ -264,7 +282,7 @@ paths:
                     properties:
                       code:
                         type: string
-                        enum: [invalid_request, unauthorized, forbidden, unavailable, remote_conflict, remote_failed, remote_unavailable, remote_unknown]
+                        enum: [invalid_request, confirmation_required, invalid_credentials, rate_limited, unauthorized, forbidden, unavailable, remote_conflict, remote_failed, remote_unavailable, remote_unknown]
   /api/zfs/volumes:
     post:
       security: *session

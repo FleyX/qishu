@@ -209,6 +209,12 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/../etc"}`, 400, "invalid_request")
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/data","confirmed":true}`, 400, "invalid_request")
 	call("remotes", `{"action":"list"}`, 503, "remote_unavailable")
+	transfer := `{"action":"transfer","name":"demo","mode":"sync","direction":"upload","local":"/srv/qishu-sync/data","path":"album","allowWake":true,"version":"` + strings.Repeat("a", 64) + `"`
+	call("remotes", transfer+"}", 503, "remote_unavailable")
+	confirmed := transfer + `,"confirmed":true,"ticket":"` + strings.Repeat("a", 64) + `"`
+	call("remotes", confirmed+"}", 400, "confirmation_required")
+	call("remotes", confirmed+`,"password":"synthetic-secret","confirmTarget":"demo:wrong"}`, 400, "confirmation_required")
+	call("remotes", confirmed+`,"password":"synthetic-secret","confirmTarget":"demo:album"}`, 503, "remote_unavailable")
 	call("remotes", `{"action":"test","name":"demo","confirmed":true,"ticket":"`+strings.Repeat("a", 64)+`","version":"`+strings.Repeat("a", 64)+`"}`, 400, "invalid_request")
 	call("remotes", `{"action":"list","config":"x"}`, 400, "invalid_request")
 	call("zfs/volumes?force=true", `{"action":"create","name":"tank/v","mib":1}`, 400, "invalid_request")
@@ -405,6 +411,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/volumes", `{"action":"create","name":"tank/v","mib":1}`, 403, "forbidden")
 	call("zfs/volumes", `{"action":"grow","name":"tank/v","mib":1,"confirmed":true,"ticket":"`+strings.Repeat("a", 64)+`"}`, 403, "forbidden")
 	call("zfs/delete", deletion, 403, "forbidden")
+	call("remotes", transfer+"}", 403, "forbidden")
 	call("remotes", `{"action":"list"}`, 403, "forbidden")
 	call("remotes", `{"action":"create","name":"demo","provider":"sftp","user":"guest","endpoint":"example.invalid:22","secret":"synthetic-private"}`, 403, "forbidden")
 	call("mounts", `{"action":"list"}`, 403, "forbidden")

@@ -43,6 +43,7 @@ type Request struct {
 	Confirmed        bool   `json:"confirmed"`
 }
 type Result struct {
+	DeletedCloud   bool          `json:"-"`
 	Scrub          *ScrubPlan    `json:"scrub,omitempty"`
 	Report         *ImportReport `json:"report,omitempty"`
 	ReadOnly       string        `json:"readOnly,omitempty"`

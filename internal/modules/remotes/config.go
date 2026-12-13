@@ -16,19 +16,21 @@ import (
 )
 
 type Request struct {
-	Action    string `json:"action"`
-	Name      string `json:"name"`
-	Provider  string `json:"provider"`
-	Endpoint  string `json:"endpoint"`
-	User      string `json:"user"`
-	Region    string `json:"region"`
-	DriveID   string `json:"driveId"`
-	DriveType string `json:"driveType"`
-	Secret    string `json:"secret"`
-	Version   string `json:"version"`
-	Ticket    string `json:"ticket"`
-	Confirmed bool   `json:"confirmed"`
-	AllowWake bool   `json:"allowWake"`
+	Plan
+	AuthorizedTarget string `json:"authorizedTarget,omitempty"`
+	Action           string `json:"action"`
+	Name             string `json:"name"`
+	Provider         string `json:"provider"`
+	Endpoint         string `json:"endpoint"`
+	User             string `json:"user"`
+	Region           string `json:"region"`
+	DriveID          string `json:"driveId"`
+	DriveType        string `json:"driveType"`
+	Secret           string `json:"secret"`
+	Version          string `json:"version"`
+	Ticket           string `json:"ticket"`
+	Confirmed        bool   `json:"confirmed"`
+	AllowWake        bool   `json:"allowWake"`
 }
 
 var namePattern = regexp.MustCompile(`^[A-Za-z][a-zA-Z0-9_-]{1,63}$`)
@@ -45,7 +47,13 @@ func (q Request) Valid() bool {
 	if q.Action == "list" {
 		return q == (Request{Action: "list"})
 	}
-	if !namePattern.MatchString(q.Name) || q.Confirmed != (q.Ticket != "") || (q.Confirmed && !digest.MatchString(q.Ticket)) || q.AllowWake != (q.Action == "test" && q.Confirmed) {
+	if !namePattern.MatchString(q.Name) || q.Confirmed != (q.Ticket != "") || (q.Confirmed && !digest.MatchString(q.Ticket)) {
+		return false
+	}
+	if q.Action == "transfer" {
+		return q.validPlan()
+	}
+	if q.Plan != (Plan{}) || q.AuthorizedTarget != "" || q.AllowWake != (q.Action == "test" && q.Confirmed) {
 		return false
 	}
 	if q.Action == "create" {

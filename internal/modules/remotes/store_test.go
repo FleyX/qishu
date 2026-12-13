@@ -59,7 +59,7 @@ func TestLifecycle(t *testing.T) {
 	}
 	apply(c, "conflict")
 	c = confirm(q)
-	m.grants[c.Ticket] = grant{m.grants[c.Ticket].binding, time.Now().Add(-time.Minute)}
+	m.grants[c.Ticket] = grant{binding: m.grants[c.Ticket].binding, until: time.Now().Add(-time.Minute)}
 	apply(c, "conflict")
 	c = confirm(q)
 	apply(c, "ok")

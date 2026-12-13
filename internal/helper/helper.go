@@ -206,7 +206,11 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	} else if frame.Mount != nil {
 		result = runMount(ctx, diskSlot, func() disks.MountResult { return disks.Mount(ctx, *frame.Mount, true) })
 	} else {
-		result = tasks.Edit(ctx, *frame.Request)
+		r := tasks.Edit(ctx, *frame.Request)
+		if r.DeletedCloud && !remoteManager.Forget(frame.Request.Draft.Name) {
+			r.Code = "unknown"
+		}
+		result = r
 	}
 	reply, _ := json.Marshal(result)
 	if len(reply) > frameLimit {

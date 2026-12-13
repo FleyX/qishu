@@ -232,12 +232,16 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			return
 		case r.URL.Path == "/api/remotes":
-			var q remotes.Request
+			var q struct {
+				remotes.Request
+				Password string `json:"password"`
+				Confirm  string `json:"confirmTarget"`
+			}
 			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 64<<10) {
 				authError(w, auth.Invalid)
 				return
 			}
-			out, err := s.Remote(ctx, token, q)
+			out, err := s.Remote(ctx, token, source, q.Password, q.Confirm, q.Request)
 			if err != nil {
 				authError(w, err)
 				return

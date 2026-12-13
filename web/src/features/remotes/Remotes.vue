@@ -21,6 +21,17 @@ const draft = ref<Query>(),
   busy = ref(false),
   notice = ref(""),
   problem = ref("");
+const unit = ref("");
+const source = computed(() =>
+  draft.value?.direction === "upload"
+    ? draft.value.local
+    : draft.value?.name + ":" + draft.value?.path,
+);
+const target = computed(() =>
+  draft.value?.direction === "download"
+    ? draft.value.local
+    : draft.value?.name + ":" + draft.value?.path,
+);
 const oauth = computed(() =>
   ["drive", "onedrive"].includes(draft.value?.provider ?? ""),
 );
@@ -74,6 +85,7 @@ function open(
   item?: Item,
   provider: Query["provider"] = "s3",
 ) {
+  unit.value = "";
   const name = draft.value?.name;
   close();
   notice.value = "";
@@ -87,6 +99,8 @@ function open(
           : {}),
       }
     : { action, provider, name };
+  if (action === "transfer")
+    Object.assign(draft.value, { mode: "copy", direction: "upload" });
   if (draft.value.provider === "onedrive") draft.value.driveType = "personal";
 }
 async function submit() {
@@ -95,8 +109,13 @@ async function submit() {
   const ticket = preview.value?.ticket;
   const q: Query = {
     ...current,
+    ...(current.action === "transfer" ? { allowWake: true } : {}),
     ...(ticket
-      ? { ticket, confirmed: true, allowWake: current.action === "test" }
+      ? {
+          ticket,
+          confirmed: true,
+          allowWake: current.action === "test" || current.action === "transfer",
+        }
       : {}),
   };
   busy.value = true;
@@ -109,6 +128,7 @@ async function submit() {
     if (!ticket) {
       if (
         r.code !== "preview" ||
+        (current.action === "transfer" && !r.changes) ||
         !r.ticket ||
         r.items.length !== 1 ||
         r.items[0]?.name !== current.name
@@ -117,12 +137,17 @@ async function submit() {
       preview.value = r;
     } else {
       if (r.code !== "ok") throw new Error();
+      unit.value = r.unit ?? "";
       notice.value =
-        current.action === "test"
-          ? "remoteTested"
-          : current.action === "unlink"
-            ? "remoteRemoved"
-            : "remoteSaved";
+        current.action === "transfer"
+          ? current.task
+            ? "cloudSaved"
+            : "cloudSubmitted"
+          : current.action === "test"
+            ? "remoteTested"
+            : current.action === "unlink"
+              ? "remoteRemoved"
+              : "remoteSaved";
       close();
       void refetch();
     }
@@ -146,9 +171,13 @@ async function submit() {
       void refetch();
     } else
       problem.value =
-        e instanceof ApiError && e.status === 400
-          ? "remoteInvalid"
-          : failure(e);
+        current.action === "transfer" &&
+        e instanceof ApiError &&
+        e.code === "remote_failed"
+          ? "cloudFailed"
+          : e instanceof ApiError && e.status === 400
+            ? "remoteInvalid"
+            : failure(e);
   } finally {
     if (current === draft.value) busy.value = false;
   }
@@ -171,7 +200,7 @@ async function submit() {
       @click="open('create')"
       >{{ t("remote_create") }}</ElButton
     >
-    <p role="status" v-if="notice">{{ t(notice) }}</p>
+    <p role="status" v-if="notice">{{ t(notice, { unit }) }}</p>
     <p v-if="isFetching">{{ t("remoteLoading") }}</p>
     <p v-else-if="error" role="alert">{{ t(failure(error)) }}</p>
     <p v-else-if="!data?.length">{{ t("empty") }}</p>
@@ -190,11 +219,19 @@ async function submit() {
           <td>{{ t("remote_" + item.provider) }}</td>
           <td>{{ item.tasks.join(", ") || "—" }}</td>
           <td>
-            <span v-if="item.external">{{ t("remoteReadOnly") }}</span><template
-              v-else
-            >
+            <template v-if="item.external">
+              {{ t("remoteReadOnly") }}
+              <ElButton @click="open('transfer', item)">{{
+                t("remote_transfer")
+              }}</ElButton> </template
+            ><template v-else>
               <ElButton
-                v-for="action in ['test', 'update', 'unlink'] as const"
+                v-for="action in [
+                  'test',
+                  'transfer',
+                  'update',
+                  'unlink',
+                ] as const"
                 :key="action"
                 @click="open(action, item)"
                 >{{ t("remote_" + action) }}</ElButton
@@ -214,7 +251,77 @@ async function submit() {
       :close-on-press-escape="!busy"
       @close="close"
     >
-      <template v-if="preview">
+      <template v-if="draft.action === 'transfer'">
+        <template v-if="preview?.changes">
+          <p>
+            {{ t("cloud_" + draft.direction) }} · {{ source }} → {{ target }}
+          </p>
+          <p>{{ t("cloudCounts", { ...preview.changes }) }}</p>
+          <p role="alert">{{ t("cloud_" + draft.mode) }}</p>
+          <p v-if="draft.task">
+            {{ t("cloudSchedule") }} · {{ draft.task }} · {{ draft.calendar }} ·
+            {{ draft.window || t("cloudAnytime") }} · {{ draft.success || "—" }}
+          </p>
+          <p>{{ t("cloudConfirm") }}</p>
+          <label
+            >{{ t("cloudTarget", { target })
+            }}<ElInput
+              v-model="draft.confirmTarget"
+              :disabled="busy"
+              autocomplete="off"
+          /></label>
+          <label
+            >{{ t("cloudPassword")
+            }}<ElInput
+              v-model="draft.password"
+              :disabled="busy"
+              type="password"
+              autocomplete="current-password"
+          /></label>
+        </template>
+        <template v-else>
+          <p v-if="data?.find((item) => item.name === draft?.name)?.external">
+            {{ t("cloudExternal") }}
+          </p>
+          <label
+            >{{ t("cloudDirection")
+            }}<ElSelect v-model="draft.direction" :disabled="busy"
+              ><ElOption
+                v-for="v in ['upload', 'download']"
+                :key="v"
+                :value="v"
+                :label="t('cloud_' + v)" /></ElSelect
+          ></label>
+          <label
+            >{{ t("cloudMode")
+            }}<ElSelect v-model="draft.mode" :disabled="busy"
+              ><ElOption
+                v-for="v in ['copy', 'sync']"
+                :key="v"
+                :value="v"
+                :label="t('cloud_' + v)" /></ElSelect
+          ></label>
+          <p>{{ t("cloud_" + draft.mode) }}</p>
+          <p v-if="draft.direction === 'download' && draft.mode === 'sync'">
+            {{ t("cloudSourceId") }}
+          </p>
+          <label
+            v-for="field in [
+              'local',
+              'path',
+              'task',
+              'calendar',
+              'window',
+              'success',
+            ] as const"
+            :key="field"
+            >{{ t("cloud_" + field, { name: draft.name })
+            }}<ElInput v-model="draft[field]" :disabled="busy"
+          /></label>
+          <p>{{ t("cloudWake") }}</p>
+        </template>
+      </template>
+      <template v-else-if="preview">
         <p>
           {{ draft.name }} · {{ t("remote_" + preview.items[0]!.provider) }}
         </p>
@@ -312,7 +419,16 @@ async function submit() {
           :key="preview ? 'confirm' : 'preview'"
           :loading="busy"
           type="primary"
-          :disabled="!draft.name || (editing && !draft.secret)"
+          :disabled="
+            !draft.name ||
+            (editing && !draft.secret) ||
+            (draft.action === 'transfer' &&
+              (!draft.local ||
+                !draft.path ||
+                !!draft.task !== !!draft.calendar ||
+                (!!preview &&
+                  (!draft.password || draft.confirmTarget !== target))))
+          "
           @click="submit"
           >{{ t(preview ? "confirm" : "zvol_preview") }}</ElButton
         >
@@ -321,6 +437,9 @@ async function submit() {
   </section>
 </template>
 <style scoped>
+p {
+  overflow-wrap: anywhere;
+}
 table {
   width: 100%;
   border-collapse: collapse;
