@@ -15,7 +15,26 @@
 | ./bin/qishu version | 输出开发版本 |
 | ./bin/qishu serve | 启动内嵌前端与 API，Ctrl+C 退出 |
 
-QISHU_LISTEN 默认 127.0.0.1:7380，只接受回环 IP 和非零端口。Vite 的 /api 代理固定指向该默认地址。QISHU_MODE 默认为 mock，可选 native。当前只校验和记录模式，没有模拟指标、真实采集或系统写入。helper 尚不可用。
+## 启动配置
+
+默认普通账户运行 mock，不读取系统配置，也不使用私密目录。QISHU_MODE=native 时默认读取 /etc/qishu/config.json。可用 QISHU_CONFIG 显式指定文件，两个模式都检查指定的文件。最终模式为 native 时状态目录默认 /var/lib/qishu，可用 QISHU_DATA_DIR 指定，mock 也检查显式指定的目录。当前模式只影响启动配置与日志，尚无采集、持久化或 Helper 服务。
+
+配置文件为不超过 64 KiB 的 JSON 对象。可选字符串字段 mode 取 mock 或 native，listen 默认 127.0.0.1:7380，仅支持无区域标识的回环 IP 和非零端口。Vite 代理固定指向默认地址。文件校验通过后，非空 QISHU_MODE 和 QISHU_LISTEN 覆盖对应字段。未知键、重复键和无效值会阻止启动。请保留原件，另备有效文件后重新指定路径。
+
+在普通账户下用新的临时目录验证 native 启动。
+
+```sh
+(
+  set -e
+  umask 077
+  base=$(mktemp -d)
+  mkdir "$base/state"
+  printf '%s\n' '{"mode":"native","listen":"127.0.0.1:7380"}' > "$base/config.json"
+  QISHU_CONFIG="$base/config.json" QISHU_DATA_DIR="$base/state" ./bin/qishu serve
+)
+```
+
+使用规范绝对路径。配置文件须由 Web 账户持有，权限为 0400 或 0600。状态目录须由该账户持有、可读写和进入，权限为 0700 且无默认 ACL。遇到拒绝时核对属主、各级父目录和 ACL，见[启动边界](security.md#web-启动边界)。普通账户运行 go test ./internal/config，ACL 用例需 setfacl 和 getfacl。
 
 ## 验证路径
 

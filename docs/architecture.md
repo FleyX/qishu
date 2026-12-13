@@ -2,7 +2,7 @@
 
 ## 当前链路
 
-`cmd/qishu` 分发子命令。serve 读取环境变量，交给 internal/app 管理 HTTP 生命周期。internal/httpapi 区分 API、静态资源与前端路由。开发时 Vite 代理 API，构建时通过 embedded 标签把 web/dist 放入二进制。helper 目前返回非零状态，不创建套接字、不执行系统命令。
+`cmd/qishu` 分发子命令。serve 通过 internal/config 校验普通账户身份、加载配置文件与环境变量并检查私密目录，交给 internal/app 管理 HTTP 生命周期。internal/httpapi 区分 API、静态资源与前端路由。开发时 Vite 代理 API，构建时通过 embedded 标签把 web/dist 放入二进制。helper 目前返回非零状态，不创建套接字、不执行系统命令。
 
 ## 目标链路
 
