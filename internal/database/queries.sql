@@ -126,3 +126,36 @@ SELECT retention_days, disabled FROM history_policy WHERE id = 1;
 -- name: SetHistoryPolicy :exec
 INSERT INTO history_policy (id, retention_days, disabled) VALUES (1, ?, ?)
 ON CONFLICT(id) DO UPDATE SET retention_days = excluded.retention_days, disabled = excluded.disabled;
+
+-- name: AddNotification :one
+INSERT INTO notifications(created_at,content,audience) VALUES(?,?,?) RETURNING id;
+
+-- name: DistributeNotification :execrows
+INSERT INTO notification_receipts(account_id,notification_id)
+SELECT a.id,n.id FROM accounts a JOIN notifications n ON n.id=?
+WHERE a.disabled=0 AND (n.audience='all' OR a.role='admin');
+
+-- name: AddDelivery :exec
+INSERT INTO deliveries(created_at,channel,result,reason) VALUES(?,?,?,?);
+
+-- name: ListDeliveries :many
+SELECT * FROM deliveries WHERE created_at>=? AND id<? ORDER BY id DESC LIMIT 50;
+
+-- name: ListInbox :many
+SELECT n.id,n.created_at,n.content,r.seen FROM notification_receipts r JOIN notifications n ON n.id=r.notification_id
+WHERE r.account_id=? AND n.created_at>=? AND n.id<? AND (n.audience='all' OR sqlc.arg(role)='admin')
+ORDER BY n.id DESC LIMIT 50;
+
+-- name: CountUnread :one
+SELECT count(*) FROM notification_receipts r JOIN notifications n ON n.id=r.notification_id
+WHERE r.account_id=? AND n.created_at>=? AND (n.audience='all' OR sqlc.arg(role)='admin') AND r.seen=0;
+
+-- name: MarkRead :execrows
+UPDATE notification_receipts SET seen=1 WHERE account_id=? AND notification_id=? AND notification_id IN
+(SELECT id FROM notifications WHERE created_at>=? AND (audience='all' OR sqlc.arg(role)='admin'));
+
+-- name: PruneNotifications :exec
+DELETE FROM notifications WHERE created_at<?;
+
+-- name: PruneDeliveries :exec
+DELETE FROM deliveries WHERE created_at<?;

@@ -131,6 +131,20 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			ok("status", "ok")
 			return
+		case r.URL.Path == "/api/notifications" && r.Method == "POST":
+			var m struct {
+				ID int64 `json:"id"`
+			}
+			if !credentials(r, &m) {
+				authError(w, auth.Invalid)
+				return
+			}
+			if err = s.MarkRead(ctx, token, m.ID); err != nil {
+				authError(w, err)
+				return
+			}
+			ok("status", "ok")
+			return
 		case r.URL.Path == "/api/navigation":
 			if r.Method == "GET" {
 				data, err := s.Navigation(ctx, token)
@@ -226,7 +240,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				data, err = s.Settings(ctx, token)
 			case "/api/accounts":
 				data, err = s.Accounts(ctx, token)
-			case "/api/audit":
+			case "/api/audit", "/api/notifications", "/api/deliveries":
 				var before int64
 				if r.URL.Query().Has("before") {
 					before, err = strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
@@ -236,7 +250,14 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 						return
 					}
 				}
-				data, err = s.Audit(ctx, token, before)
+				switch r.URL.Path {
+				case "/api/notifications":
+					data, err = s.Inbox(ctx, token, before)
+				case "/api/deliveries":
+					data, err = s.Deliveries(ctx, token, before)
+				default:
+					data, err = s.Audit(ctx, token, before)
+				}
 			default:
 				if r.URL.Query().Get("observe") == "true" {
 					data, err = s.Observe(ctx, token, false)
@@ -352,6 +373,9 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/environment", handler)
 	r.Get("/api/accounts", handler)
 	r.Post("/api/accounts", handler)
+	r.Get("/api/notifications", handler)
+	r.Post("/api/notifications", handler)
+	r.Get("/api/deliveries", handler)
 	r.Get("/api/audit", handler)
 	r.Get("/api/settings", handler)
 	r.Post("/api/settings", handler)

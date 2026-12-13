@@ -246,11 +246,27 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", "", 403, "forbidden")
 	call("accounts", create, 403, "forbidden")
 	call("audit", "", 403, "forbidden")
+	if err := s.Notify(ctx, "admin", "restricted"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Notify(ctx, "all", "public"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(call("notifications", "", 200, `"unread":1`), "restricted") {
+		t.Fatal("restricted content")
+	}
+	call("notifications", `{"id":1}`, 404, "not_found")
+	call("notifications", `{"id":2,"accountId":1}`, 400, "invalid_request")
+	call("notifications", `{"id":2}`, 200, "ok")
+	call("notifications", "", 200, `"unread":0`)
+	call("deliveries", "", 403, "forbidden")
 	call("settings", "", 403, "forbidden")
 	call("settings", `{}`, 403, "forbidden")
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	call("session", "", 200, "reader")
 	call("password", `{"password":"reader-secret","newPassword":"replacement"}`, 200, "ok")
+	call("notifications", "", 401, "unauthorized")
+	call("deliveries", "", 401, "unauthorized")
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
 	call("navigation", "", 401, "unauthorized")
@@ -260,6 +276,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	login("owner", "synthetic-secret")
+	call("notifications", "", 200, `"unread":2`)
+	call("deliveries", "", 200, "inbox")
 	audit := call("audit", "", 200, "createdAt")
 	for _, want := range []string{`"actor":"guest","action":"submit_scan","target":"environment","result":"denied"`, `"actor":"owner","action":"rescan","target":"environment","result":"success"`, `"actor":"guest","action":"audit","target":"-","result":"denied"`, `"actor":"owner","action":"create_reader","target":"guest","result":"failed"`, `"action":"create_reader","target":"guest","result":"success"`} {
 		if !strings.Contains(audit, want) {

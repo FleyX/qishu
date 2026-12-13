@@ -182,3 +182,18 @@ func TestAuthPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestNotificationDays(t *testing.T) {
+	fixture(t, "{}")
+	for _, raw := range []string{"0", "3651", "one"} {
+		t.Setenv("QISHU_NOTIFICATION_DAYS", raw)
+		if _, err := Load(); err == nil {
+			t.Fatal(raw)
+		}
+	}
+	t.Setenv("QISHU_NOTIFICATION_DAYS", "14")
+	c, err := Load()
+	if err != nil || c.NotificationDays != 14 {
+		t.Fatal(c.NotificationDays, err)
+	}
+}

@@ -30,3 +30,13 @@ internal/database 使用 SQLite 与 sqlc，见[数据库升级与恢复](databas
 ## HOME-002 应用导航
 
 登录后 GET /api/navigation 返回按组排序的 links 和本人 mode，不延长会话。POST 同路径沿用同源、CSRF 和会话校验。管理员 create 传 link，update 传 id 和完整 link，delete 传 id 和 confirmed=true。所有账户可用 favorite、unfavorite 操作指定 id，mode 操作传 internal 或 external。账户仅取自会话。目标不存在或收藏状态不匹配返回 404。变更与审计同事务，审计不记录链接内容。SQLite 迁移 004 添加公共链接、按账户关联的收藏和访问模式，删除账户或链接级联移除相关偏好或收藏。
+
+## ALERT-001 通知中心
+
+登录后 GET /api/notifications 返回本人可见的 items 和跨页 unread，二者在同一事务按发送时收件关系、当前角色和期限过滤。POST 同路径只传正整数 id，沿用同源和 CSRF 校验。重复标记已读仍成功，过期、不存在或无接收权限均返回 404。管理员 GET /api/deliveries 查询发送记录，只读账户返回 403。两种列表均按 ID 倒序，每页最多 50 条，before 为上一页末条 ID，createdAt 为 Unix 毫秒。GET 不续期，读取失败返回 503。通知中心分开刷新两种列表，不向 SSE 增加通知内容或计数。
+
+业务模块调用 Notify 投递安全摘要，admin 仅投递给当前启用的管理员，all 仅用于非敏感状态。无收件账户时回滚。站内成功表示收件关系与发送记录已一并提交。外部渠道通过 RecordDelivery 记录 webhook 或 smtp 的 success、failed 或 suppressed。失败仅保存 timeout、rejected，其他原因统一为 unavailable。无公开投递接口，渠道和告警生产方另见 ALERT-002 至 ALERT-004。
+
+合成验证通过 make check。TestNotificationAccess 和 TestNotificationRetention 覆盖双账户、重复已读、重建服务、降权、审计回滚、脱敏和到期毫秒边界。HTTP 测试覆盖越权、伪造账户参数和撤销会话。Notifications.test.ts 覆盖加载、已读刷新、空、拒绝、部分失败、语言切换和已读操作的焦点保持。
+
+隔离桌面验收使用 Chromium 156（1366×768）、本地 HTTPS 测试服务、临时 SQLite 和合成通知。管理员与只读账户分别登录独立浏览器上下文，在中英和深浅主题四种组合下核对文案、表格背景和页面宽度。只读账户看不到管理员通知和发送记录，直接请求发送记录返回 403。Tab 定位后用 Enter 或空格标记已读，焦点留在操作格，刷新后本人计数保留，另一账户未读数不变。延迟写请求时按 Tab 移走焦点，刷新完成后未抢回。未覆盖其他浏览器或读屏软件，未向外部渠道发送通知。

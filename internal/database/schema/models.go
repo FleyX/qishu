@@ -21,6 +21,14 @@ type AuditEvent struct {
 	CreatedAt int64
 }
 
+type Delivery struct {
+	ID        int64
+	CreatedAt int64
+	Channel   string
+	Result    string
+	Reason    string
+}
+
 type Operation struct {
 	ID        string
 	Kind      string

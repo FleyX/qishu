@@ -9,6 +9,7 @@ import { ElButton, ElIcon, ElConfigProvider } from "element-plus";
 import zh from "element-plus/es/locale/lang/zh-cn";
 import en from "element-plus/es/locale/lang/en";
 import {
+  Bell,
   Fold,
   Expand,
   House,
@@ -45,7 +46,9 @@ const title = computed(() =>
           ? "change"
           : route.path === "/navigation"
             ? "navigation"
-            : (page.value?.name ?? "home"),
+            : route.path === "/notifications"
+              ? "notifications"
+              : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -106,6 +109,13 @@ watchEffect(() => {
               ><span v-if="!collapsed">{{ t(item.name) }}</span></RouterLink
             >
           </template>
+          <RouterLink
+            to="/notifications"
+            :title="t('notifications')"
+            :aria-label="t('notifications')"
+            ><ElIcon :size="18"><Bell /></ElIcon
+            ><span v-if="!collapsed">{{ t("notifications") }}</span></RouterLink
+          >
         </nav>
       </aside>
       <header>
@@ -172,7 +182,9 @@ watchEffect(() => {
             {{ t("adminOnly") }}
           </p>
           <RouterView
-            v-else-if="route.path === '/navigation'"
+            v-else-if="
+              route.path === '/navigation' || route.path === '/notifications'
+            "
             v-slot="{ Component }"
             ><component :is="Component" :admin="user.role === 'admin'"
           /></RouterView>

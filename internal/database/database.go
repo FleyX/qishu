@@ -37,7 +37,10 @@ var sampling string
 //go:embed migrations/006.sql
 var retention string
 
-var migrations = []string{initial, indexes, sessions, navigation, sampling, retention}
+//go:embed migrations/007.sql
+var notifications string
+
+var migrations = []string{initial, indexes, sessions, navigation, sampling, retention, notifications}
 
 const hint = "请停服保留整个状态目录，用 qishu db-check 诊断，参见 docs/database.md"
 

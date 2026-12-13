@@ -6,19 +6,21 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"strconv"
 	"syscall"
 )
 
 type Config struct {
-	HistoryLimit    int            `json:"historyLimit"`
-	IdleSeconds     int            `json:"idleSeconds"`
-	LifetimeSeconds int            `json:"lifetimeSeconds"`
-	FailureLimit    int            `json:"failureLimit"`
-	TrustedNetworks []netip.Prefix `json:"trustedNetworks"`
-	TrustedProxies  []netip.Prefix `json:"trustedProxies"`
-	Listen          string         `json:"listen"`
-	Mode            string         `json:"mode"`
-	DataDir         string         `json:"-"`
+	NotificationDays int            `json:"-"`
+	HistoryLimit     int            `json:"historyLimit"`
+	IdleSeconds      int            `json:"idleSeconds"`
+	LifetimeSeconds  int            `json:"lifetimeSeconds"`
+	FailureLimit     int            `json:"failureLimit"`
+	TrustedNetworks  []netip.Prefix `json:"trustedNetworks"`
+	TrustedProxies   []netip.Prefix `json:"trustedProxies"`
+	Listen           string         `json:"listen"`
+	Mode             string         `json:"mode"`
+	DataDir          string         `json:"-"`
 }
 
 func Load() (Config, error) {
@@ -67,6 +69,13 @@ func loadFrom(uid, euid int, read func(string, int) ([]byte, error)) (Config, er
 		return Config{}, err
 	}
 
+	if raw := os.Getenv("QISHU_NOTIFICATION_DAYS"); raw != "" {
+		days, err := strconv.Atoi(raw)
+		if err != nil || days < 1 || days > 3650 {
+			return Config{}, errors.New("QISHU_NOTIFICATION_DAYS 须为 1 至 3650 的整数")
+		}
+		c.NotificationDays = days
+	}
 	c.DataDir = os.Getenv("QISHU_DATA_DIR")
 	if c.DataDir == "" && c.Mode == "native" {
 		c.DataDir = "/var/lib/qishu"

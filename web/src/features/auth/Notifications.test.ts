@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import { VueQueryPlugin } from "@tanstack/vue-query";
+import { mount, flushPromises } from "@vue/test-utils";
+import { afterEach, expect, it, vi } from "vitest";
+import { i18n } from "../../i18n";
+import Notifications from "./Notifications.vue";
+afterEach(() => {
+  vi.unstubAllGlobals();
+  i18n.global.locale.value = "zh-CN";
+});
+function setup(admin: boolean) {
+  return mount(Notifications, {
+    attachTo: document.body,
+    props: { admin },
+    global: { plugins: [VueQueryPlugin, i18n] },
+  });
+}
+it.each([false, true])(
+  "refreshes the selected item and respects focus movement (move: %s)",
+  async (move) => {
+    let read = false;
+    const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/api/csrf")
+        return Response.json({ data: { csrf: "test" } });
+      if (init?.method === "POST") {
+        expect(init.headers).toMatchObject({ "X-CSRF-Token": "test" });
+        expect(JSON.parse(String(init.body))).toEqual({ id: 7 });
+        read = true;
+        return Response.json({ data: { status: "ok" } });
+      }
+      return Response.json({
+        data: {
+          unread: read ? 0 : 1,
+          items: [{ id: 7, content: "status", createdAt: 1, read }],
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const page = setup(false);
+    expect(page.text()).toContain("正在加载");
+    await flushPromises();
+    expect(page.text()).toContain("未读 1 条");
+    const button = page.get<HTMLButtonElement>("tbody button");
+    button.element.focus();
+    const cell = button.element.closest("td");
+    const other = document.createElement("button");
+    document.body.append(other);
+    await button.trigger("click");
+    expect(document.activeElement).toBe(cell);
+    if (move) other.focus();
+    await flushPromises();
+    expect(document.activeElement).toBe(move ? other : cell);
+    other.remove();
+    expect(page.text()).toContain("未读 0 条");
+    expect(page.text()).toContain("已读");
+    expect(fetch.mock.calls.some(([path]) => path.includes("deliveries"))).toBe(
+      false,
+    );
+    page.unmount();
+  },
+);
+it("separates denied, empty and unavailable states and clears delivery details", async () => {
+  let denied = false;
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path.includes("deliveries"))
+      return denied
+        ? Response.json({ error: { code: "forbidden" } }, { status: 403 })
+        : Response.json({
+            data: [
+              {
+                id: 2,
+                createdAt: 1,
+                channel: "smtp",
+                result: "failed",
+                reason: "timeout",
+              },
+            ],
+          });
+    return denied
+      ? Response.json({ data: { items: [], unread: 0 } })
+      : Response.json({ error: { code: "unavailable" } }, { status: 503 });
+  });
+  const page = setup(true);
+  await flushPromises();
+  expect(page.text()).toContain("发送超时");
+  expect(page.text()).toContain("账户服务不可用");
+  expect(page.text()).not.toContain("暂无记录");
+  denied = true;
+  for (const button of page.findAll("button")) await button.trigger("click");
+  await flushPromises();
+  expect(page.text()).toContain("访问被拒绝");
+  expect(page.text()).not.toContain("发送超时");
+  expect(page.text()).toContain("暂无记录");
+  i18n.global.locale.value = "en";
+  await page.setProps({ admin: false });
+  expect(page.text()).toContain("No records");
+  expect(page.text()).not.toContain("Delivery history");
+  page.unmount();
+});

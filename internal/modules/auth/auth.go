@@ -27,16 +27,17 @@ var (
 )
 
 type Service struct {
-	samplingMu   sync.Mutex
-	SwitchAccess func(config.Config, string) error
-	trial        *accessTrial
-	closed       bool
-	scans        scanState
-	db           *sql.DB
-	policy       config.Config
-	now          func() time.Time
-	mu           sync.Mutex
-	failures     map[string]failure
+	notificationDays int
+	samplingMu       sync.Mutex
+	SwitchAccess     func(config.Config, string) error
+	trial            *accessTrial
+	closed           bool
+	scans            scanState
+	db               *sql.DB
+	policy           config.Config
+	now              func() time.Time
+	mu               sync.Mutex
+	failures         map[string]failure
 }
 type failure struct {
 	count int
@@ -51,7 +52,11 @@ func (v failure) until(limit int) time.Time {
 }
 
 func New(db *sql.DB, c config.Config) *Service {
-	return &Service{db: db, policy: c, now: time.Now, failures: make(map[string]failure)}
+	days := c.NotificationDays
+	if days == 0 {
+		days = 90
+	}
+	return &Service{notificationDays: days, db: db, policy: c, now: time.Now, failures: make(map[string]failure)}
 }
 
 func hash(password string) (string, error) {

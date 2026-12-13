@@ -85,6 +85,44 @@ func (q *Queries) AddAccount(ctx context.Context, arg AddAccountParams) (int64, 
 	return result.RowsAffected()
 }
 
+const addDelivery = `-- name: AddDelivery :exec
+INSERT INTO deliveries(created_at,channel,result,reason) VALUES(?,?,?,?)
+`
+
+type AddDeliveryParams struct {
+	CreatedAt int64
+	Channel   string
+	Result    string
+	Reason    string
+}
+
+func (q *Queries) AddDelivery(ctx context.Context, arg AddDeliveryParams) error {
+	_, err := q.db.ExecContext(ctx, addDelivery,
+		arg.CreatedAt,
+		arg.Channel,
+		arg.Result,
+		arg.Reason,
+	)
+	return err
+}
+
+const addNotification = `-- name: AddNotification :one
+INSERT INTO notifications(created_at,content,audience) VALUES(?,?,?) RETURNING id
+`
+
+type AddNotificationParams struct {
+	CreatedAt int64
+	Content   string
+	Audience  string
+}
+
+func (q *Queries) AddNotification(ctx context.Context, arg AddNotificationParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, addNotification, arg.CreatedAt, arg.Content, arg.Audience)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const addSession = `-- name: AddSession :exec
 INSERT INTO sessions(digest, account_id, created_at, last_seen, idle_ns, lifetime_ns) VALUES (?, ?, ?, ?, ?, ?)
 `
@@ -116,6 +154,24 @@ SELECT count(*) FROM accounts WHERE disabled = 0 AND role = 'admin'
 
 func (q *Queries) CountAdmins(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countAdmins)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countUnread = `-- name: CountUnread :one
+SELECT count(*) FROM notification_receipts r JOIN notifications n ON n.id=r.notification_id
+WHERE r.account_id=? AND n.created_at>=? AND (n.audience='all' OR ?3='admin') AND r.seen=0
+`
+
+type CountUnreadParams struct {
+	AccountID int64
+	CreatedAt int64
+	Role      interface{}
+}
+
+func (q *Queries) CountUnread(ctx context.Context, arg CountUnreadParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countUnread, arg.AccountID, arg.CreatedAt, arg.Role)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -166,6 +222,20 @@ DELETE FROM app_links WHERE id=?
 
 func (q *Queries) DeleteLink(ctx context.Context, id string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteLink, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const distributeNotification = `-- name: DistributeNotification :execrows
+INSERT INTO notification_receipts(account_id,notification_id)
+SELECT a.id,n.id FROM accounts a JOIN notifications n ON n.id=?
+WHERE a.disabled=0 AND (n.audience='all' OR a.role='admin')
+`
+
+func (q *Queries) DistributeNotification(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, distributeNotification, id)
 	if err != nil {
 		return 0, err
 	}
@@ -297,6 +367,97 @@ func (q *Queries) ListAudit(ctx context.Context, id int64) ([]AuditEvent, error)
 	return items, nil
 }
 
+const listDeliveries = `-- name: ListDeliveries :many
+SELECT id, created_at, channel, result, reason FROM deliveries WHERE created_at>=? AND id<? ORDER BY id DESC LIMIT 50
+`
+
+type ListDeliveriesParams struct {
+	CreatedAt int64
+	ID        int64
+}
+
+func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]Delivery, error) {
+	rows, err := q.db.QueryContext(ctx, listDeliveries, arg.CreatedAt, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Delivery
+	for rows.Next() {
+		var i Delivery
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.Channel,
+			&i.Result,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInbox = `-- name: ListInbox :many
+SELECT n.id,n.created_at,n.content,r.seen FROM notification_receipts r JOIN notifications n ON n.id=r.notification_id
+WHERE r.account_id=? AND n.created_at>=? AND n.id<? AND (n.audience='all' OR ?4='admin')
+ORDER BY n.id DESC LIMIT 50
+`
+
+type ListInboxParams struct {
+	AccountID int64
+	CreatedAt int64
+	ID        int64
+	Role      interface{}
+}
+
+type ListInboxRow struct {
+	ID        int64
+	CreatedAt int64
+	Content   string
+	Seen      int64
+}
+
+func (q *Queries) ListInbox(ctx context.Context, arg ListInboxParams) ([]ListInboxRow, error) {
+	rows, err := q.db.QueryContext(ctx, listInbox,
+		arg.AccountID,
+		arg.CreatedAt,
+		arg.ID,
+		arg.Role,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInboxRow
+	for rows.Next() {
+		var i ListInboxRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.Content,
+			&i.Seen,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listScans = `-- name: ListScans :many
 SELECT id, kind, status, progress, result, updated_at FROM operations WHERE kind = 'scan'
 AND (CAST(?1 AS TEXT) = '' OR rowid < (SELECT rowid FROM operations WHERE id = ?1))
@@ -331,6 +492,31 @@ func (q *Queries) ListScans(ctx context.Context, cursor string) ([]Operation, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const markRead = `-- name: MarkRead :execrows
+UPDATE notification_receipts SET seen=1 WHERE account_id=? AND notification_id=? AND notification_id IN
+(SELECT id FROM notifications WHERE created_at>=? AND (audience='all' OR ?4='admin'))
+`
+
+type MarkReadParams struct {
+	AccountID      int64
+	NotificationID int64
+	CreatedAt      int64
+	Role           interface{}
+}
+
+func (q *Queries) MarkRead(ctx context.Context, arg MarkReadParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markRead,
+		arg.AccountID,
+		arg.NotificationID,
+		arg.CreatedAt,
+		arg.Role,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const navigation = `-- name: Navigation :many
@@ -391,6 +577,24 @@ OR last_seen + idle_ns <= CAST(?1 AS INTEGER)
 
 func (q *Queries) Prune(ctx context.Context, nowNs int64) error {
 	_, err := q.db.ExecContext(ctx, prune, nowNs)
+	return err
+}
+
+const pruneDeliveries = `-- name: PruneDeliveries :exec
+DELETE FROM deliveries WHERE created_at<?
+`
+
+func (q *Queries) PruneDeliveries(ctx context.Context, createdAt int64) error {
+	_, err := q.db.ExecContext(ctx, pruneDeliveries, createdAt)
+	return err
+}
+
+const pruneNotifications = `-- name: PruneNotifications :exec
+DELETE FROM notifications WHERE created_at<?
+`
+
+func (q *Queries) PruneNotifications(ctx context.Context, createdAt int64) error {
+	_, err := q.db.ExecContext(ctx, pruneNotifications, createdAt)
 	return err
 }
 

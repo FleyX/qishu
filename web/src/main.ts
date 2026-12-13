@@ -15,6 +15,10 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: "/notifications",
+      component: () => import("./features/auth/Notifications.vue"),
+    },
+    {
       path: "/diagnostics",
       name: "diagnostics",
       component: () => import("./features/environment/Environment.vue"),

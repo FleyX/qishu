@@ -92,10 +92,11 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		if c.DataDir != "" {
 			defer live.StartHistory(c.DataDir)()
 		}
-		samplingCtx, stop := context.WithCancel(ctx)
-		done := make(chan struct{})
-		defer func() { stop(); <-done }()
-		go func() { defer close(done); live.Run(samplingCtx) }()
+		workerCtx, stop := context.WithCancel(ctx)
+		var workers sync.WaitGroup
+		defer func() { stop(); workers.Wait() }()
+		workers.Go(func() { live.Run(workerCtx) })
+		workers.Go(func() { service.RunNotificationCleanup(workerCtx) })
 		if err := service.RecoverScans(ctx); err != nil {
 			return err
 		}

@@ -574,6 +574,76 @@ paths:
         '403': *error
         '409': *error
         '503': *error
+  /api/notifications:
+    get:
+      security: *session
+      parameters: &notificationPage
+        - { in: query, name: before, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: 本人站内通知和全部可见未读数
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [unread, items]
+                    properties:
+                      unread: { type: integer }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, createdAt, content, read]
+                          properties:
+                            id: { type: integer }
+                            createdAt: { type: integer }
+                            content: { type: string }
+                            read: { type: boolean }
+        default: *error
+    post:
+      security: *session
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: integer, minimum: 1 }
+      responses:
+        '200': *ok
+        default: *error
+  /api/deliveries:
+    get:
+      security: *session
+      parameters: *notificationPage
+      responses:
+        '200':
+          description: 仅管理员可查的发送记录
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, createdAt, channel, result, reason]
+                      properties:
+                        id: { type: integer }
+                        createdAt: { type: integer }
+                        channel: { type: string, enum: [inbox, webhook, smtp] }
+                        result: { type: string, enum: [success, failed, suppressed] }
+                        reason: { type: string, enum: ['', timeout, rejected, unavailable] }
+        default: *error
   /api/navigation:
     get:
       security: *session
