@@ -230,6 +230,52 @@ export const i18n = createI18n({
       taskError: "定时器读取失败，请检查系统总线和 systemd 后重试。",
       noUpcoming: "暂无近期任务",
       noTasks: "暂无系统级定时器",
+      newTask: "新建计划任务",
+      taskEditor: "编辑计划任务",
+      saveTask: "保存并启用",
+      editor_user: "运行用户",
+      editor_groups:
+        "脚本会继承所选用户的附加组权限。请先核对该用户可访问的资源。",
+      editor_minute: "每分钟",
+      editor_hour: "每小时",
+      editor_day: "每日",
+      editor_week: "每周",
+      editor_month: "每月",
+      editor_custom: "自定义日历",
+      editor_boot: "开机后",
+      editor_weekday: "星期",
+      editor_days: "一 二 三 四 五 六 日",
+      editor_date: "每月几号",
+      editor_offset: "第几分钟",
+      editor_delay: "开机后延迟秒数",
+      editor_catch: "恢复时补执行一次，面板重启不补执行",
+      editor_preview: "预览执行时间",
+      editor_relative:
+        "每次开机后 {seconds} 秒，本次开机已过该时间则启用时立即执行。",
+      editor_ref: "引用已有脚本（仅使用，不改写）",
+      editor_path: "脚本路径",
+      editor_shell: "Shell 脚本（/bin/sh，最多 32 KiB）",
+      editor_confirm: "确认按上述计划以 {user} 身份运行脚本并开机启用",
+      editor_saved: "已核实任务配置和运行身份，调度已启用。",
+      editor_invalid:
+        "名称须为 qishu- 加小写字母开头的英文小写字母、数字或下划线（最多 40 位），以 .timer 结尾。",
+      editor_unavailable: "无法访问 Helper，请检查服务并重试。",
+      editor_calendar: "日历语法无效或开机延迟超出 1 至 86400 秒，请检查计划。",
+      editor_expired: "计划没有可计算的未来时间。",
+      editor_identity: "没有符合条件的运行身份，请检查本机普通用户。",
+      editor_reference:
+        "请使用 /opt 下 root 持有、公开可读的 .sh 文件，检查父目录权限、链接和 ACL。",
+      editor_script: "请检查脚本是否为空、含空字符或超过 32 KiB。",
+      editor_service_changed: "服务文件或权限已变化，请核对服务和运行身份。",
+      editor_timer_changed: "定时器文件或权限已变化，请核对原调度。",
+      editor_script_changed: "脚本内容或访问权限已变化，请核对原脚本。",
+      editor_conflict:
+        "名称已占用、任务正在运行，或单元、脚本、身份、启用状态与预期不符。请重新打开并核对。",
+      editor_unsafe: "无法安全写入，请检查目录权限和 ACL。",
+      editor_unknown:
+        "结果未知，请人工核对定时器启用与活动状态、服务和脚本，再决定是否重试。",
+      editor_removed: "保存失败，已撤销新单元和启用链接，请检查 systemd。",
+      editor_restored: "保存失败，已恢复原配置和调度，请检查 systemd。",
       taskName: "定时器",
       runHistory: "执行历史",
       runStart: "开始时间",
@@ -593,6 +639,62 @@ export const i18n = createI18n({
         "Could not read timers. Check the system bus and systemd, then retry.",
       noUpcoming: "No upcoming tasks",
       noTasks: "No system timers",
+      newTask: "New scheduled task",
+      taskEditor: "Edit scheduled task",
+      saveTask: "Save and enable",
+      editor_user: "Run as",
+      editor_groups:
+        "The script inherits the user’s supplementary group permissions. Check which resources this user can access.",
+      editor_minute: "Every minute",
+      editor_hour: "Hourly",
+      editor_day: "Daily",
+      editor_week: "Weekly",
+      editor_month: "Monthly",
+      editor_custom: "Custom calendar",
+      editor_boot: "After boot",
+      editor_weekday: "Weekday",
+      editor_days: "Mon Tue Wed Thu Fri Sat Sun",
+      editor_date: "Day of month",
+      editor_offset: "Minute of hour",
+      editor_delay: "Seconds after boot",
+      editor_catch: "Catch up once on system recovery, never on panel restart",
+      editor_preview: "Preview schedule",
+      editor_relative:
+        "{seconds} seconds after each boot. Runs immediately if already due.",
+      editor_ref: "Reference an existing script without modifying it",
+      editor_path: "Script path",
+      editor_shell: "Shell script (/bin/sh, up to 32 KiB)",
+      editor_confirm:
+        "Run this script as {user} on this schedule and enable it at boot",
+      editor_saved: "Configuration and identity verified. Schedule enabled.",
+      editor_invalid:
+        "Use qishu- followed by up to 40 lowercase letters, digits or underscores starting with a letter, then .timer.",
+      editor_unavailable: "Check the Helper service and retry.",
+      editor_calendar:
+        "Check the calendar syntax or use a boot delay of 1 to 86400 seconds.",
+      editor_expired: "No future occurrence could be calculated.",
+      editor_identity:
+        "Check local regular accounts. No valid identity selected.",
+      editor_reference:
+        "Use a root-owned, readable .sh file under /opt. Check permissions, links and ACLs.",
+      editor_script:
+        "Check for an empty script, a NUL character or a size over 32 KiB.",
+      editor_service_changed:
+        "Service file or permissions changed. Check the service and identity.",
+      editor_timer_changed:
+        "Timer file or permissions changed. Check the original schedule.",
+      editor_script_changed:
+        "Script contents or permissions changed. Check the original script.",
+      editor_conflict:
+        "Name taken, job running, or units, script, identity or enablement changed. Reopen and compare.",
+      editor_unsafe:
+        "Cannot write safely. Check directory permissions and ACLs.",
+      editor_unknown:
+        "Outcome unknown. Check timer activation and enablement, service and script before retrying.",
+      editor_removed:
+        "Save failed. New units and enablement link removed. Check systemd.",
+      editor_restored:
+        "Save failed. Previous schedule and configuration restored. Check systemd.",
       taskName: "Timer",
       runHistory: "Run history",
       runStart: "Started",

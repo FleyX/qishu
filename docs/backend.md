@@ -45,7 +45,9 @@ internal/database 使用 SQLite 与 sqlc，见[数据库升级与恢复](databas
 
 登录后 GET /api/tasks 查询[系统级计划任务](development.md#计划任务清单)，读取前后复核会话，不延长空闲时间。at 和 next 为 Unix 毫秒。items 按名称升序，upcoming 为同次读取的近期任务。partial 为 true 时空数组不证明没有任务。系统总线或两种枚举均不可用返回 503。
 
-owner 取 managed、external、unknown。active 和 boot 保留 systemd 状态，另用 na、unknown、readFailed 表示不适用、未知、读取失败，活动状态 failed 表示单元失败。schedule 和 nextState 取 known、na、unknown、failed，分别限定 rules 和 next。无已知时间时省略 next。无任务写接口和事件主题。
+owner 取 managed、external、unknown。active 和 boot 保留 systemd 状态，另用 na、unknown、readFailed 表示不适用、未知、读取失败，活动状态 failed 表示单元失败。schedule 和 nextState 取 known、na、unknown、failed，分别限定 rules 和 next。无已知时间时省略 next。清单不含脚本，不提供任务事件主题。
+
+管理员 POST /api/tasks/editor 使用同源 CSRF 和单帧 JSON（最多 256 KiB）。users 和 times 无结果时均返回空数组。open 获取普通用户名列表，指定 name 时还返回可编辑配置和 revision。preview 校验 calendar 或 boot 秒数，返回主机时区和最多五个原生时间字符串。save 要求 confirmed，创建时 revision 为空，编辑时必须回传读取基线。响应前复核管理员会话。400 拒绝参数、计划、身份和引用，409 表示冲突或无法安全修改，503 表示不可用、已撤销、已恢复或结果未知。后者按 [恢复步骤](development.md#计划任务编辑) 核实，禁止自动重试。
 
 ## ALERT-002 外部通知渠道
 

@@ -21,12 +21,15 @@ import (
 )
 
 func credentials(r *http.Request, dst any) bool {
+	return decodeBody(r, dst, 4096)
+}
+func decodeBody(r *http.Request, dst any, limit int64) bool {
 	typ, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || typ != "application/json" {
 		return false
 	}
-	data, err := io.ReadAll(io.LimitReader(r.Body, 4097))
-	return err == nil && len(data) <= 4096 && json.Unmarshal(data, dst, json.RejectUnknownMembers(true)) == nil
+	data, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	return err == nil && int64(len(data)) <= limit && json.Unmarshal(data, dst, json.RejectUnknownMembers(true)) == nil
 }
 
 func authError(w http.ResponseWriter, err error) {
@@ -146,6 +149,30 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				return
 			}
 			ok("status", "ok")
+			return
+		case r.URL.Path == "/api/tasks/editor":
+			var q tasks.Request
+			if !decodeBody(r, &q, 256<<10) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.TaskEditor(ctx, token, q)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			if out.Code != "ok" {
+				status := 400
+				switch out.Code {
+				case "conflict", "unsafe", "service_changed", "timer_changed", "script_changed":
+					status = 409
+				case "removed", "restored", "unknown", "unavailable":
+					status = 503
+				}
+				failure(w, status, "editor_"+out.Code)
+				return
+			}
+			respondEditor(w, out)
 			return
 		case r.URL.Path == "/api/navigation":
 			if r.Method == "GET" {
@@ -431,6 +458,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/tasks", handler)
 	r.Get("/api/tasks/history", handler)
 	r.Get("/api/tasks/logs", handler)
+	r.Post("/api/tasks/editor", handler)
 	r.Get("/api/monitor/history", handler)
 	r.Get("/api/monitor", handler)
 	r.Post("/api/monitor", handler)
@@ -452,4 +480,14 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/session", handler)
 	r.Delete("/api/session", handler)
 	r.Post("/api/password", handler)
+}
+
+func respondEditor(w http.ResponseWriter, out tasks.Result) {
+	if out.Users == nil {
+		out.Users = []string{}
+	}
+	if out.Times == nil {
+		out.Times = []string{}
+	}
+	respond(w, 200, map[string]any{"data": out})
 }

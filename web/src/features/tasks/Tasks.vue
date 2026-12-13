@@ -4,13 +4,18 @@ import History from "./History.vue";
 import { useRoute } from "vue-router";
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { useQuery } from "@tanstack/vue-query";
+import Editor from "./Editor.vue";
+import { useQueryClient, useQuery } from "@tanstack/vue-query";
 import { ApiError, request } from "../../api";
 import type { paths } from "../../openapi";
 type Inventory =
   paths["/api/tasks"]["get"]["responses"][200]["content"]["application/json"]["data"];
 type Task = Inventory["items"][number];
 const props = defineProps<{ recent?: boolean }>();
+const admin =
+  !props.recent &&
+  useQueryClient().getQueryData<{ role: string }>(["session"])?.role ===
+    "admin";
 const route = props.recent ? undefined : useRoute();
 const { t, te, locale } = useI18n();
 const { data, isPending, isFetching, error, refetch } = useQuery({
@@ -80,8 +85,18 @@ function next(task: Task) {
     :timer="route.query.timer"
     :key="route.query.timer"
   />
+  <Editor
+    v-else-if="admin && typeof route?.query.editor === 'string'"
+    :key="route.query.editor"
+    :name="route.query.editor"
+  />
   <section v-else class="tasks">
     <div class="heading">
+      <RouterLink
+        v-if="admin && data?.mode === 'native'"
+        :to="{ query: { editor: '' } }"
+        >{{ t("newTask") }}</RouterLink
+      >
       <strong>{{ t(recent ? "upcoming" : "tasks") }}</strong>
       <RouterLink v-if="recent" to="/tasks">{{ t("allTasks") }}</RouterLink>
       <span v-if="data && !error">{{ t(data.mode) }}</span>
@@ -116,10 +131,20 @@ function next(task: Task) {
           <tr v-for="item in rows" :key="item.name">
             <td>
               <RouterLink
-                v-if="route"
-                :to="{ query: { ...route.query, timer: item.name } }"
-                >{{ item.name }} · {{ t("runHistory") }}</RouterLink
-              ><template v-else>{{ item.name }}</template>
+                v-if="
+                  admin && data.mode === 'native' && item.owner === 'managed'
+                "
+                :to="{ query: { editor: item.name } }"
+                >{{ item.name }}</RouterLink
+              >
+              <template v-else>{{ item.name }}</template>
+              <template v-if="route">
+                ·
+                <RouterLink
+                  :to="{ query: { page: route.query.page, timer: item.name } }"
+                  >{{ t("runHistory") }}</RouterLink
+                ></template
+              >
             </td>
             <td>{{ label(item.owner) }}</td>
             <template v-if="!recent"

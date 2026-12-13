@@ -12,10 +12,11 @@ serve 在监听前拒绝真实 UID 为 0 或与有效 UID 不同的进程。配�
 
 Helper 只接受 qishu 账户，Web 只信任 root 对端，双方通过 Linux SO_PEERCRED 核对 UID。专用账户不得与其他程序共用。Helper 拒绝不可信的 /run、非独占可写或带扩展 ACL 的运行目录，拒绝复用现有套接字路径。套接字为 root:qishu 0660。
 
-每连接限时 2 秒，诊断请求为 `diagnose helper.sock\n` 后半关闭写端。仅在运行目录与固定套接字的类型、属主、组及权限复核通过后返回 `helper.sock ok\n` 并断开。校验失败直接关闭。诊断成功仅证明此端点可用。
+每连接限时 2 秒接收一帧。诊断请求为 `diagnose helper.sock\n` 后半关闭写端。仅在运行目录与固定套接字的类型、属主、组及权限复核通过后返回 `helper.sock ok\n` 并断开。诊断不执行命令。诊断成功仅证明此端点可用。
 
-任务查询使用同一端点，单帧为 `task <timer> <id>\n`，查摘要时 id 留空，保留分隔空格。只接受定时器单元名及 32 位小写十六进制执行 ID，拒绝路径、其他参数及多帧。Helper 从系统总线复核单元名、加载状态和实际目标，调用固定的 /usr/bin/journalctl，限制参数、时间和输出。摘要仅使用 PID 1 的单元事件及 systemd 服务属性。日志同时匹配受信的 _SYSTEMD_UNIT 和 _SYSTEMD_INVOCATION_ID，在 Helper 内只放行有限的状态和进度行，其余整行隐藏。Web 先核对保留期内的执行归属，再复核返回的目标服务。原始日志仍由主机管理。
+任务查询使用同一端点，单帧最多 300 字节，格式为 `task <timer> <id>\n`，查摘要时 id 留空，保留分隔空格。只接受定时器单元名及 32 位小写十六进制执行 ID，拒绝路径、其他参数及多帧。Helper 从系统总线复核单元名、加载状态和实际目标，调用固定的 /usr/bin/journalctl，限制参数、时间和输出。摘要仅使用 PID 1 的单元事件及 systemd 服务属性。日志同时匹配受信的 _SYSTEMD_UNIT 和 _SYSTEMD_INVOCATION_ID，在 Helper 内只放行有限的状态和进度行，其余整行隐藏。Web 先核对保留期内的执行归属，再复核返回的目标服务。原始日志仍由主机管理。
 
+同一端点另接受 [计划任务编辑](development.md#计划任务编辑) 的 open、preview、save，JSON 单帧最多 256 KiB，拒绝未知字段。Web 核实管理员、来源和 CSRF，Helper 独立核实对端、文件、身份和参数。串行执行。Web 在请求帧中附带绝对截止时间，最多 20 秒，包含套接字排队时间。Helper 拒绝过期、缺少期限或超出上限的请求，失败恢复另限 12 秒。只调用固定的 systemd-analyze 和 systemctl 子命令，脚本只由 systemd 以普通身份执行。保存按 L2 确认并先审计意图，再记录结果。系统和数据库无法原子提交，只有 pending 时按未知处理。不得将 qishu 专用身份分配给计划任务或其他服务。
 
 ## 身份与传输
 

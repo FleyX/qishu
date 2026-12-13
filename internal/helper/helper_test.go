@@ -131,3 +131,28 @@ func TestHelperIdentity(t *testing.T) {
 		t.Fatal("non-root")
 	}
 }
+
+func TestQueuedTaskDeadline(t *testing.T) {
+	now := time.Now()
+	f := taskFrame{Deadline: now.Add(taskTimeout)}
+	if !f.validAt(now) || f.validAt(f.Deadline) || f.validAt(now.Add(38*time.Second)) || f.validAt(now.Add(-time.Second)) {
+		t.Fatal("queue deadline")
+	}
+}
+
+func TestFrameRouting(t *testing.T) {
+	evidence := "task demo.timer " + strings.Repeat("a", 32) + "\n"
+	editor := `{"request":{"action":"preview"}}`
+	for _, tt := range []struct{ body, kind string }{
+		{request, "diagnose"}, {"task demo.timer \n", "task"}, {evidence, "task"},
+		{editor, "editor"}, {editor + strings.Repeat(" ", frameLimit-len(editor)), "editor"},
+		{editor + strings.Repeat(" ", frameLimit-len(editor)+1), ""},
+		{"task " + strings.Repeat("x", 295), "task"}, {"task " + strings.Repeat("x", 296), ""},
+		{request + editor, ""}, {"", ""},
+	} {
+		kind, body, err := readFrame(strings.NewReader(tt.body))
+		if kind != tt.kind || (err == nil) != (tt.kind != "") || (err == nil && string(body) != tt.body) {
+			t.Fatalf("size=%d kind=%q want=%q err=%v", len(tt.body), kind, tt.kind, err)
+		}
+	}
+}

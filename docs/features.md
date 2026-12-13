@@ -51,10 +51,10 @@ MON-005、MON-006 已有[历史监控](development.md#历史监控)、临时库�
 ## Phase 3 · 任务与通知
 
 - [x] TASK-001 P0 [systemd timer 清单、归属和下次执行时间](development.md#计划任务清单)
-- [ ] TASK-002 P0 可视化日历计划及时间表达式预览
-- [ ] TASK-003 P0 创建和编辑独立 timer、service 及脚本
+- [x] TASK-002 P0 [可视化日历、开机计划、时间预览及补执行](development.md#计划任务编辑)
+- [ ] TASK-003 P0 [创建和编辑独立 timer、service 及脚本](development.md#计划任务编辑)，逐项导入待验收
 - [ ] TASK-004 P0 启停调度、手动运行、停止本次执行与删除确认
-- [ ] TASK-005 P0 脚本版本、运行用户选择和 root 强确认
+- [ ] TASK-005 P0 脚本版本、[普通运行用户选择](development.md#计划任务编辑)和 root 强确认
 - [x] TASK-006 P0 [执行历史、退出码、耗时与缺失记录说明](development.md#执行历史与日志)
 - [x] TASK-007 P0 [实时与历史 journald 日志及脱敏](development.md#执行历史与日志)
 - [ ] TASK-008 P1 超时、并发保护、重试和成功依赖

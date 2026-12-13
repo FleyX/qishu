@@ -1,0 +1,246 @@
+package tasks
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+func Edit(ctx context.Context, q Request) Result {
+	d := q.Draft
+	if q.Action == "preview" {
+		return preview(ctx, d)
+	}
+	r := Result{Code: "invalid"}
+	if q.Action != "open" && (q.Action != "save" || !q.Confirmed || !ValidName.MatchString(d.Name)) {
+		return r
+	}
+	if q.Action == "save" && (d.User == "root" || d.User == "qishu") {
+		return Result{Code: "identity"}
+	}
+	users := accounts()
+	if users == nil {
+		return Result{Code: "unavailable"}
+	}
+	if q.Action == "open" {
+		for u := range users {
+			r.Users = append(r.Users, u)
+		}
+		sort.Strings(r.Users)
+		if d.Name != "" {
+			if !ValidName.MatchString(d.Name) {
+				return r
+			}
+			current, issue := readDraft(d.Name, users)
+			if issue != "" {
+				return Result{Code: issue}
+			}
+			if !verified(ctx, current, true) {
+				return Result{Code: "conflict"}
+			}
+			r.Draft = current
+		}
+		r.Code = "ok"
+		return r
+	}
+	if users[d.User] == "" {
+		return Result{Code: "identity"}
+	}
+	if p := preview(ctx, d); p.Code != "ok" {
+		return p
+	}
+	ext := ""
+	if d.Reference != "" {
+		var ok bool
+		ext, ok = external(d.Reference)
+		if !ok || d.Script != "" {
+			return Result{Code: "reference"}
+		}
+	} else if strings.TrimSpace(d.Script) == "" || len(d.Script) > 32768 || strings.ContainsRune(d.Script, 0) {
+		return Result{Code: "script"}
+	}
+	old := Draft{}
+	if d.Revision != "" {
+		var issue string
+		old, issue = readDraft(d.Name, users)
+		if issue != "" {
+			return Result{Code: issue}
+		}
+		if old.Revision != d.Revision || !verified(ctx, old, true) {
+			return Result{Code: "conflict"}
+		}
+	} else {
+		for _, n := range []string{d.Name, d.service()} {
+			out, _ := run(ctx, "systemctl", "show", "-p", "LoadState", "--value", n)
+			if out != "not-found" || !absent(units+n) {
+				return Result{Code: "conflict"}
+			}
+		}
+	}
+	d.Revision = revision(d, users[d.User], ext)
+	r.Code = publish(ctx, d, old, users)
+	if r.Code == "ok" {
+		r.Draft = d
+	}
+	return r
+}
+
+func show(ctx context.Context, n string) map[string]string {
+	out, ok := run(ctx, "systemctl", "show", "--all", "-p", "Job,MainPID,ControlPID,Id,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,UnitFileState,Unit,User,Group,Persistent,TimersCalendar,TimersMonotonic,ExecStart", n)
+	p := map[string]string{}
+	if !ok {
+		return p
+	}
+	for _, line := range strings.Split(out, "\n") {
+		k, v, _ := strings.Cut(line, "=")
+		p[k] = v
+	}
+	return p
+}
+func verified(ctx context.Context, d Draft, active bool) bool {
+	users := accounts()
+	current, issue := readDraft(d.Name, users)
+	if issue != "" || current != d {
+		return false
+	}
+	timer, service := show(ctx, d.Name), show(ctx, d.service())
+	for n, p := range map[string]map[string]string{d.Name: timer, d.service(): service} {
+		if p["Id"] != n || p["LoadState"] != "loaded" || p["FragmentPath"] != units+n || p["NeedDaemonReload"] != "no" || p["DropInPaths"] != "" {
+			return false
+		}
+	}
+	rule := "TimersCalendar"
+	if d.Boot > 0 {
+		rule = "TimersMonotonic"
+	}
+	script := d.Reference
+	if script == "" {
+		script = "/run/credentials/" + d.service() + "/script"
+	}
+	return timer["Unit"] == d.service() && timer[rule] != "" && (timer["Persistent"] == "yes") == d.Persistent &&
+		service["User"]+":"+service["Group"] == users[d.User] && strings.Contains(service["ExecStart"], "path=/bin/sh ; argv[]=/bin/sh "+script+" ;") &&
+		(!active || timer["UnitFileState"] == "enabled" && timer["ActiveState"] == "active")
+}
+
+func idle(p map[string]string) bool {
+	// systemd 257 在 --all 下以空 Job 表示无作业，缺少字段时无法确认。
+	job, known := p["Job"]
+	return known && job == "" && (p["ActiveState"] == "inactive" || p["ActiveState"] == "failed") && p["MainPID"] == "0" && p["ControlPID"] == "0"
+}
+
+func publish(ctx context.Context, d, old Draft, users map[string]string) (result string) {
+	const wants = units + "timers.target.wants"
+	link := wants + "/" + d.Name
+	if ctx.Err() != nil {
+		return "unavailable"
+	}
+	if !trusted(units[:len(units)-1]) {
+		return "unsafe"
+	}
+	if absent(wants) {
+		if os.Mkdir(wants, 0755) != nil || os.Chmod(wants, 0755) != nil {
+			return "unsafe"
+		}
+	}
+	if !trusted(wants) {
+		return "unsafe"
+	}
+	previous := files{}
+	if old.Name != "" {
+		target, e := os.Readlink(link)
+		if e != nil || target != units+d.Name || !idle(show(ctx, d.service())) {
+			return "conflict"
+		}
+		previous = old.render(users[old.User])
+	} else if !absent(link) {
+		return "conflict"
+	}
+	if d.Reference == "" {
+		// 面板配置和脚本共用部署目录，不接管不可信的父级或修改已有权限。
+		if !trusted(filepath.Dir(scripts)) || (absent(scripts) && os.Mkdir(scripts, 0700) != nil) || !trusted(scripts) {
+			return "unsafe"
+		}
+		if absent(d.path()) && !replace(d.path(), "", d.Script) {
+			return "unsafe"
+		}
+		if v, ok := readFile(d.path()); !ok || v != d.Script {
+			return "unsafe"
+		}
+	}
+	ctl := func(args ...string) bool { _, ok := run(ctx, "systemctl", args...); return ok }
+	changed := files{}
+	linked, started := false, false
+	defer func() {
+		if result == "ok" {
+			return
+		}
+		// 即使调用方断线，恢复仍有独立期限。只撤销本次已发布且内容未变的文件。
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.Background(), 12*time.Second)
+		defer cancel()
+		result = "unknown"
+		stopped := !started || ctl("stop", d.Name)
+		if linked {
+			target, e := os.Readlink(link)
+			if e != nil || target != units+d.Name || os.Remove(link) != nil {
+				return
+			}
+		}
+		if !stopped {
+			return
+		}
+		for path, body := range changed {
+			if v, ok := readFile(path); !ok || v != body {
+				return
+			}
+			if previous[path] == "" {
+				if os.Remove(path) != nil {
+					return
+				}
+			} else if !replace(path, body, previous[path]) {
+				return
+			}
+		}
+		if !ctl("daemon-reload") {
+			return
+		}
+		if old.Name != "" {
+			if !verified(ctx, old, false) || !ctl("start", old.Name) || !verified(ctx, old, true) {
+				return
+			}
+			result = "restored"
+		} else if absent(link) && absent(units+d.Name) && absent(units+d.service()) {
+			result = "removed"
+		}
+	}()
+	if old.Name != "" && (!ctl("stop", d.Name) || !idle(show(ctx, d.service()))) {
+		return "failed"
+	}
+	for path, body := range d.render(users[d.User]) {
+		if ctx.Err() != nil || !replace(path, previous[path], body) {
+			return "failed"
+		}
+		changed[path] = body
+	}
+	// 启用前先核对已加载的实际配置，拒绝隐式覆盖和额外配置。
+	if !ctl("daemon-reload") || !verified(ctx, d, false) {
+		return "failed"
+	}
+	if old.Name == "" {
+		if os.Symlink(units+d.Name, link) != nil {
+			return "failed"
+		}
+		linked = true
+		if !ctl("daemon-reload") || !verified(ctx, d, false) {
+			return "failed"
+		}
+	}
+	started = true
+	if !ctl("start", d.Name) || !verified(ctx, d, true) {
+		return "failed"
+	}
+	return "ok"
+}

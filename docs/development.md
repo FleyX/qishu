@@ -77,7 +77,7 @@ CORE-011、AUTH-004、AUTH-005。仅在隔离环境操作。保留本机终端�
 
 分别对 qishu-web 和 qishu-helper 使用 `systemctl start|status|stop|restart` 中的一项。两者无启动依赖。用 `ps -o user,group,args -p "$(systemctl show -p MainPID --value qishu-helper)"` 核对 root:qishu，换成 qishu-web 核对 qishu:qishu。检查 /run/qishu 为 root:qishu 0710，套接字见[诊断边界](security.md#helper-诊断)。
 
-先起 Web，再起、停、重启 Helper，反序复测。通过 `journalctl -u qishu-web` 核对 available 首值和变化。Web 每 5 秒新建连接，失败时诊断与执行日志不可用，执行历史仅保留已保存的摘要，/api/health 始终只反映 HTTP 存活。持续失败时核对两端身份、目录和 ACL。若路径冲突，先停 Helper，确认占用来源，保留未知文件。
+先起 Web，再起、停、重启 Helper，反序复测。通过 `journalctl -u qishu-web` 核对 available 首值和变化。Web 每 5 秒新建连接，失败时诊断、计划任务编辑与执行日志不可用，执行历史仅保留已保存的摘要，/api/health 始终只反映 HTTP 存活。持续失败时核对两端身份、目录和 ACL。若路径冲突，先停 Helper，确认占用来源，保留未知文件。
 
 ## Docker 隔离测试
 
@@ -183,7 +183,7 @@ HOME-002 的独立页面为 `/navigation`。面板管理员设置公共名称、
 
 TASK-001、HOME-001。两种角色从概览或左栏进入 `/tasks`，每页 50 项。近期任务仅取当前活动且下次执行时间晚于快照时间的前 5 项，同一时刻按单元名排序。开机启用和当前活动相互独立。时间按浏览器本地时区显示。页面可见时每分钟或到达最近执行时间时重新查询。无权限时隐藏旧结果并停止轮询。
 
-native 由普通账户通过系统 D-Bus 合并已加载的系统级定时器与单元文件，按名称去重，跳过别名。LoadUnit 只加载配置，不启动任务。读取 Timer 的日历、相对时间、时钟或时区变化规则，按 systemd 提供的实时时钟和单调时钟期限取最早值。单源失败、超时或有缺项时保留可核实字段，双源失败提示重试。mock 使用明确标注的合成清单。不读取脚本、日志或服务命令，不调用 Helper，不改变调度，不提供导入或写操作。
+native 由普通账户通过系统 D-Bus 合并已加载的系统级定时器与单元文件，按名称去重，跳过别名。LoadUnit 只加载配置，不启动任务。读取 Timer 的日历、相对时间、时钟或时区变化规则，按 systemd 提供的实时时钟和单调时钟期限取最早值。单源失败、超时或有缺项时保留可核实字段，双源失败提示重试。mock 使用明确标注的合成清单。清单读取不涉及脚本、日志、服务命令或 Helper，不改变调度。
 
 当前归属约定仅供只读展示。已确认来源且不在 qishu- 命名范围内的定时器为外部创建。栖枢管理要求同名 qishu- 定时器和服务位于 /etc/systemd/system，生效定时器路径、ID 与目标服务匹配，两个文件均为 root 拥有、组和其他账户不可写的单链接普通文件，无符号链接，首行均为 `# Managed by Qishu`（LF 行尾）。证据不足为归属未知。后续创建和导入须核对该约定，不能据展示标签授权写入。
 
@@ -195,7 +195,7 @@ native 由普通账户通过系统 D-Bus 合并已加载的系统级定时器与
 
 ## 执行历史与日志
 
-TASK-006、TASK-007。在计划任务清单选择定时器，查看其当前目标服务的执行历史。包含手动启动及其他来源对同一服务的启动，不能据此认定触发来源。目标服务发生变化后，旧执行不可用于读取新服务日志。Helper 离线时仅显示该定时器已保存的摘要，并标为部分可用。详见[读取边界](security.md#helper-诊断)及[保留期](database.md#执行记录保留期)。
+TASK-006、TASK-007。在计划任务清单选择定时器旁的“执行历史”，查看其当前目标服务的执行历史。包含手动启动及其他来源对同一服务的启动，不能据此认定触发来源。目标服务发生变化后，旧执行不可用于读取新服务日志。Helper 离线时仅显示该定时器已保存的摘要，并标为部分可用。详见[读取边界](security.md#helper-诊断)及[保留期](database.md#执行记录保留期)。
 
 native 启动时及每 5 分钟逐项核对，详情每 5 秒刷新。每次最多核对最近 4000 条服务管理事件。以明确的停用成功、失败或停止完成事件核实结果，启动完成不代表执行成功。停止完成优先于停止过程中的信号失败。缺少结束证据时结果未知，正常退出码无法核实时留空，信号编号不作退出码。采集前已轮转的记录可能无法恢复。管理员选择执行 ID 后每 1.5 秒重新获取最近 200 条输出，短时间内大量输出可能超出窗口。仅显示可识别状态和进度，如 progress 20%，其余内容隐藏。页面不保留日志缓存供离线回看。
 
@@ -205,3 +205,41 @@ native 启动时及每 5 分钟逐项核对，详情每 5 秒刷新。每次最�
 - 来宾第二个服务与原执行 ID 组合无输出。普通账户使用 httptest 调用实际 HTTP 处理器，合法查询 200、跨任务 404、读取中撤销会话 401。合成回归覆盖只读账户 403、目标替换、保留期限及清理。未在来宾中启动完整 HTTPS 监听。
 - Chromium 拦截合成响应，中文浅色 1280 × 720、英文深色 1440 × 720，键盘进入执行记录和日志，验证加载、空记录、503 与键盘重试、部分可用、耗时、过期、断流、访问被拒后停止刷新及只读直达。未做高频输出压力测试。
 - 返修合成回归从 008 库升级到 009，核对渠道配置、投递结果和试发关联保留。HTTP 和组件测试覆盖完整空列表、不完整且无摘要时的 503、重试及存量摘要降级。仅有退出码 0 而无终止事件时仍为未知。本轮未重跑虚拟机和浏览器验收。
+
+## 计划任务编辑
+
+TASK-002、TASK-003 创建编辑部分、TASK-005 普通用户部分。native 管理员从计划任务清单新建或点击栖枢管理的任务名。选择主机时区下的分钟、小时、每日、每周或每月计划，也可直接输入单行 systemd 日历。以 systemd-analyze calendar 的未来五次为准，过期拒绝，有限计划不补齐。开机后按 OnBootSec 延迟 1 至 86400 秒，当前开机已过该时间时可能立即执行。仅日历可选 Persistent，默认关闭。开启后定时器重新活动时错过多次只补一次。Web 和 Helper 启动不重启定时器。
+
+- 使用 qishu- 加小写字母开头的 1 至 40 个小写字母、数字或下划线和 .timer。仅编辑当前格式、活动且已开机启用、对应服务空闲的任务。外部导入、root 和版本恢复另行验收。
+- 本机账户来自 /etc/passwd，用户名和数字 UID 唯一，UID 和主组 GID 均在 1000 至 60000，排除 root、qishu、与 Web 共用 UID 或主组的账户以及使用 false、nologin 的账户。单元固定数字 UID/GID。脚本继承该用户的附加组权限，保存前用 id 核对。回收系统账号前先核对并停用相应任务，避免 UID 重用。
+- /bin/sh 在线脚本最多 32 KiB，按内容摘要保存在 /etc/qishu/tasks/，root 0600。按部署规范预置 root 持有的 /etc/qishu，Helper 逐层确认目录可信后才创建 tasks，遇到符号链接、扩展 ACL 或组及其他用户可写时拒绝写入并保留原样。systemd 通过 LoadCredential 提供给服务，不依赖面板。旧脚本及发布失败后未引用的脚本保留。引用限 /opt 下可公开读取的 .sh 文件，目录可遍历，单链接、无符号链接、root 持有、组和其他用户不可写、无扩展 ACL。只读引用，外部管理员后续变更会影响执行。
+- 读取、修改均按固定模板重建并比较双单元、脚本和身份。检查有效路径、单元 ID、目标服务、附加配置和重载状态。保存时复核 revision，拒绝覆盖冲突。编辑在停止调度前后两次核对服务，仅接受 inactive 或 failed 且无主进程、控制进程和排队作业的状态。交换文件并检查旧内容，重载并核实后启动。新任务先核实再添加 timers.target.wants 链接。失败仅撤回仍匹配本次写入的文件，尝试恢复原调度。避免其他管理员同时写入。
+- 结果未知、Helper 中断或仅留下 pending 审计时，先查 systemctl is-active 和 is-enabled，再用 systemctl show 核实 timer 的 Unit、TimersCalendar、TimersMonotonic、Persistent 和两个单元的 FragmentPath、DropInPaths、NeedDaemonReload，核对服务 User、Group、ExecStart 及磁盘权限、摘要和实际运行记录。保留现场，先隔离非预期调度，再人工恢复。恢复配置不能撤销已执行脚本的效果。
+
+### 隔离验收方法
+
+2026-12-13 使用一次性普通 debian:13-slim 容器准备来宾，未使用特权容器或宿主系统总线。可按以下方式复用，全部安装和账户操作仅在临时容器或来宾执行。
+
+1. 安装 systemd-sysv、dbus、linux-image-cloud-amd64、cpio、acl。创建独立 qishu 系统用户和组及 UID 1000 的合成普通账户。将 /boot/vmlinuz-* 单独复制为 kernel，使用 cpio -o -H newc 打包 etc、usr、var、root、home、bin、sbin、lib、lib64 和空的 dev、proc、sys、tmp、run，保留 UID，略过缓存及内核模块。再安装 qemu-system-x86。
+2. 另建覆盖层，init 链接 /lib/systemd/systemd，放入静态构建的二进制、仓库双服务、合成配置及挂入 multi-user.target.wants 的一次性验证服务。输出到串口，结束后关机。将覆盖层用 cpio -o --owner=0:0 -H newc 打包，顺序拼接两份归档为 root。仅挂载临时产物目录，执行以下命令，销毁容器和归档即清空来宾。
+
+```sh
+timeout 110 qemu-system-x86_64 -machine accel=tcg -cpu max -m 1024 \
+  -nodefaults -no-reboot -nic none -nographic -serial stdio \
+  -kernel kernel -initrd root -append 'console=ttyS0 quiet rdinit=/init random.trust_cpu=on'
+```
+
+3. Debian 13、systemd 257.13 下 Web 为 qishu，普通 qishu 身份调用 Helper。五种日历预设各返回五次，2090 年单次仅一项，错误表达式被拒。每十秒日历的预览包含原生下次时间，在线脚本及开机延迟引用脚本均记录 UID 1000。停止定时器超过 22 秒，避开下个正常触发点后启动，执行数从 1 增至 2，重启 Web 和 Helper 后仍为 2。验证了定时器离线，未模拟整机断电或文件系统崩溃。
+4. 编辑为 daily 成功。打开后外部追加注释，保存返回 timer_changed 且原注释保留。另对定时器增加 tester 只读 ACL，打开被拒，getfacl 核对条目仍在。root 和符号链接引用被拒。额外服务配置覆盖 User 为 root 时新单元撤回，原生状态 not-found、inactive。浏览器使用 Chromium 1280 × 720 拦截请求提供合成响应，四种中英和深浅组合均通过键盘进入、预览、确认、保存、403 清除脚本及只读入口检查。未串联来宾和真实浏览器。回归用例见 internal/modules/tasks、internal/httpapi 和 web/src/features/tasks。
+
+### 计划任务编辑第一轮返修验收
+
+基线 e27f3b2。一次性无网卡 Debian 13 来宾使用 systemd 257.13、仓库 Helper 单元和 qishu 身份的合成客户端。
+
+- 在 /etc/qishu 加入 tester 只读及遍历 ACL，保存返回 unsafe，条目保留，未创建 tasks。移除测试 ACL 后用空连接占用 Helper 一秒，另发 200 毫秒期限的保存。客户端报告 unknown，核对脚本目录和定时器均未创建。
+- 正常保存后，stat 确认 /etc/qishu/tasks/ 下脚本为 root 0600。手动启动退出码为 1 的服务，核对 failed、MainPID 和 ControlPID 均为 0、Job 字段存在且为空。未执行 reset-failed，直接打开并改为记录 UID 的脚本，保存成功，再启动得到 1000。
+- make check 通过，含 33 项前端测试。Helper、任务及 HTTP 包通过 go test -race。合成测试覆盖排队作业和缺失字段拒写、Web UID 别名、HTTP 空数组、无普通用户及附加组提示。本轮未在来宾强制制造停调度瞬间的并发触发，未重跑浏览器和离线补执行场景。
+
+### 计划任务编辑与历史集成验收
+
+基线 345fdca。合成测试覆盖同一 Helper 的诊断、历史、日志与编辑帧分流，核对 300 字节和 256 KiB 边界。组件测试从受管任务行分别点击任务名和执行历史，核对只读用户可进入历史、直达编辑地址不加载编辑器。make check 和 Helper、任务、HTTP 包的 go test -race 通过。本轮未重跑隔离来宾或真实浏览器。

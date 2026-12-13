@@ -1,13 +1,17 @@
 package helper
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net"
 	"os"
 	"os/user"
 	"path/filepath"
+	"qishu/internal/modules/tasks"
 	"strconv"
 	"syscall"
 	"time"
@@ -109,18 +113,39 @@ func (e endpoint) handle(c *net.UnixConn) {
 	if c.SetDeadline(time.Now().Add(timeout)) != nil || !peer(c, e.caller) {
 		return
 	}
-	// 只检查自身受保护的端点，绝不把请求字段拼入路径。
-	if e.safeDir() && e.matches(e.path, os.ModeSocket|0660) {
-		b, err := io.ReadAll(io.LimitReader(c, 301))
-		if err != nil || len(b) > 300 {
-			return
-		}
-		if string(b) == request {
-			io.WriteString(c, success)
-		} else {
-			serveEvidence(c, string(b))
-		}
+	kind, body, err := readFrame(c)
+	if err != nil || !e.safeDir() || !e.matches(e.path, os.ModeSocket|0660) {
+		return
 	}
+	switch kind {
+	case "diagnose":
+		io.WriteString(c, success)
+	case "task":
+		serveEvidence(c, string(body))
+	case "editor":
+		e.serveEditor(c, body)
+	}
+}
+
+func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
+	var frame taskFrame
+	if e.owner != 0 || json.Unmarshal(body, &frame, json.RejectUnknownMembers(true)) != nil {
+		return
+	}
+	// 账户重建后旧进程仍可能持有原 UID，禁止继续使用启动时的授权。
+	web, err := user.Lookup("qishu")
+	if err != nil || web.Uid != strconv.FormatUint(uint64(e.caller), 10) || web.Gid != strconv.FormatUint(uint64(e.group), 10) {
+		return
+	}
+	// 接收队列中的等待也消耗操作期限，不能为积压请求重置计时。
+	if !frame.validAt(time.Now()) {
+		return
+	}
+	ctx, cancel := context.WithDeadline(context.Background(), frame.Deadline)
+	defer cancel()
+	c.SetDeadline(time.Now().Add(35 * time.Second))
+	reply, _ := json.Marshal(tasks.Edit(ctx, frame.Request))
+	c.Write(reply)
 }
 
 // 双方各发一帧后关闭写端，额外参数和第二帧一律拒绝。
@@ -140,4 +165,39 @@ func peer(c *net.UnixConn, uid uint32) bool {
 		ok = err == nil && cred.Uid == uid
 	})
 	return err == nil && ok
+}
+
+func (f taskFrame) validAt(now time.Time) bool {
+	remaining := f.Deadline.Sub(now)
+	return remaining > 0 && remaining <= taskTimeout
+}
+
+// 诊断与执行证据沿用短帧，只有编辑对象允许携带脚本。
+func readFrame(r io.Reader) (string, []byte, error) {
+	reader := bufio.NewReader(r)
+	first, err := reader.Peek(1)
+	if err != nil {
+		return "", nil, err
+	}
+	limit := 300
+	if first[0] == '{' {
+		limit = frameLimit
+	}
+	body, err := io.ReadAll(io.LimitReader(reader, int64(limit+1)))
+	if err != nil {
+		return "", nil, err
+	}
+	if len(body) > limit {
+		return "", nil, errors.New("请求帧过长")
+	}
+	switch {
+	case string(body) == request:
+		return "diagnose", body, nil
+	case bytes.HasPrefix(body, []byte("task ")):
+		return "task", body, nil
+	case body[0] == '{':
+		return "editor", body, nil
+	default:
+		return "", nil, errors.New("未知请求帧")
+	}
 }

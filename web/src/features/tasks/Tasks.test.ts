@@ -4,6 +4,8 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { it, expect, vi } from "vitest";
 import { i18n } from "../../i18n";
+import Editor from "./Editor.vue";
+import History from "./History.vue";
 import Tasks from "./Tasks.vue";
 const row = {
   name: "demo.timer",
@@ -15,13 +17,14 @@ const row = {
   nextState: "known",
   next: 2000,
 };
-async function setup(recent: boolean) {
+async function setup(recent: boolean, role = "reader") {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/tasks", component: Tasks }],
   });
   await router.push("/tasks");
   const client = new QueryClient();
+  client.setQueryData(["session"], { role });
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const response = (items: (typeof row)[], partial = false) =>
@@ -48,6 +51,8 @@ async function setup(recent: boolean) {
   }
   return {
     page,
+    fetch,
+    router,
     reload,
     response,
     close() {
@@ -107,3 +112,126 @@ it("paginates read-only timer fields and distinguishes gaps", async () => {
     close();
   }
 });
+
+it.each(["tester", "", null])("handles editor accounts %j", async (account) => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/tasks", component: Tasks }],
+  });
+  await router.push("/tasks?editor=");
+  const client = new QueryClient();
+  client.setQueryData(["session"], { role: "admin" });
+  let revoked = false;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/csrf")
+      return Response.json({ data: { csrf: "synthetic" } });
+    if (path === "/api/tasks")
+      return Response.json({
+        data: { mode: "native", items: [], upcoming: [], at: 1, partial: true },
+      });
+    if (revoked)
+      return Response.json({ error: { code: "forbidden" } }, { status: 403 });
+    const body = JSON.parse(String(init?.body));
+    expect(body.draft.script).toBe("");
+    return Response.json({
+      data: {
+        code: "ok",
+        users: account === null ? null : account ? [account] : [],
+        zone: "UTC",
+        times: ["2090-01-01"],
+      },
+    });
+  });
+  const page = mount(Tasks, {
+    global: {
+      plugins: [router, i18n, [VueQueryPlugin, { queryClient: client }]],
+    },
+  });
+  try {
+    await flushPromises();
+    if (!account) {
+      expect(page.text()).toContain(i18n.global.t("editor_identity"));
+      expect(page.find("form").exists()).toBe(false);
+      return;
+    }
+    expect(page.text()).toContain(i18n.global.t("editor_groups"));
+    expect(page.get("select").element.value).toBe("tester");
+    expect(
+      page
+        .findAll("input[type=checkbox]")
+        .every((c) => !(c.element as HTMLInputElement).checked),
+    ).toBe(true);
+    await page.get("textarea").setValue("synthetic-private");
+    await page.get("form").trigger("submit");
+    await flushPromises();
+    expect(page.text()).toContain("2090-01-01");
+    await page.findAll("select")[1]!.setValue("boot");
+    expect(page.text()).not.toContain("2090-01-01");
+    revoked = true;
+    await page.get("form").trigger("submit");
+    await flushPromises();
+    expect(page.find("textarea").exists()).toBe(false);
+    expect(page.text()).toContain(i18n.global.t("forbidden"));
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(["admin", "reader"])(
+  "keeps history separate from editor for %s",
+  async (role) => {
+    const { page, reload, response, close, fetch, router } = await setup(
+      false,
+      role,
+    );
+    try {
+      await flushPromises();
+      await reload(
+        response([{ ...row, name: "qishu-demo.timer", owner: "managed" }, row]),
+      );
+      expect(page.find('a[href="/tasks?editor="]').exists()).toBe(
+        role === "admin",
+      );
+      expect(
+        page.find('a[href="/tasks?editor=qishu-demo.timer"]').exists(),
+      ).toBe(role === "admin");
+      expect(page.find('a[href="/tasks?editor=demo.timer"]').exists()).toBe(
+        false,
+      );
+      for (const name of ["demo.timer", "qishu-demo.timer"])
+        expect(page.get(`a[href="/tasks?timer=${name}"]`).text()).toBe(
+          i18n.global.t("runHistory"),
+        );
+      fetch.mockImplementation(async () => new Response(null, { status: 503 }));
+      await page
+        .get('a[href="/tasks?timer=qishu-demo.timer"]')
+        .trigger("click");
+      await flushPromises();
+      expect(page.getComponent(History).props("timer")).toBe(
+        "qishu-demo.timer",
+      );
+      fetch.mockResolvedValue(
+        response([{ ...row, name: "qishu-demo.timer", owner: "managed" }]),
+      );
+      await router.push("/tasks");
+      await flushPromises();
+      fetch.mockImplementation(async () => new Response(null, { status: 503 }));
+      if (role === "admin") {
+        await page
+          .get('a[href="/tasks?editor=qishu-demo.timer"]')
+          .trigger("click");
+        await flushPromises();
+        expect(page.getComponent(Editor).props("name")).toBe(
+          "qishu-demo.timer",
+        );
+      } else {
+        await router.push("/tasks?editor=qishu-demo.timer");
+        expect(page.findComponent(Editor).exists()).toBe(false);
+      }
+    } finally {
+      close();
+    }
+  },
+);

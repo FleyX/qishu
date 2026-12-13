@@ -331,8 +331,15 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call(logs, "", 403, "forbidden")
 	call(history+"&timer=x.timer", "", 400, "invalid_request")
 	call("tasks", "{}", 405, "method_not_allowed")
+	for _, action := range []string{"open", "preview", "save"} {
+		call("tasks/editor", `{"action":"`+action+`","draft":{"script":"synthetic-private"}}`, 403, "forbidden")
+	}
 	call("monitor", "", 200, "points")
 	token, csrf = ownerToken, ownerCSRF
+	call("tasks/editor", `{"action":"open"}`, 503, "editor_unavailable")
+	if strings.Contains(call("audit", "", 200, "taskEditor"), "synthetic-private") {
+		t.Fatal("task content in audit")
+	}
 	accounts, err := s.Accounts(ctx, token)
 	if err != nil {
 		t.Fatal(err)
@@ -436,4 +443,13 @@ func testNavigation(t *testing.T, call func(string, string, int, string) string,
 		t.Fatal("deleted favorite")
 	}
 	call(path, favorite, 404, "not_found")
+}
+
+func TestEditorEmptyArrays(t *testing.T) {
+	w := httptest.NewRecorder()
+	respondEditor(w, tasks.Result{Code: "ok"})
+	var body struct{ Data tasks.Result }
+	if json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Data.Users == nil || body.Data.Times == nil {
+		t.Fatal(w.Body.String())
+	}
 }
