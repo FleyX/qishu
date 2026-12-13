@@ -21,7 +21,7 @@ func TestSnapshotEvidence(t *testing.T) {
 		if err != nil || len(items) != 2 {
 			t.Fatal(err, items)
 		}
-		Snapshots{Items: items}.Attribute(records)
+		Snapshots{Items: items}.Attribute(records, nil)
 		if items[0].Origin != tc.origin || items[1].Origin != "external" || items[1].Used != 1024 || items[0].CreatedAt != 101000 || items[1].Dataset != "tank/vol" {
 			t.Fatal(items)
 		}

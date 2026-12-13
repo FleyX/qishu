@@ -18,15 +18,40 @@ func editRevision(d Draft, disabled bool) string {
 }
 
 func Edit(ctx context.Context, q Request) Result {
-	return edit(ctx, q, false)
+	return edit(ctx, q, ordinaryEdit)
 }
 
 // 云同步脚本与连接关联一起维护，普通编辑和历史恢复不能绕过方向复核。
 func SaveCloud(ctx context.Context, d Draft) Result {
-	return edit(ctx, Request{Action: "save", Confirmed: true, AuthorizedTarget: d.Name, Draft: d}, true)
+	return edit(ctx, Request{Action: "save", Confirmed: true, AuthorizedTarget: d.Name, Draft: d}, cloudEdit)
 }
 
-func edit(ctx context.Context, q Request, cloud bool) Result {
+type editSource uint8
+
+const (
+	ordinaryEdit editSource = iota
+	cloudEdit
+	scheduleEdit
+)
+
+// 恢复历史版本也要检查替换后的脚本，不能只按定时器名称判断归属。
+func (source editSource) permits(old, next Draft) bool {
+	for _, script := range []string{old.Script, next.Script} {
+		if source != cloudEdit && strings.HasPrefix(script, "# qishu-cloud ") ||
+			source != scheduleEdit && strings.HasPrefix(script, scheduleMarker) {
+			return false
+		}
+	}
+	return true
+}
+
+func edit(ctx context.Context, q Request, source editSource) Result {
+	if q.IsSchedule() {
+		return scheduleSnapshot(ctx, q)
+	}
+	if q.Schedule != nil || q.Owner != "" {
+		return Result{Code: "invalid"}
+	}
 	if q.IsScrub() {
 		return scrub(ctx, q)
 	}
@@ -125,7 +150,7 @@ func edit(ctx context.Context, q Request, cloud bool) Result {
 		d.Script = body
 		d.Reference = ""
 	}
-	if !cloud && (strings.HasPrefix(old.Script, "# qishu-cloud ") || strings.HasPrefix(d.Script, "# qishu-cloud ")) {
+	if !source.permits(old, d) {
 		return Result{Code: "policy"}
 	}
 	if !canLink(ctx, d, old, users) {

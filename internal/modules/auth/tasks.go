@@ -9,22 +9,27 @@ import (
 	"qishu/internal/modules/tasks"
 )
 
+func (s *Service) ResetSchedule(token string) {
+	s.snapshotAction("schedule:"+token, "", false)
+}
+
 type TaskChange struct {
-	AllowWake   bool        `json:"allowWake"`
-	Pool        string      `json:"pool"`
-	Action      string      `json:"action"`
-	Draft       tasks.Draft `json:"draft"`
-	Version     string      `json:"version"`
-	Confirmed   bool        `json:"confirmed"`
-	ConfirmName string      `json:"confirmName"`
-	Password    string      `json:"password"`
+	Schedule    *tasks.SnapshotSchedule `json:"schedule"`
+	AllowWake   bool                    `json:"allowWake"`
+	Pool        string                  `json:"pool"`
+	Action      string                  `json:"action"`
+	Draft       tasks.Draft             `json:"draft"`
+	Version     string                  `json:"version"`
+	Confirmed   bool                    `json:"confirmed"`
+	ConfirmName string                  `json:"confirmName"`
+	Password    string                  `json:"password"`
 }
 
 func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskChange) (out tasks.Result, err error) {
-	q := tasks.Request{AllowWake: m.AllowWake, Pool: m.Pool, Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
+	q := tasks.Request{Schedule: m.Schedule, AllowWake: m.AllowWake, Pool: m.Pool, Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
 	e := event{"?", "taskEditor", "-"}
-	change := q.ScrubChange() || q.Action == "save" || q.Action == "import" || q.ControlChange()
-	if q.ScrubChange() {
+	change := q.Action == "saveSchedule" || q.ScrubChange() || q.Action == "save" || q.Action == "import" || q.ControlChange()
+	if q.IsSchedule() || q.ScrubChange() {
 		e.action = q.Action
 	} else if q.Action == "import" {
 		e.action = "importTask"
@@ -50,6 +55,12 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 	if a.Role != "admin" {
 		return out, Forbidden
 	}
+	if q.IsSchedule() {
+		q.Owner = digest("schedule:" + token)
+		if !s.snapshotAction("schedule:"+token, q.Version, false) || (q.Action == "saveSchedule" || q.AllowWake) && q.Version == "" {
+			return out, Confirmation
+		}
+	}
 	if q.IsScrub() && !q.AllowWake {
 		return out, Confirmation
 	}
@@ -57,7 +68,7 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		if e.target == "-" || !q.Confirmed {
 			return out, Invalid
 		}
-		if q.Action == "scheduleScrub" || m.ConfirmName != "" || m.Password != "" || q.Draft.User == "root" || strings.HasPrefix(q.Version, "r") {
+		if q.Action == "saveSchedule" || q.Action == "scheduleScrub" || m.ConfirmName != "" || m.Password != "" || q.Draft.User == "root" || strings.HasPrefix(q.Version, "r") {
 			if m.ConfirmName != e.target || m.Password == "" {
 				return out, Confirmation
 			}
@@ -77,7 +88,7 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 	if !native {
 		return tasks.Result{Code: "unavailable"}, nil
 	}
-	if change {
+	if change || q.IsSchedule() {
 		// 系统变更与 SQLite 无法共同提交，先持久化意图，断线后仍记录结果。
 		if err = s.record(ctx, schema.New(s.db), e, "pending"); err != nil {
 			return out, err
@@ -87,7 +98,7 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		return out, err
 	}
 	out = helper.Task(ctx, q)
-	if change {
+	if change || q.IsSchedule() {
 		result := "failed"
 		if out.Code == "ok" {
 			result = "success"
@@ -100,6 +111,9 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 	}
 	if _, err = s.Observe(ctx, token, true); err != nil {
 		return tasks.Result{}, err
+	}
+	if q.IsSchedule() && out.Schedule != nil && out.Schedule.Ticket != "" {
+		s.snapshotAction("schedule:"+token, out.Schedule.Ticket, true)
 	}
 	return out, nil
 }

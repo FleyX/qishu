@@ -182,6 +182,18 @@ func snapshotPool(ctx context.Context, name string) (Pool, error) {
 	return found, nil
 }
 func (g *SnapshotGrants) Run(ctx context.Context, f SnapshotFrame) SnapshotResult {
+	return g.readScope(ctx, f, false)
+}
+
+// ScheduleScope 仅核对计划范围，不提供执行原生写入的回调。
+func (g *SnapshotGrants) ScheduleScope(ctx context.Context, f SnapshotFrame) SnapshotResult {
+	if f.Review {
+		return SnapshotResult{Code: "invalid"}
+	}
+	return g.readScope(ctx, f, true)
+}
+
+func (g *SnapshotGrants) readScope(ctx context.Context, f SnapshotFrame, schedule bool) SnapshotResult {
 	if !f.Valid() {
 		return SnapshotResult{Code: "invalid"}
 	}
@@ -191,6 +203,10 @@ func (g *SnapshotGrants) Run(ctx context.Context, f SnapshotFrame) SnapshotResul
 		return SnapshotResult{Code: "unavailable"}
 	}
 	safe := safePool(p, os.ReadFile)
+	var execute func([]string) error
+	if !schedule {
+		execute = func(args []string) error { _, err := invoke(ctx, zfsTool, args...); return err }
+	}
 	return g.run(f, p.guid, safe, func() (snapshotTree, error) {
 		raw, err := invoke(ctx, zfsTool, "list", "-Hpr", "-t", "filesystem,volume,snapshot", "-o", "name,type,guid,createtxg,creation,used,org.qishu:operation", pool)
 		after, e := snapshotPool(ctx, pool)
@@ -198,7 +214,7 @@ func (g *SnapshotGrants) Run(ctx context.Context, f SnapshotFrame) SnapshotResul
 			return snapshotTree{}, invalid
 		}
 		return parseSnapshotTree(p, string(raw))
-	}, func(args []string) error { _, err := invoke(ctx, zfsTool, args...); return err })
+	}, execute)
 }
 
 func (g *SnapshotGrants) run(f SnapshotFrame, pool string, safe bool, read func() (snapshotTree, error), execute func([]string) error) SnapshotResult {
@@ -250,7 +266,7 @@ func (g *SnapshotGrants) run(f SnapshotFrame, pool string, safe bool, read func(
 		if len(name) > 255 {
 			return fail("invalid")
 		}
-		if tree.snapshots[name] != "" {
+		if execute != nil && tree.snapshots[name] != "" {
 			return fail("conflict")
 		}
 		args = append(args, name)
@@ -265,6 +281,9 @@ func (g *SnapshotGrants) run(f SnapshotFrame, pool string, safe bool, read func(
 			return fail("unavailable")
 		}
 		return SnapshotResult{SnapshotPlan: plan, Code: "preview"}
+	}
+	if execute == nil {
+		return SnapshotResult{SnapshotPlan: plan, Code: "ok"}
 	}
 	err = execute(args)
 	after, e := read()

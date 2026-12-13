@@ -161,7 +161,9 @@ async function wake() {
           <dt>{{ t("used") }}</dt>
           <dd>{{ t("dsBytes", { value: s.used }) }}</dd>
           <dt>{{ t("snapshotOrigin") }}</dt>
-          <dd>{{ t("snapshot_" + s.origin) }}</dd>
+          <dd>
+            {{ t("snapshot_" + s.origin) }} {{ s.schedule }} {{ s.scheduleId }}
+          </dd>
         </dl>
       </details>
     </template>

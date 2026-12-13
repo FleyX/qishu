@@ -107,3 +107,37 @@ func TestRunRetentionAndRotation(t *testing.T) {
 		t.Fatal(count, err)
 	}
 }
+
+func TestScheduleFailureEvidence(t *testing.T) {
+	ctx := t.Context()
+	db, err := database.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Unix(1800000000, 0)
+	d := Draft{Name: syntheticJob().Timer}
+	e := Evidence{Service: d.service()}
+	for i, status := range []string{"20", "21", "22", "23"} {
+		r := Run{ID: strings.Repeat(string(rune('a'+i)), 32), Result: "unknown"}
+		r.event(map[string]any{"MESSAGE_ID": "98e322203f7a4ed290d09fe03c09fe15", "COMMAND": "ExecStart", "EXIT_CODE": "exited", "EXIT_STATUS": status}, now.UnixMilli()-1)
+		r.event(map[string]any{"MESSAGE_ID": "d9b373ed55a64feb8242e02dbe79a49c", "UNIT_RESULT": "exit-code"}, now.UnixMilli())
+		e.Runs = append(e.Runs, r)
+	}
+	a := Archive{DB: db, Now: func() time.Time { return now }, Read: func(context.Context, string, string) (Evidence, error) { return e, nil }}
+	for range 2 {
+		h, err := a.History(ctx, d.Name)
+		if err != nil || len(h.Items) != 4 {
+			t.Fatal(h, err)
+		}
+		for _, r := range h.Items {
+			if r.Result != "failed" || r.Exit == nil || *r.Exit < 20 || *r.Exit > 23 {
+				t.Fatal(r)
+			}
+		}
+	}
+	pending, err := schema.New(db).PendingFailures(ctx, schema.PendingFailuresParams{Until: now.UnixMilli()})
+	if err != nil || len(pending) != 4 {
+		t.Fatal(pending, err)
+	}
+}

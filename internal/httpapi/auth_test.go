@@ -417,6 +417,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("mounts", `{"action":"list"}`, 403, "forbidden")
 	call("mounts", `{"action":"unmount","device":"sdb","path":"/mnt/data","confirmed":true,"version":"`+strings.Repeat("1", 64)+`"}`, 403, "forbidden")
 	call("tasks", "", 200, "upcoming")
+	call("tasks?schedules=true", "", 403, "forbidden")
 	if strings.Contains(call(history, "", 200, "unknown"), "progress") {
 		t.Fatal("log leaked")
 	}
@@ -426,11 +427,13 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call(logs, "", 403, "forbidden")
 	call(history+"&timer=x.timer", "", 400, "invalid_request")
 	call("tasks", "{}", 405, "method_not_allowed")
-	for _, action := range []string{"open", "preview", "compare", "save", "previewImport", "import", "inspect", "enable", "disable", "run", "stop", "delete", "inspectScrub", "previewScrub", "startScrub", "scheduleScrub"} {
+	for _, action := range []string{"open", "preview", "compare", "save", "previewImport", "import", "inspect", "enable", "disable", "run", "stop", "delete", "inspectScrub", "previewScrub", "startScrub", "scheduleScrub", "openSchedule", "previewSchedule", "saveSchedule"} {
 		call("tasks/editor", `{"action":"`+action+`","confirmed":true,"draft":{"name":"qishu-demo.timer","script":"synthetic-private"}}`, 403, "forbidden")
 	}
 	call("monitor", "", 200, "points")
 	token, csrf = ownerToken, ownerCSRF
+	call("tasks?schedules=true", "", 200, "upcoming")
+	call("tasks/editor", `{"action":"saveSchedule","draft":{"name":"qishu-snap_test.timer"},"version":"stale","confirmed":true}`, 400, "confirmation_required")
 	for _, action := range []string{"inspectScrub", "previewScrub", "startScrub", "scheduleScrub"} {
 		call("tasks/editor", `{"action":"`+action+`","pool":"tank"}`, 400, "confirmation_required")
 	}

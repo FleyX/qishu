@@ -34,26 +34,30 @@ type Draft struct {
 	Revision   string `json:"revision"`
 }
 type Request struct {
-	AllowWake        bool   `json:"allowWake,omitempty"`
-	Pool             string `json:"pool,omitempty"`
-	Version          string `json:"version,omitempty"`
-	AuthorizedTarget string `json:"authorizedTarget,omitempty"`
-	Action           string `json:"action"`
-	Draft            Draft  `json:"draft"`
-	Confirmed        bool   `json:"confirmed"`
+	Schedule         *SnapshotSchedule `json:"schedule,omitempty"`
+	Owner            string            `json:"owner,omitempty"`
+	AllowWake        bool              `json:"allowWake,omitempty"`
+	Pool             string            `json:"pool,omitempty"`
+	Version          string            `json:"version,omitempty"`
+	AuthorizedTarget string            `json:"authorizedTarget,omitempty"`
+	Action           string            `json:"action"`
+	Draft            Draft             `json:"draft"`
+	Confirmed        bool              `json:"confirmed"`
 }
 type Result struct {
-	DeletedCloud   bool          `json:"-"`
-	Scrub          *ScrubPlan    `json:"scrub,omitempty"`
-	Report         *ImportReport `json:"report,omitempty"`
-	ReadOnly       string        `json:"readOnly,omitempty"`
-	CleanupPending bool          `json:"cleanupPending,omitempty"`
-	Code           string        `json:"code"`
-	Users          []string      `json:"users"`
-	Zone           string        `json:"zone"`
-	Times          []string      `json:"times"`
-	Draft          Draft         `json:"draft"`
-	Control        *Control      `json:"control,omitempty"`
+	DeletedCloud   bool              `json:"-"`
+	ScheduleID     string            `json:"scheduleId,omitempty"`
+	Schedule       *SnapshotSchedule `json:"schedule,omitempty"`
+	Scrub          *ScrubPlan        `json:"scrub,omitempty"`
+	Report         *ImportReport     `json:"report,omitempty"`
+	ReadOnly       string            `json:"readOnly,omitempty"`
+	CleanupPending bool              `json:"cleanupPending,omitempty"`
+	Code           string            `json:"code"`
+	Users          []string          `json:"users"`
+	Zone           string            `json:"zone"`
+	Times          []string          `json:"times"`
+	Draft          Draft             `json:"draft"`
+	Control        *Control          `json:"control,omitempty"`
 }
 
 var (

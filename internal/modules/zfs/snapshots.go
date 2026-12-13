@@ -9,12 +9,14 @@ import (
 )
 
 type Snapshot struct {
-	Name      string `json:"name"`
-	Dataset   string `json:"dataset"`
-	CreatedAt int64  `json:"createdAt"`
-	Used      uint64 `json:"used"`
-	Origin    string `json:"origin"`
-	identity  string
+	ScheduleID string `json:"scheduleId,omitempty"`
+	Schedule   string `json:"schedule,omitempty"`
+	Name       string `json:"name"`
+	Dataset    string `json:"dataset"`
+	CreatedAt  int64  `json:"createdAt"`
+	Used       uint64 `json:"used"`
+	Origin     string `json:"origin"`
+	identity   string
 }
 type SnapshotPool struct {
 	Pool   string `json:"pool"`
@@ -33,15 +35,30 @@ type Snapshots struct {
 func SnapshotIdentity(poolID, datasetID, id, txg string) string {
 	return strings.Join([]string{poolID, datasetID, id, txg}, ":")
 }
-func (out Snapshots) Attribute(records map[string]string) {
-	for i, s := range out.Items {
+func (out Snapshots) Attribute(records map[string]string, owner func(string) (string, string)) {
+	for i := range out.Items {
+		s := &out.Items[i]
+		s.Origin, s.Schedule, s.ScheduleID = "unknown", "", ""
+		if s.identity == "" {
+			continue
+		}
+		var policy, id string
+		if owner != nil {
+			policy, id = owner(s.identity)
+		}
+		scheduled := policy != "" && id != ""
+		// 冲突证据不能被独立任务的记录覆盖。
 		switch records[s.identity] {
 		case "snapshotCreated":
-			out.Items[i].Origin = "qishu"
+			s.Origin = "qishu"
 		case "externalSnapshotCreated":
-			out.Items[i].Origin = "external"
-		default:
-			out.Items[i].Origin = "unknown"
+			if !scheduled {
+				s.Origin = "external"
+			}
+		case "":
+			if scheduled {
+				s.Origin, s.Schedule, s.ScheduleID = "qishu", policy, id
+			}
 		}
 	}
 }

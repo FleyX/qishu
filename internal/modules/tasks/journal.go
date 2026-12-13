@@ -219,7 +219,7 @@ func (r *Run) event(m map[string]any, at int64) {
 }
 
 // 非结构化输出可包含裸凭据。仅放行有限的进度、阶段和级别，其他整行隐藏。
-var progress = regexp.MustCompile(`(?i)^(attempt ([1-9]|1[01])|exit [0-9]{1,3}|progress( [0-9]{1,3}%)?|starting|started|finished|done|ok|success|failed|warning|error|running|stopped)$`)
+var progress = regexp.MustCompile(`(?i)^(snapshot_(window|scope|failed|unknown|verified)|attempt ([1-9]|1[01])|exit [0-9]{1,3}|progress( [0-9]{1,3}%)?|starting|started|finished|done|ok|success|failed|warning|error|running|stopped)$`)
 
 func redact(s string) string {
 	// Debian 的 C 与 C.UTF-8 环境使用不同的引号，只识别固定命令。

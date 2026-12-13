@@ -125,3 +125,46 @@ func TestCreateSnapshot(t *testing.T) {
 		})
 	}
 }
+
+func TestScheduleScopeAndOwnership(t *testing.T) {
+	var g SnapshotGrants
+	p := Pool{Name: "tank", guid: "8"}
+	raw := "tank\tfilesystem\t1\t1\t100\t10\t-\n"
+	read := func() (snapshotTree, error) { return parseSnapshotTree(p, raw) }
+	f := SnapshotFrame{Owner: strings.Repeat("a", 64)}
+	f.SnapshotSpec = SnapshotSpec{"tank", "auto", true}
+	run := func() SnapshotResult { return g.run(f, "8", true, read, nil) }
+	preview := run()
+	f.SnapshotPlan = preview.SnapshotPlan
+	f.Confirmed = true
+	if preview.Code != "preview" || run().Code != "ok" || run().Code != "expired" {
+		t.Fatal("schedule replay")
+	}
+	for _, id := range []string{"30", "31"} {
+		items, err := parseSnapshots(p, "tank\tfilesystem\t1\t1\t100\t10\ntank@auto\tsnapshot\t"+id+"\t5\t100\t0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := Snapshots{Items: items}
+		out.Attribute(nil, func(identity string) (string, string) {
+			if identity == "8:1:30:5" {
+				return "schedule", "generation"
+			}
+			return "", ""
+		})
+		if (items[0].Schedule != "") != (id == "30") {
+			t.Fatal("replacement inherited ownership")
+		}
+	}
+}
+
+func TestConflictingScheduleEvidence(t *testing.T) {
+	owner := func(string) (string, string) { return "policy", "generation" }
+	for _, record := range []string{"unknown", "externalSnapshotCreated"} {
+		out := Snapshots{Items: []Snapshot{{identity: "proof", Origin: "qishu", Schedule: "old", ScheduleID: "old"}}}
+		out.Attribute(map[string]string{"proof": record}, owner)
+		if s := out.Items[0]; s.Origin != "unknown" || s.Schedule != "" || s.ScheduleID != "" {
+			t.Fatal(s)
+		}
+	}
+}

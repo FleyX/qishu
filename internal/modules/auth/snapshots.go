@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"qishu/internal/database/schema"
+	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
 	"time"
 )
@@ -98,7 +99,7 @@ func (s *Service) Snapshots(ctx context.Context, token string, q *SnapshotWake, 
 				records[r.Target] = r.Action
 			}
 		}
-		out.Attribute(records)
+		out.Attribute(records, tasks.SnapshotOwner)
 	}
 	if _, err = s.Observe(ctx, token, admin); err != nil {
 		return zfs.Snapshots{}, err

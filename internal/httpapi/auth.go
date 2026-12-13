@@ -527,14 +527,18 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					return
 				}
 			case "/api/tasks":
-				if _, err = s.Observe(ctx, token, false); err == nil {
+				schedules := r.URL.Query().Get("schedules") == "true"
+				if _, err = s.Observe(ctx, token, schedules); err == nil {
+					if schedules {
+						s.ResetSchedule(token)
+					}
 					if inventory == nil {
 						failure(w, 503, "unavailable")
 						return
 					}
 					var readErr error
 					data, readErr = inventory(ctx)
-					_, err = s.Observe(ctx, token, false)
+					_, err = s.Observe(ctx, token, schedules)
 					if err == nil && readErr != nil {
 						failure(w, 503, "unavailable")
 						return

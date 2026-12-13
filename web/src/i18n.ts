@@ -279,6 +279,28 @@ export const i18n = createI18n({
       sc_limit: "清单过大，无法安全确认。",
       sc_unavailable: "无法完整核实范围，请检查池和 Helper。",
       sc_storage: "无法保存核对凭据，已停止提交。",
+      schedules: "快照策略",
+      openSchedule: "核对策略配置",
+      previewSchedule: "预览快照策略",
+      saveSchedule: "保存快照策略",
+      scheduleName: "策略标识（1–35 位小写字母、数字或下划线）",
+      scheduleAllDay: "全天允许唤醒",
+      scheduleStart: "允许唤醒开始时间",
+      scheduleEnd: "结束时间（不含）",
+      scheduleNext: "成功后触发的 root 定时器全名（可选）",
+      scheduleEmpty: "未发现快照策略定时器",
+      scheduleHint:
+        "按主机时间，可跨午夜。每次执行仅在窗口内允许访问池，窗口外记为失败。不会自动清理快照。",
+      scheduleRisk:
+        "确认允许本次复核唤醒磁盘，并授权 root 任务在上述窗口内唤醒。请逐项核对范围。",
+      scheduleUnknown:
+        "保存结果未知。请刷新并核对配置及执行历史，不要直接重试。",
+      scheduleCodes:
+        "退出码 20 窗口外 · 21 范围、身份或名称冲突，或读取失败 · 22 创建失败 · 23 无法核实，请核对快照和任务日志",
+      scheduleLimit: "范围超过独立脚本大小限制，请缩小范围。",
+      scheduleConflict:
+        "策略、日历或数据集已变化，或无法核实归属。请重新核对。",
+      scheduleRead: "按名称筛选的候选任务，打开时核验归属。",
       snapshots: "ZFS 快照",
       snapshotEmpty: "没有快照",
       snapshotFailed: "以下池的快照读取失败：{names}",
@@ -1234,6 +1256,30 @@ export const i18n = createI18n({
       sc_limit: "Target list too large to confirm safely.",
       sc_unavailable: "Cannot verify all targets. Check the pool and Helper.",
       sc_storage: "Cannot save the review receipt. Submission stopped.",
+      schedules: "Snapshot schedules",
+      openSchedule: "Review schedule",
+      previewSchedule: "Preview snapshot schedule",
+      saveSchedule: "Save snapshot schedule",
+      scheduleName:
+        "Schedule key (1–35 lowercase letters, digits or underscores)",
+      scheduleAllDay: "Allow wake at any time",
+      scheduleStart: "Wake window start",
+      scheduleEnd: "End (exclusive)",
+      scheduleNext: "Root timer to trigger on success (optional, full name)",
+      scheduleEmpty: "No snapshot schedule timers found",
+      scheduleHint:
+        "Host time, overnight windows allowed. Pool access is permitted only within the window. Runs outside it fail. No automatic pruning.",
+      scheduleRisk:
+        "Allow this verification to wake disks and authorize the root task to wake them within this window. Review each target.",
+      scheduleUnknown:
+        "Save outcome unknown. Refresh and review configuration and run history before retrying.",
+      scheduleCodes:
+        "Exit codes 20 outside window · 21 scope, identity, name conflict or read failure · 22 creation failed · 23 unverified, check snapshots and logs",
+      scheduleLimit:
+        "Scope exceeds the standalone script limit. Select a smaller scope.",
+      scheduleConflict:
+        "Schedule, calendar or dataset changed, or ownership could not be verified. Review again.",
+      scheduleRead: "Candidates by name. Ownership is verified on open.",
       snapshots: "ZFS snapshots",
       snapshotEmpty: "No snapshots",
       snapshotFailed: "Failed to read snapshots from {names}",

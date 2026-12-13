@@ -285,3 +285,16 @@ func TestCreateSnapshotFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestScheduleFrame(t *testing.T) {
+	now := time.Now()
+	name := "qishu-snap_test.timer"
+	body := []byte(`{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `","request":{"action":"saveSchedule","draft":{"name":"` + name + `","calendar":"daily"},"authorizedTarget":"` + name + `","owner":"` + strings.Repeat("a", 64) + `","confirmed":true,"version":"` + strings.Repeat("b", 64) + `","schedule":{"dataset":"tank","start":"00:00","end":"24:00","poolId":"8","items":[{"dataset":"tank","kind":"filesystem","id":"1","state":"pending"}]}}}`)
+	f, ok := decodeEditor(body, now)
+	if !ok || f.Request == nil || !f.Request.IsSchedule() || f.Request.AuthorizedTarget != name || f.Request.Schedule.Items[0].ID != "1" {
+		t.Fatal("schedule authorization")
+	}
+	if _, ok := decodeEditor(body, now.Add(2*time.Second)); ok {
+		t.Fatal("expired frame")
+	}
+}

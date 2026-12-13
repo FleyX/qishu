@@ -57,15 +57,17 @@ const title = computed(() =>
               ? "notifications"
               : route.path === "/zfs/pools"
                 ? "pools"
-                : route.path === "/zfs/snapshots"
-                  ? "snapshots"
-                  : route.path === "/zfs/datasets"
-                    ? "datasets"
-                    : route.path === "/disks"
-                      ? "disks"
-                      : route.path === "/tasks"
-                        ? "tasks"
-                        : (page.value?.name ?? "home"),
+                : route.path === "/zfs/schedules"
+                  ? "schedules"
+                  : route.path === "/zfs/snapshots"
+                    ? "snapshots"
+                    : route.path === "/zfs/datasets"
+                      ? "datasets"
+                      : route.path === "/disks"
+                        ? "disks"
+                        : route.path === "/tasks"
+                          ? "tasks"
+                          : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -139,6 +141,13 @@ watchEffect(() => {
             :aria-label="t('snapshots')"
             ><ElIcon :size="18"><Camera /></ElIcon
             ><span v-if="!collapsed">{{ t("snapshots") }}</span></RouterLink
+          >
+          <RouterLink
+            to="/zfs/schedules"
+            :title="t('schedules')"
+            :aria-label="t('schedules')"
+            ><ElIcon :size="18"><Timer /></ElIcon
+            ><span v-if="!collapsed">{{ t("schedules") }}</span></RouterLink
           >
           <RouterLink to="/tasks" :title="t('tasks')" :aria-label="t('tasks')"
             ><ElIcon :size="18"><Timer /></ElIcon
@@ -241,6 +250,7 @@ watchEffect(() => {
                 '/disks',
                 '/zfs/datasets',
                 '/zfs/snapshots',
+                '/zfs/schedules',
                 '/zfs/pools',
               ].includes(route.path)
             "

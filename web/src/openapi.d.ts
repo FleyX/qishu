@@ -67,7 +67,10 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description 管理员刷新策略清单并撤销本会话旧票据 */
+                    schedules?: boolean;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -726,6 +729,8 @@ export interface paths {
                                     dataset: string;
                                     createdAt: number;
                                     used: number;
+                                    schedule?: string;
+                                    scheduleId?: string;
                                     /** @enum {string} */
                                     origin: "qishu" | "external" | "unknown";
                                 }[];
@@ -789,6 +794,8 @@ export interface paths {
                                     dataset: string;
                                     createdAt: number;
                                     used: number;
+                                    schedule?: string;
+                                    scheduleId?: string;
                                     /** @enum {string} */
                                     origin: "qishu" | "external" | "unknown";
                                 }[];
@@ -1736,14 +1743,28 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub";
+                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule";
                         pool?: string;
-                        /** @description 仅同意本次巡检请求读取指定池，可能唤醒磁盘 */
+                        /** @description 仅同意本次巡检或策略预览请求读取指定池，可能唤醒磁盘 */
                         allowWake?: boolean;
                         version?: string;
                         confirmName?: string;
                         password?: string;
                         confirmed: boolean;
+                        schedule?: {
+                            dataset: string;
+                            recursive: boolean;
+                            start: string;
+                            end: string;
+                            readonly ticket?: string;
+                            poolId?: string;
+                            items?: {
+                                dataset: string;
+                                kind: string;
+                                id: string;
+                                state: string;
+                            }[];
+                        };
                         draft: {
                             name: string;
                             user: string;
@@ -1775,6 +1796,21 @@ export interface paths {
                             data: {
                                 /** @enum {string} */
                                 code: "ok";
+                                scheduleId?: string;
+                                schedule?: {
+                                    dataset: string;
+                                    recursive: boolean;
+                                    start: string;
+                                    end: string;
+                                    readonly ticket?: string;
+                                    poolId?: string;
+                                    items?: {
+                                        dataset: string;
+                                        kind: string;
+                                        id: string;
+                                        state: string;
+                                    }[];
+                                };
                                 scrub?: {
                                     blocked: boolean;
                                     external: boolean;
