@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"qishu/internal/modules/auth"
+	"strconv"
 )
 
 func credentials(r *http.Request, dst any) bool {
@@ -25,6 +26,16 @@ func credentials(r *http.Request, dst any) bool {
 
 func authError(w http.ResponseWriter, err error) {
 	switch err {
+	case auth.Forbidden:
+		failure(w, 403, "forbidden")
+	case auth.LastAdmin:
+		failure(w, 409, "last_admin")
+	case auth.Conflict:
+		failure(w, 409, "account_conflict")
+	case auth.Missing:
+		failure(w, 404, "not_found")
+	case auth.Confirmation:
+		failure(w, 400, "confirmation_required")
 	case auth.Denied:
 		failure(w, 401, "invalid_credentials")
 	case auth.Unauthorized:
@@ -46,6 +57,7 @@ func authRoutes(r chi.Router, s *auth.Service) {
 			return
 		}
 		if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" || site == "same-site" {
+			s.Reject(r.Context(), "", auth.Forbidden)
 			failure(w, 403, "forbidden")
 			return
 		}
@@ -77,6 +89,7 @@ func authRoutes(r chi.Router, s *auth.Service) {
 			origin := r.Header.Values("Origin")
 			headers := r.Header.Values("X-CSRF-Token")
 			if len(origin) != 1 || origin[0] != r.URL.Scheme+"://"+r.Host || token == "" || len(headers) != 1 || subtle.ConstantTimeCompare([]byte(headers[0]), []byte(csrf)) != 1 {
+				s.Reject(r.Context(), token, auth.Forbidden)
 				failure(w, 403, "forbidden")
 				return
 			}
@@ -90,12 +103,42 @@ func authRoutes(r chi.Router, s *auth.Service) {
 		source := addr.Addr().WithZone("").Unmap().String()
 		switch {
 		case r.Method == "GET":
-			user, err := s.Current(ctx, token)
+			var data any
+			switch r.URL.Path {
+			case "/api/accounts":
+				data, err = s.Accounts(ctx, token)
+			case "/api/audit":
+				var before int64
+				if r.URL.Query().Has("before") {
+					before, err = strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+					if err != nil || before <= 0 {
+						s.Reject(ctx, token, auth.Invalid)
+						authError(w, auth.Invalid)
+						return
+					}
+				}
+				data, err = s.Audit(ctx, token, before)
+			default:
+				data, err = s.Current(ctx, token)
+			}
 			if err != nil {
 				authError(w, err)
 				return
 			}
-			ok("username", user)
+			respond(w, 200, map[string]any{"data": data})
+			return
+		case r.URL.Path == "/api/accounts":
+			var m auth.Mutation
+			if !credentials(r, &m) {
+				s.Reject(ctx, token, auth.Invalid)
+				authError(w, auth.Invalid)
+				return
+			}
+			if err = s.Manage(ctx, token, source, m); err != nil {
+				authError(w, err)
+				return
+			}
+			ok("status", "ok")
 			return
 		case r.Method == "DELETE":
 			err = s.Logout(ctx, token)
@@ -105,6 +148,7 @@ func authRoutes(r chi.Router, s *auth.Service) {
 				Next     string `json:"newPassword"`
 			}
 			if !credentials(r, &body) || body.Password == "" || body.Next == "" {
+				s.Reject(ctx, token, auth.Invalid)
 				authError(w, auth.Invalid)
 				return
 			}
@@ -115,6 +159,7 @@ func authRoutes(r chi.Router, s *auth.Service) {
 				Password string `json:"password"`
 			}
 			if !credentials(r, &body) {
+				s.Reject(ctx, token, auth.Invalid)
 				authError(w, auth.Invalid)
 				return
 			}
@@ -123,8 +168,13 @@ func authRoutes(r chi.Router, s *auth.Service) {
 				authError(w, err)
 				return
 			}
+			user, err := s.Current(ctx, value)
+			if err != nil {
+				authError(w, err)
+				return
+			}
 			set(value, 0)
-			ok("username", body.Username)
+			respond(w, 200, map[string]any{"data": user})
 			return
 		}
 		if err != nil {
@@ -134,6 +184,9 @@ func authRoutes(r chi.Router, s *auth.Service) {
 		set("", -1)
 		ok("status", "ok")
 	}
+	r.Get("/api/accounts", handler)
+	r.Post("/api/accounts", handler)
+	r.Get("/api/audit", handler)
 	r.Get("/api/csrf", handler)
 	r.Get("/api/session", handler)
 	r.Post("/api/session", handler)

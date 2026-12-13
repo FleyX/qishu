@@ -52,7 +52,7 @@ func TestAuthentication(t *testing.T) {
 					t.Fatal("csrf")
 				}
 			case path == "session" && method != "DELETE":
-				if out.Data["username"] != "test" || len(out.Data) != 1 {
+				if out.Data["username"] != "test" || out.Data["role"] != "admin" || len(out.Data) != 2 {
 					t.Fatal("user")
 				}
 			default:
@@ -93,4 +93,89 @@ func TestAuthentication(t *testing.T) {
 	call("GET", "csrf", "", 200, "")
 	call("POST", "session", login, 401, "invalid_credentials")
 	call("POST", "session", login, 429, "rate_limited")
+}
+
+func TestAccountAuthorizationAndAudit(t *testing.T) {
+	ctx := t.Context()
+	db, err := database.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	c := config.Config{Mode: "native", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5}
+	s := auth.New(db, c)
+	if err = s.Admin(ctx, "owner", "synthetic-secret", false); err != nil {
+		t.Fatal(err)
+	}
+	h := Access(c, New(nil, s))
+	const host = "https://127.0.0.1"
+	var token, csrf string
+	call := func(path, body string, status int, code string) string {
+		t.Helper()
+		method := "GET"
+		if body != "" {
+			method = "POST"
+		}
+		r := httptest.NewRequest(method, host+"/api/"+path, strings.NewReader(body))
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.Header.Set("Origin", host)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-CSRF-Token", csrf)
+		r.AddCookie(&http.Cookie{Name: "__Host-qishu", Value: token})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		out := w.Body.String()
+		if w.Code != status || !strings.Contains(out, code) {
+			t.Fatalf("%s: %d expected %d %s", path, w.Code, status, code)
+		}
+		for _, secret := range []string{token, "synthetic-secret", "reader-secret", "$2a$", csrf} {
+			if secret != "" && strings.Contains(out, secret) {
+				t.Fatal("credential leaked")
+			}
+		}
+		return out
+	}
+	login := func(name, password string) {
+		t.Helper()
+		token, err = s.Login(ctx, name, password, "loopback")
+		if err != nil {
+			t.Fatal(err)
+		}
+		csrf = ""
+		var out struct{ Data struct{ CSRF string } }
+		if err = json.Unmarshal([]byte(call("csrf", "", 200, "csrf")), &out); err != nil {
+			t.Fatal(err)
+		}
+		csrf = out.Data.CSRF
+	}
+	call("audit", "", 401, "unauthorized")
+	login("owner", "synthetic-secret")
+	const create = `{"action":"create","username":"guest","role":"reader","newPassword":"reader-secret"}`
+	call("accounts", create, 200, "ok")
+	call("accounts", create, 409, "account_conflict")
+	call("accounts", `{"action":"disable","id":1,"username":"owner","role":"admin"}`, 400, "confirmation_required")
+	call("accounts", `{"action":"disable","id":1,"username":"owner","role":"admin","confirmed":true}`, 409, "last_admin")
+	call("accounts", `{"action":"create","username":"other","role":"admin","newPassword":"reader-secret","confirmed":true}`, 400, "confirmation_required")
+	call("accounts", `{"action":"create","username":"other","role":"admin","newPassword":"reader-secret","confirmed":true,"confirmUsername":"other","password":"reader-secret"}`, 401, "invalid_credentials")
+	call("accounts", "", 200, "guest")
+	login("guest", "reader-secret")
+	call("accounts", "", 403, "forbidden")
+	call("accounts", create, 403, "forbidden")
+	call("audit", "", 403, "forbidden")
+	call("session", "", 200, "reader")
+	call("password", `{"password":"reader-secret","newPassword":"replacement"}`, 200, "ok")
+	call("session", "", 401, "unauthorized")
+	login("guest", "replacement")
+	if err = s.Logout(ctx, token); err != nil {
+		t.Fatal(err)
+	}
+	login("owner", "synthetic-secret")
+	audit := call("audit", "", 200, "createdAt")
+	for _, want := range []string{`"actor":"guest","action":"audit","target":"-","result":"denied"`, `"actor":"owner","action":"create_reader","target":"guest","result":"failed"`, `"action":"create_reader","target":"guest","result":"success"`} {
+		if !strings.Contains(audit, want) {
+			t.Fatal(want)
+		}
+	}
+	call("audit?before=1", "", 200, `"data":[]`)
+	call("audit?before=-1", "", 400, "invalid_request")
 }

@@ -15,10 +15,13 @@ type Token =
 type Status =
   Session["delete"]["responses"][200]["content"]["application/json"]["data"];
 
-function message(e: unknown) {
+export function message(e: unknown) {
   return e instanceof ApiError &&
     [
       "invalid_request",
+      "confirmation_required",
+      "account_conflict",
+      "last_admin",
       "invalid_credentials",
       "unauthorized",
       "forbidden",
@@ -41,7 +44,11 @@ export function useSession() {
     queryFn: async ({ signal }) => {
       try {
         const user = await request<User>("session", { signal });
-        if (!user?.username || typeof user.username !== "string")
+        if (
+          !user?.username ||
+          typeof user.username !== "string" ||
+          !["reader", "admin"].includes(user.role)
+        )
           throw new Error();
         return user;
       } catch (e) {
@@ -58,17 +65,15 @@ export function useSession() {
     notice.value = "";
     const change = body && "newPassword" in body;
     try {
-      const { csrf } = await request<Token>("csrf");
-      if (!csrf) throw new Error();
-      const init = {
-        method: body ? "POST" : "DELETE",
-        headers: { "X-CSRF-Token": csrf, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      };
+      const init = await write(body);
       await client.cancelQueries({ queryKey });
       if (body && !change) {
         const user = await request<User>("session", init);
-        if (user?.username !== body.username) throw new Error();
+        if (
+          user?.username !== body.username ||
+          !["reader", "admin"].includes(user.role)
+        )
+          throw new Error();
         client.setQueryData(queryKey, user);
       } else {
         const result = await request<Status>(
@@ -97,5 +102,15 @@ export function useSession() {
     busy,
     notice,
     submit,
+  };
+}
+
+export async function write(body?: object) {
+  const { csrf } = await request<Token>("csrf");
+  if (!csrf) throw new Error();
+  return {
+    method: body ? "POST" : "DELETE",
+    headers: { "X-CSRF-Token": csrf, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   };
 }

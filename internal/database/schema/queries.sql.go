@@ -9,6 +9,29 @@ import (
 	"context"
 )
 
+const accountByName = `-- name: AccountByName :one
+SELECT id, username, role, disabled FROM accounts WHERE username = ?
+`
+
+type AccountByNameRow struct {
+	ID       int64
+	Username string
+	Role     string
+	Disabled int64
+}
+
+func (q *Queries) AccountByName(ctx context.Context, username string) (AccountByNameRow, error) {
+	row := q.db.QueryRowContext(ctx, accountByName, username)
+	var i AccountByNameRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Role,
+		&i.Disabled,
+	)
+	return i, err
+}
+
 const activeAccount = `-- name: ActiveAccount :one
 SELECT id, username, password_hash, role, disabled FROM accounts WHERE username = ? AND disabled = 0
 `
@@ -24,6 +47,30 @@ func (q *Queries) ActiveAccount(ctx context.Context, username string) (Account, 
 		&i.Disabled,
 	)
 	return i, err
+}
+
+const addAccount = `-- name: AddAccount :execrows
+INSERT INTO accounts(id, username, password_hash, role) VALUES (?, ?, ?, ?) ON CONFLICT(username) DO NOTHING
+`
+
+type AddAccountParams struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	Role         string
+}
+
+func (q *Queries) AddAccount(ctx context.Context, arg AddAccountParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addAccount,
+		arg.ID,
+		arg.Username,
+		arg.PasswordHash,
+		arg.Role,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const addSession = `-- name: AddSession :exec
@@ -51,6 +98,26 @@ func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) error {
 	return err
 }
 
+const countAdmins = `-- name: CountAdmins :one
+SELECT count(*) FROM accounts WHERE disabled = 0 AND role = 'admin'
+`
+
+func (q *Queries) CountAdmins(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAdmins)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteAccount = `-- name: DeleteAccount :exec
+DELETE FROM accounts WHERE id = ?
+`
+
+func (q *Queries) DeleteAccount(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteAccount, id)
+	return err
+}
+
 const initAdmin = `-- name: InitAdmin :execrows
 INSERT INTO accounts(username, password_hash, role)
 SELECT ?, ?, 'admin' WHERE NOT EXISTS (SELECT 1 FROM accounts)
@@ -69,6 +136,79 @@ func (q *Queries) InitAdmin(ctx context.Context, arg InitAdminParams) (int64, er
 	return result.RowsAffected()
 }
 
+const listAccounts = `-- name: ListAccounts :many
+SELECT id, username, role, disabled FROM accounts ORDER BY username
+`
+
+type ListAccountsRow struct {
+	ID       int64
+	Username string
+	Role     string
+	Disabled int64
+}
+
+func (q *Queries) ListAccounts(ctx context.Context) ([]ListAccountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAccounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAccountsRow
+	for rows.Next() {
+		var i ListAccountsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Role,
+			&i.Disabled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAudit = `-- name: ListAudit :many
+SELECT id, actor, "action", target, result, created_at FROM audit_events WHERE id < ? ORDER BY id DESC LIMIT 50
+`
+
+func (q *Queries) ListAudit(ctx context.Context, id int64) ([]AuditEvent, error) {
+	rows, err := q.db.QueryContext(ctx, listAudit, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuditEvent
+	for rows.Next() {
+		var i AuditEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.Actor,
+			&i.Action,
+			&i.Target,
+			&i.Result,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prune = `-- name: Prune :exec
 DELETE FROM sessions WHERE created_at + lifetime_ns <= CAST(?1 AS INTEGER)
 OR last_seen + idle_ns <= CAST(?1 AS INTEGER)
@@ -76,6 +216,29 @@ OR last_seen + idle_ns <= CAST(?1 AS INTEGER)
 
 func (q *Queries) Prune(ctx context.Context, nowNs int64) error {
 	_, err := q.db.ExecContext(ctx, prune, nowNs)
+	return err
+}
+
+const recordAudit = `-- name: RecordAudit :exec
+INSERT INTO audit_events(actor, action, target, result, created_at) VALUES (?, ?, ?, ?, ?)
+`
+
+type RecordAuditParams struct {
+	Actor     string
+	Action    string
+	Target    string
+	Result    string
+	CreatedAt int64
+}
+
+func (q *Queries) RecordAudit(ctx context.Context, arg RecordAuditParams) error {
+	_, err := q.db.ExecContext(ctx, recordAudit,
+		arg.Actor,
+		arg.Action,
+		arg.Target,
+		arg.Result,
+		arg.CreatedAt,
+	)
 	return err
 }
 
@@ -180,6 +343,21 @@ type TouchParams struct {
 
 func (q *Queries) Touch(ctx context.Context, arg TouchParams) error {
 	_, err := q.db.ExecContext(ctx, touch, arg.LastSeen, arg.Digest)
+	return err
+}
+
+const updateAccount = `-- name: UpdateAccount :exec
+UPDATE accounts SET role = ?, disabled = ? WHERE id = ?
+`
+
+type UpdateAccountParams struct {
+	Role     string
+	Disabled int64
+	ID       int64
+}
+
+func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) error {
+	_, err := q.db.ExecContext(ctx, updateAccount, arg.Role, arg.Disabled, arg.ID)
 	return err
 }
 

@@ -70,7 +70,10 @@ nav {
     text-decoration: none;
     border-radius: 6px;
     color: var(--el-text-color-primary);
-    background: var(--el-color-primary-light-9);
+    &.router-link-active,
+    &:hover {
+      background: var(--el-color-primary-light-9);
+    }
   }
   .el-icon {
     color: var(--el-color-primary);

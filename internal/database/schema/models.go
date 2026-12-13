@@ -11,3 +11,12 @@ type Account struct {
 	Role         string
 	Disabled     int64
 }
+
+type AuditEvent struct {
+	ID        int64
+	Actor     string
+	Action    string
+	Target    string
+	Result    string
+	CreatedAt int64
+}

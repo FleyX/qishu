@@ -38,3 +38,27 @@ UPDATE sessions SET last_seen = ? WHERE digest = ?;
 -- name: Prune :exec
 DELETE FROM sessions WHERE created_at + lifetime_ns <= CAST(sqlc.arg(now_ns) AS INTEGER)
 OR last_seen + idle_ns <= CAST(sqlc.arg(now_ns) AS INTEGER);
+
+-- name: ListAccounts :many
+SELECT id, username, role, disabled FROM accounts ORDER BY username;
+
+-- name: AccountByName :one
+SELECT id, username, role, disabled FROM accounts WHERE username = ?;
+
+-- name: AddAccount :execrows
+INSERT INTO accounts(id, username, password_hash, role) VALUES (?, ?, ?, ?) ON CONFLICT(username) DO NOTHING;
+
+-- name: UpdateAccount :exec
+UPDATE accounts SET role = ?, disabled = ? WHERE id = ?;
+
+-- name: DeleteAccount :exec
+DELETE FROM accounts WHERE id = ?;
+
+-- name: CountAdmins :one
+SELECT count(*) FROM accounts WHERE disabled = 0 AND role = 'admin';
+
+-- name: RecordAudit :exec
+INSERT INTO audit_events(actor, action, target, result, created_at) VALUES (?, ?, ?, ?, ?);
+
+-- name: ListAudit :many
+SELECT * FROM audit_events WHERE id < ? ORDER BY id DESC LIMIT 50;

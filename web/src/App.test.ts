@@ -15,7 +15,11 @@ it("switches theme, language and navigation without a server", async () => {
   }));
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(Response.json({ data: { username: "test" } })),
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ data: { username: "test", role: "reader" } }),
+      ),
   );
   const router = createRouter({
     history: createMemoryHistory(),
@@ -56,7 +60,9 @@ it("checks access before rendering a refreshed password page and submits keyboar
       Response.json({ error: { code: "unauthorized" } }, { status: 401 }),
     )
     .mockResolvedValueOnce(Response.json({ data: { csrf: "first" } }))
-    .mockResolvedValueOnce(Response.json({ data: { username: "test" } }))
+    .mockResolvedValueOnce(
+      Response.json({ data: { username: "test", role: "reader" } }),
+    )
     .mockResolvedValueOnce(Response.json({ data: { csrf: "wrong" } }))
     .mockResolvedValueOnce(
       Response.json(

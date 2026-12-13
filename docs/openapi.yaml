@@ -31,7 +31,7 @@ paths:
                     properties:
                       code:
                         type: string
-                        enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable]
+                        enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable, confirmation_required, last_admin, account_conflict]
   /api/csrf:
     get:
       responses:
@@ -63,8 +63,9 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [username]
+                    required: [username, role]
                     properties:
+                      role: &role { type: string, enum: [admin, reader] }
                       username: { type: string }
         '401': *error
         default: *error
@@ -119,6 +120,91 @@ paths:
         '401': *error
         '403': *error
         '429': *error
+        default: *error
+  /api/accounts:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 面板账户
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, username, role, disabled]
+                      properties:
+                        id: { type: integer }
+                        username: { type: string }
+                        role: *role
+                        disabled: { type: boolean }
+        '401': *error
+        '403': *error
+        default: *error
+    post:
+      security: *session
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, username, role]
+              description: 创建时提供初始密码和新角色。其余动作带目标 ID 和原角色，switch 切换角色。L2 起需 confirmed，L3 另需 confirmUsername 和本人当前密码。
+              properties:
+                action: { type: string, enum: [create, switch, disable, enable, delete] }
+                username: { type: string }
+                id: { type: integer }
+                role: *role
+                newPassword: { type: string, format: password }
+                confirmed: { type: boolean }
+                confirmUsername: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '200': *ok
+        '400': *error
+        '401': *error
+        '403': *error
+        '404': *error
+        '409': *error
+        '429': *error
+        default: *error
+  /api/audit:
+    get:
+      security: *session
+      parameters:
+        - { name: before, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: 按 ID 倒序返回早于游标的最多 50 条审计记录
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, actor, action, target, result, createdAt]
+                      properties:
+                        id: { type: integer }
+                        actor: { type: string }
+                        action: { type: string }
+                        target: { type: string }
+                        result: { type: string }
+                        createdAt: { type: integer, description: Unix 毫秒 }
+        '400': *error
+        '401': *error
+        '403': *error
         default: *error
 components:
   securitySchemes:

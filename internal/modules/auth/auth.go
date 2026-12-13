@@ -50,16 +50,28 @@ func hash(password string) (string, error) {
 	return string(h), err
 }
 
-func (s *Service) Admin(ctx context.Context, name, password string, reset bool) error {
+func (s *Service) Admin(ctx context.Context, name, password string, reset bool) (err error) {
+	e := event{"@local", "init", "-"}
+	if reset {
+		e.action = "reset"
+	}
+	defer s.failed(ctx, &e, &err)
 	if !username.MatchString(name) {
 		return Invalid
 	}
+	e.target = name
 	h, err := hash(password)
 	if err != nil {
 		return err
 	}
 	q := schema.New(s.db)
 	if !reset {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		q = schema.New(tx)
 		n, err := q.InitAdmin(ctx, schema.InitAdminParams{Username: name, PasswordHash: h})
 		if err != nil {
 			return err
@@ -67,13 +79,16 @@ func (s *Service) Admin(ctx context.Context, name, password string, reset bool) 
 		if n != 1 {
 			return errors.New("已有面板账户，拒绝重复初始化")
 		}
-		return nil
+		if err = s.record(ctx, q, e, "success"); err != nil {
+			return err
+		}
+		return tx.Commit()
 	}
 	a, err := q.ActiveAccount(ctx, name)
 	if err != nil || a.Role != "admin" {
 		return errors.New("无法确认启用的面板管理员")
 	}
-	return s.replace(ctx, a, h, "")
+	return s.replace(ctx, a, h, "", e)
 }
 
 func digest(token string) string {
@@ -113,7 +128,7 @@ func (s *Service) account(ctx context.Context, q *schema.Queries, token string) 
 	return a, err
 }
 
-func (s *Service) Current(ctx context.Context, token string) (string, error) {
+func (s *Service) Current(ctx context.Context, token string) (Identity, error) {
 	return s.session(ctx, token, false)
 }
 
@@ -122,31 +137,40 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return err
 }
 
-func (s *Service) session(ctx context.Context, token string, revoke bool) (string, error) {
+func (s *Service) session(ctx context.Context, token string, revoke bool) (_ Identity, err error) {
+	e := event{"?", "logout", "-"}
+	if revoke {
+		defer s.failed(ctx, &e, &err)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", err
+		return Identity{}, err
 	}
 	defer tx.Rollback()
 	q := schema.New(tx)
 	a, err := s.account(ctx, q, token)
 	if err == Unauthorized {
 		if commitErr := tx.Commit(); commitErr != nil {
-			return "", commitErr
+			return Identity{}, commitErr
 		}
 	}
 	if err != nil {
-		return "", err
+		return Identity{}, err
 	}
 	if revoke {
+		e.actor = a.Username
+		e.target = a.Username
 		err = q.Revoke(ctx, digest(token))
+		if err == nil {
+			err = s.record(ctx, q, e, "success")
+		}
 	} else {
 		err = q.Touch(ctx, schema.TouchParams{Digest: digest(token), LastSeen: s.now().UnixNano()})
 	}
 	if err != nil {
-		return "", err
+		return Identity{}, err
 	}
-	return a.Username, tx.Commit()
+	return Identity{a.Username, a.Role}, tx.Commit()
 }
 
 // 串行校验避免并发请求越过阈值，计算哈希期间不持有数据库事务。
@@ -193,10 +217,13 @@ func (s *Service) verify(ctx context.Context, name, password, source string) (sc
 	return schema.Account{}, Denied
 }
 
-func (s *Service) Login(ctx context.Context, name, password, source string) (string, error) {
+func (s *Service) Login(ctx context.Context, name, password, source string) (_ string, err error) {
+	e := event{"?", "login", "-"}
+	defer s.failed(ctx, &e, &err)
 	if !username.MatchString(name) || password == "" {
 		return "", Invalid
 	}
+	e.target = name
 	a, err := s.verify(ctx, name, password, source)
 	if err != nil {
 		return "", err
@@ -224,14 +251,22 @@ func (s *Service) Login(ctx context.Context, name, password, source string) (str
 	if err = q.AddSession(ctx, schema.AddSessionParams{Digest: digest(token), IdleNs: limits.IdleNs, LifetimeNs: limits.LifetimeNs, AccountID: a.ID, CreatedAt: now, LastSeen: now}); err != nil {
 		return "", err
 	}
+	e.actor = a.Username
+	if err = s.record(ctx, q, e, "success"); err != nil {
+		return "", err
+	}
 	return token, tx.Commit()
 }
 
-func (s *Service) Change(ctx context.Context, token, password, next, source string) error {
+func (s *Service) Change(ctx context.Context, token, password, next, source string) (err error) {
+	e := event{"?", "change", "-"}
+	defer s.failed(ctx, &e, &err)
 	a, err := s.account(ctx, schema.New(s.db), token)
 	if err != nil {
 		return err
 	}
+	e.actor = a.Username
+	e.target = a.Username
 	checked, err := s.verify(ctx, a.Username, password, source)
 	if err != nil {
 		return err
@@ -243,10 +278,10 @@ func (s *Service) Change(ctx context.Context, token, password, next, source stri
 	if err != nil {
 		return err
 	}
-	return s.replace(ctx, a, h, token)
+	return s.replace(ctx, a, h, token, e)
 }
 
-func (s *Service) replace(ctx context.Context, a schema.Account, h, token string) error {
+func (s *Service) replace(ctx context.Context, a schema.Account, h, token string, e event) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -275,6 +310,9 @@ func (s *Service) replace(ctx context.Context, a schema.Account, h, token string
 		return Unauthorized
 	}
 	if err = q.RevokeAll(ctx, a.ID); err != nil {
+		return err
+	}
+	if err = s.record(ctx, q, e, "success"); err != nil {
 		return err
 	}
 	return tx.Commit()

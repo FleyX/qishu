@@ -1,0 +1,80 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { useQuery } from "@tanstack/vue-query";
+import { ElButton } from "element-plus";
+import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
+import type { paths } from "../../openapi";
+import { request } from "../../api";
+import AdminList from "./AdminList.vue";
+type Events =
+  paths["/api/audit"]["get"]["responses"][200]["content"]["application/json"]["data"];
+const { t, locale, te } = useI18n();
+const route = useRoute(),
+  router = useRouter();
+const before = computed(() => route.query.before);
+const { data, error, isPending, refetch } = useQuery({
+  queryKey: ["audit", before],
+  retry: false,
+  gcTime: 0,
+  queryFn: async ({ signal }) => {
+    const rows = await request<Events>(
+      before.value
+        ? "audit?before=" + encodeURIComponent(String(before.value))
+        : "audit",
+      { signal },
+    );
+    if (
+      !Array.isArray(rows) ||
+      rows.some(
+        (r) =>
+          !Number.isSafeInteger(r.id) ||
+          !Number.isFinite(r.createdAt) ||
+          [r.actor, r.target, r.action, r.result].some(
+            (v) => typeof v !== "string",
+          ),
+      )
+    )
+      throw new Error();
+    return rows;
+  },
+});
+</script>
+<template>
+  <AdminList
+    :pending="isPending"
+    :error="error"
+    :empty="!data?.length"
+    @refresh="refetch()"
+  >
+    <template #actions>
+      <ElButton v-if="before" @click="router.push('/audit')">{{
+        t("latest")
+      }}</ElButton>
+      <ElButton
+        v-if="!error && data?.length === 50"
+        @click="router.push({ query: { before: data.at(-1)?.id } })"
+        >{{ t("older") }}</ElButton
+      >
+    </template>
+    <thead>
+      <tr>
+        <th
+          v-for="col in ['time', 'actor', 'operation', 'target', 'result']"
+          :key="col"
+        >
+          {{ t(col) }}
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr v-for="row in data" :key="row.id">
+        <td>{{ new Date(row.createdAt).toLocaleString(locale) }}</td>
+        <td>{{ row.actor }}</td>
+        <td>{{ te(row.action) ? t(row.action) : row.action }}</td>
+        <td>{{ row.target }}</td>
+        <td>{{ te(row.result) ? t(row.result) : row.result }}</td>
+      </tr>
+    </tbody>
+  </AdminList>
+</template>

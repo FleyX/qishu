@@ -11,6 +11,8 @@ import {
   Fold,
   Expand,
   House,
+  User,
+  Document,
   Monitor,
   Moon,
   Sunny,
@@ -19,6 +21,11 @@ const { t, locale } = useI18n();
 const { user, failure, isPending, refetch, busy, notice, submit } =
   useSession();
 const route = useRoute();
+const adminPages = [
+  { name: "accounts", icon: User },
+  { name: "audit", icon: Document },
+];
+const page = computed(() => adminPages.find((p) => p.name === route.name));
 const title = computed(() =>
   isPending.value
     ? "loading"
@@ -28,7 +35,7 @@ const title = computed(() =>
         ? "login"
         : route.path === "/password"
           ? "change"
-          : "home",
+          : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -71,6 +78,17 @@ watchEffect(() => {
             ><ElIcon :size="18"><House /></ElIcon
             ><span v-if="!collapsed">{{ t("home") }}</span></RouterLink
           >
+          <template v-if="user.role === 'admin'">
+            <RouterLink
+              v-for="item in adminPages"
+              :key="item.name"
+              :to="{ name: item.name }"
+              :title="t(item.name)"
+              :aria-label="t(item.name)"
+              ><ElIcon :size="18"><component :is="item.icon" /></ElIcon
+              ><span v-if="!collapsed">{{ t(item.name) }}</span></RouterLink
+            >
+          </template>
         </nav>
       </aside>
       <header>
@@ -132,7 +150,10 @@ watchEffect(() => {
               :busy="busy"
               @submit="submit"
           /></RouterView>
-          <RouterView v-else />
+          <p v-else-if="page && user.role !== 'admin'" role="alert">
+            {{ t("adminOnly") }}
+          </p>
+          <RouterView v-else :key="user.username" />
         </template>
       </main>
     </div>

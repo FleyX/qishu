@@ -15,6 +15,16 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: "/accounts",
+      name: "accounts",
+      component: () => import("./features/auth/Accounts.vue"),
+    },
+    {
+      path: "/audit",
+      name: "audit",
+      component: () => import("./features/auth/Audit.vue"),
+    },
+    {
       path: "/password",
       component: AuthForm,
     },
