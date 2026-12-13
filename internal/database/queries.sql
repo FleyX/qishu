@@ -119,3 +119,10 @@ SELECT active_seconds, idle_seconds FROM sampling_policy WHERE id = 1;
 -- name: SetSampling :exec
 INSERT INTO sampling_policy (id, active_seconds, idle_seconds) VALUES (1, ?, ?)
 ON CONFLICT(id) DO UPDATE SET active_seconds = excluded.active_seconds, idle_seconds = excluded.idle_seconds;
+
+-- name: HistoryPolicy :one
+SELECT retention_days, disabled FROM history_policy WHERE id = 1;
+
+-- name: SetHistoryPolicy :exec
+INSERT INTO history_policy (id, retention_days, disabled) VALUES (1, ?, ?)
+ON CONFLICT(id) DO UPDATE SET retention_days = excluded.retention_days, disabled = excluded.disabled;

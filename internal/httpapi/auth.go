@@ -195,6 +195,25 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 		case r.Method == "GET":
 			var data any
 			switch r.URL.Path {
+			case "/api/monitor/history":
+				if _, err = s.Observe(ctx, token, false); err == nil {
+					from, e1 := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
+					to, e2 := strconv.ParseInt(r.URL.Query().Get("to"), 10, 64)
+					if e1 != nil || e2 != nil || from < 0 || to <= from || to-from > 365*86400000 {
+						authError(w, auth.Invalid)
+						return
+					}
+					if live == nil {
+						failure(w, 503, "unavailable")
+						return
+					}
+					data, err = live.History(ctx, from, to)
+					if err != nil {
+						failure(w, 503, "unavailable")
+						return
+					}
+					_, err = s.Observe(ctx, token, false)
+				}
 			case "/api/monitor":
 				if _, err = s.Observe(ctx, token, false); err == nil {
 					if live == nil {
@@ -326,6 +345,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/events", handler)
 	r.Get("/api/operations", handler)
 	r.Post("/api/operations/{id}/cancel", handler)
+	r.Get("/api/monitor/history", handler)
 	r.Get("/api/monitor", handler)
 	r.Post("/api/monitor", handler)
 	r.Get("/api/environment", handler)

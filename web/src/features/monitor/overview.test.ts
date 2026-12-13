@@ -13,7 +13,12 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
   const live = {
     mode: "native",
     host: "box",
-    policy: { activeSeconds: 5, idleSeconds: 60 },
+    policy: {
+      retentionDays: 365,
+      historyDisabled: false,
+      activeSeconds: 5,
+      idleSeconds: 60,
+    },
     sensors: [
       { name: "cpu0", state: "ok", at: 900000, celsius: 0 },
       { name: "sda", state: "sleeping", at: 900000 },
@@ -72,7 +77,12 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
       Response.json({
         data: {
           ...live,
-          policy: { activeSeconds: 10, idleSeconds: 120 },
+          policy: {
+            retentionDays: 365,
+            historyDisabled: false,
+            activeSeconds: 10,
+            idleSeconds: 120,
+          },
           points: [
             first,
             {
@@ -129,7 +139,7 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
     expect(page.text()).not.toContain("采样策略");
     expect(page.text()).toContain("5 MiB");
     expect(page.text()).toContain("1 GiB");
-    const [net, disk] = page.findAll("select");
+    const [, net, disk] = page.findAll("select");
     (net.element as HTMLElement).focus();
     expect(document.activeElement).toBe(net.element);
     expect(page.text()).toContain("123 B/s");
@@ -198,7 +208,12 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
 
 it("edits sampling with a stable baseline and reports rejection", async () => {
   const client = new QueryClient();
-  const policy = { activeSeconds: 5, idleSeconds: 60 };
+  const policy = {
+    retentionDays: 365,
+    historyDisabled: false,
+    activeSeconds: 5,
+    idleSeconds: 60,
+  };
   const fetch = vi
     .fn()
     .mockImplementation(async (url: string) =>
@@ -219,15 +234,123 @@ it("edits sampling with a stable baseline and reports rejection", async () => {
     expect(document.activeElement).toBe(field.element);
     await field.setValue("12");
     await field.trigger("change");
-    await page.setProps({ policy: { activeSeconds: 10, idleSeconds: 120 } });
+    await page.setProps({
+      policy: {
+        retentionDays: 365,
+        historyDisabled: false,
+        activeSeconds: 10,
+        idleSeconds: 120,
+      },
+    });
     await page.get("form").trigger("submit");
     await flushPromises();
     expect(fetch.mock.calls[1][0]).toBe("/api/monitor");
     expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
       previous: policy,
-      policy: { activeSeconds: 12, idleSeconds: 60 },
+      policy: {
+        retentionDays: 365,
+        historyDisabled: false,
+        activeSeconds: 12,
+        idleSeconds: 60,
+      },
     });
     expect(page.emitted("denied")).toEqual([[403]]);
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("links history charts, preserves gaps and recovers before permission loss", async () => {
+  const client = new QueryClient();
+  client.setQueryData(["session"], { username: "reader", role: "reader" });
+  const now = Date.UTC(2026, 1, 1);
+  const group = { partial: false, devices: [], total: [10, 20] };
+  const p = {
+    at: now,
+    network: group,
+    disks: group,
+    cpu: 80,
+    used: 20,
+    step: 5000,
+  };
+  const earlier = {
+    ...p,
+    at: now - 60000,
+    cpu: 0,
+    used: 31,
+    network: { ...group, total: [42, 0] },
+  };
+  const history = vi
+    .fn()
+    .mockRejectedValueOnce(new Error())
+    .mockImplementationOnce(() => Response.json({ data: [earlier, p] }))
+    .mockImplementationOnce(() => Response.json({ data: [] }))
+    .mockImplementationOnce(() => Response.json({}, { status: 403 }));
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (url.startsWith("/api/monitor/history")) return history(url);
+    return Response.json({
+      data:
+        url === "/api/monitor"
+          ? {
+              mode: "mock",
+              policy: {
+                activeSeconds: 5,
+                idleSeconds: 60,
+                retentionDays: 30,
+                historyDisabled: true,
+              },
+              historyFailed: true,
+              sensors: [],
+              cores: [],
+              points: [p],
+            }
+          : { resources: [], mode: "mock" },
+    });
+  });
+  const page = mount(Overview, {
+    global: { plugins: [[VueQueryPlugin, { queryClient: client }], i18n] },
+  });
+  try {
+    await flushPromises();
+    expect(page.text()).toContain(i18n.global.t("historyFailed"));
+    const range = page.get("select.range");
+    expect(range.findAll("option")).toHaveLength(8);
+    await range.setValue("60");
+    await flushPromises();
+    expect(history).toHaveBeenCalledWith(
+      `/api/monitor/history?from=${now - 3600000}&to=${now}`,
+    );
+    expect(page.text()).toContain(i18n.global.t("historyError"));
+    await client.invalidateQueries({ queryKey: ["history"] });
+    await flushPromises();
+    const svg = page.get("svg");
+    expect(svg.findAll("path")[1].attributes("d")?.match(/M/g)).toHaveLength(2);
+    await svg.trigger("keydown.left");
+    expect(page.get(".charts b").text()).toBe("0%");
+    expect(page.text()).toContain("31%");
+    expect(page.text()).toContain("42 B/s");
+    expect(page.findAll("svg [stroke-dasharray]")).toHaveLength(7);
+    await svg.trigger("keydown.right");
+    expect(page.get(".charts b").text()).toBe("80%");
+    vi.spyOn(svg.element, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 300, 92),
+    );
+    await svg.trigger("mousemove", { clientX: 295 });
+    expect(page.get(".charts b").text()).toBe("0%");
+    await range.setValue("-1");
+    expect(page.text()).toContain(i18n.global.t("invalidRange"));
+    const fields = page.findAll('input[type="datetime-local"]');
+    await fields[0].setValue("2026-01-01T00:00");
+    await fields[1].setValue("2026-01-02T00:00");
+    await flushPromises();
+    expect(page.find("svg").exists()).toBe(false);
+    expect(page.text()).toContain(i18n.global.t("empty"));
+    await range.setValue("15");
+    await flushPromises();
+    expect(page.text()).toContain(i18n.global.t("forbidden"));
+    expect(page.find("section").exists()).toBe(false);
   } finally {
     page.unmount();
     client.clear();

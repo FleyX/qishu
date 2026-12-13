@@ -190,6 +190,22 @@ func (q *Queries) Favorite(ctx context.Context, arg FavoriteParams) (int64, erro
 	return result.RowsAffected()
 }
 
+const historyPolicy = `-- name: HistoryPolicy :one
+SELECT retention_days, disabled FROM history_policy WHERE id = 1
+`
+
+type HistoryPolicyRow struct {
+	RetentionDays int64
+	Disabled      int64
+}
+
+func (q *Queries) HistoryPolicy(ctx context.Context) (HistoryPolicyRow, error) {
+	row := q.db.QueryRowContext(ctx, historyPolicy)
+	var i HistoryPolicyRow
+	err := row.Scan(&i.RetentionDays, &i.Disabled)
+	return i, err
+}
+
 const initAdmin = `-- name: InitAdmin :execrows
 INSERT INTO accounts(username, password_hash, role)
 SELECT ?, ?, 'admin' WHERE NOT EXISTS (SELECT 1 FROM accounts)
@@ -489,6 +505,21 @@ func (q *Queries) SessionAccount(ctx context.Context, arg SessionAccountParams) 
 		&i.Disabled,
 	)
 	return i, err
+}
+
+const setHistoryPolicy = `-- name: SetHistoryPolicy :exec
+INSERT INTO history_policy (id, retention_days, disabled) VALUES (1, ?, ?)
+ON CONFLICT(id) DO UPDATE SET retention_days = excluded.retention_days, disabled = excluded.disabled
+`
+
+type SetHistoryPolicyParams struct {
+	RetentionDays int64
+	Disabled      int64
+}
+
+func (q *Queries) SetHistoryPolicy(ctx context.Context, arg SetHistoryPolicyParams) error {
+	_, err := q.db.ExecContext(ctx, setHistoryPolicy, arg.RetentionDays, arg.Disabled)
+	return err
 }
 
 const setMode = `-- name: SetMode :exec

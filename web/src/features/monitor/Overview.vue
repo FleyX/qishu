@@ -69,18 +69,18 @@ function valid(v: Live) {
     Array.isArray(v.cores) &&
     v.cores.every((c) => typeof c.name === "string" && percentage(c.usage)) &&
     Array.isArray(v.points) &&
-    v.points.every(
-      (p) =>
-        Number.isSafeInteger(p.at) &&
-        validGroup(p.network) &&
-        validGroup(p.disks) &&
-        percentage(p.cpu) &&
-        percentage(p.used) &&
-        (p.load === undefined ||
-          (Array.isArray(p.load) &&
-            p.load.length === 3 &&
-            p.load.every(metric))),
-    )
+    v.points.every(validPoint)
+  );
+}
+function validPoint(p: Live["points"][number]) {
+  return (
+    Number.isSafeInteger(p.at) &&
+    validGroup(p.network) &&
+    validGroup(p.disks) &&
+    percentage(p.cpu) &&
+    percentage(p.used) &&
+    (p.load === undefined ||
+      (Array.isArray(p.load) && p.load.length === 3 && p.load.every(metric)))
   );
 }
 const denied = ref(false);
@@ -153,28 +153,124 @@ function value(n?: number, unit = "%") {
 function time(at: number) {
   return new Date(at).toLocaleTimeString(locale.value, { hour12: false });
 }
-function plot(
-  points: Live["points"],
-  samples: (number | undefined)[],
-  max: number,
-) {
-  const end = latest.value?.at ?? 0;
+type History =
+  paths["/api/monitor/history"]["get"]["responses"][200]["content"]["application/json"]["data"];
+const ranges = [0, 15, 60, 1440, 10080, 43200, 525600, -1];
+const range = ref(0),
+  start = ref(""),
+  finish = ref("");
+const custom = computed(() => range.value === -1);
+const end = computed(() =>
+  custom.value ? Date.parse(finish.value) : (latest.value?.at ?? 0),
+);
+const begin = computed(() =>
+  custom.value
+    ? Date.parse(start.value)
+    : end.value - (range.value || 15) * 60000,
+);
+const ready = computed(
+  () =>
+    begin.value >= 0 &&
+    end.value > begin.value &&
+    end.value - begin.value <= 31536000000,
+);
+const {
+  data: history,
+  error: historyError,
+  isPending: loadingHistory,
+} = useQuery({
+  queryKey: ["history", range, start, finish, client.getQueryData(["session"])],
+  enabled: computed(() => !!range.value && ready.value && !denied.value),
+  retry: false,
+  gcTime: 0,
+  networkMode: "always",
+  refetchInterval: 60000,
+  queryFn: async ({ signal }) => {
+    try {
+      const from = begin.value,
+        to = end.value;
+      const rows = await request<History>(
+        `monitor/history?from=${from}&to=${to}`,
+        { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) },
+      );
+      if (
+        !Array.isArray(rows) ||
+        !rows.every(
+          (p, i) =>
+            validPoint(p) &&
+            p.at >= from &&
+            p.at <= to &&
+            (!i || p.at > rows[i - 1].at) &&
+            [5000, 60000, 300000, 900000, 3600000].includes(p.step),
+        )
+      )
+        throw new Error();
+      return rows;
+    } catch (e) {
+      if (
+        !signal.aborted &&
+        e instanceof ApiError &&
+        [401, 403].includes(e.status)
+      )
+        deny(e.status);
+      throw e;
+    }
+  },
+});
+type Sample = Live["points"][number] & { step?: number };
+const series = computed<Sample[]>(() =>
+  range.value
+    ? (history.value?.filter((p) => p.at >= begin.value) ?? [])
+    : (data.value?.points ?? []),
+);
+const cursor = ref<number>();
+const index = computed(() => {
+  const i =
+    cursor.value === undefined
+      ? -1
+      : series.value.findIndex((p) => p.at === cursor.value);
+  return i < 0 ? series.value.length - 1 : i;
+});
+const focus = computed(() => series.value[index.value] ?? series.value.at(-1));
+function x(at: number) {
+  return (300 * (at - begin.value)) / (end.value - begin.value);
+}
+function hover(event: MouseEvent) {
+  const box = (event.currentTarget as SVGElement).getBoundingClientRect();
+  const at =
+    begin.value +
+    ((event.clientX - box.left) / box.width) * (end.value - begin.value);
+  cursor.value = series.value.reduce((a, b) =>
+    Math.abs(a.at - at) <= Math.abs(b.at - at) ? a : b,
+  ).at;
+}
+function move(delta: number) {
+  cursor.value =
+    series.value[
+      Math.min(series.value.length - 1, Math.max(0, index.value + delta))
+    ]?.at;
+}
+function stamp(at: number) {
+  return new Date(at).toLocaleString(locale.value, { hour12: false });
+}
+function plot(points: Sample[], samples: (number | undefined)[], max: number) {
   let path = "";
   points.forEach((p, i) => {
     const n = samples[i];
     if (n === undefined) return;
     // 缺测和断线区间不连线，单个样本保留可见圆点。
-    const x = 300 - (end - p.at) / 3000;
+    const pos = x(p.at);
     const y = 90 - (88 * n) / max;
     path +=
       (i &&
       samples[i - 1] !== undefined &&
-      p.at - points[i - 1].at <= (data.value?.policy.activeSeconds ?? 5) * 2000
+      p.at - points[i - 1].at <=
+        (p.step ?? (data.value?.policy.activeSeconds ?? 5) * 1000) * 2
         ? "L"
         : "M") +
-      x +
+      pos.toFixed(3) +
       " " +
-      y +
+      y.toFixed(2) +
       "l0 0 ";
   });
 
@@ -188,16 +284,43 @@ function bytes(n: number, rate = false) {
     " " + ["B", "KiB", "MiB", "GiB", "TiB", "PiB"][i] + (rate ? "/s" : ""),
   );
 }
-const io = computed(() => {
-  const points = data.value?.points ?? [];
+const ioPlots = computed(() => {
+  const points = series.value;
   return (["network", "disks"] as const).map((key) => {
     const id = selected.value[key];
-    const group = latest.value?.[key];
-    const device = group?.devices.find((d) => d.id === id);
     const rates = points.map((p) =>
       id ? p[key].devices.find((d) => d.id === id)?.rates : p[key].total,
     );
     const labels = key === "network" ? ["ioRx", "ioTx"] : ["ioRead", "ioWrite"];
+    return {
+      key,
+      title: key === "network" ? "netIO" : "diskIO",
+      devices: Array.from(
+        new Map(
+          points.flatMap((p) => p[key].devices.map((d) => [d.id, d] as const)),
+        ).values(),
+      ),
+      lines: labels.map((label, i) => {
+        const samples = rates.map((r) => r?.[i]);
+        const max = Math.max(1, ...samples.map((n) => n ?? 0));
+
+        return {
+          label,
+          path: plot(points, samples, max),
+          max: bytes(max, true),
+          samples,
+        };
+      }),
+    };
+  });
+});
+// 移动游标只更新读数，长时间范围的路径保持缓存。
+const io = computed(() =>
+  ioPlots.value.map((item) => {
+    const { key } = item;
+    const id = selected.value[key];
+    const group = focus.value?.[key];
+    const device = group?.devices.find((d) => d.id === id);
     const status =
       id && !device
         ? "ioOffline"
@@ -207,32 +330,28 @@ const io = computed(() => {
             ? group?.partial
               ? "ioFailed"
               : "empty"
-            : !rates.at(-1)
+            : !(id ? device?.rates : group?.total)
               ? !id && group.partial
                 ? "unknown"
                 : "waitingSample"
               : "";
+
     return {
-      key,
-      title: key === "network" ? "netIO" : "diskIO",
+      ...item,
       group,
       status,
-      lines: labels.map((label, i) => {
-        const samples = rates.map((r) => r?.[i]);
-        const max = Math.max(1, ...samples.map((n) => n ?? 0));
-        const current = samples.at(-1);
+      lines: item.lines.map((line) => {
+        const n = line.samples[index.value];
         return {
-          label,
-          path: plot(points, samples, max),
-          max: bytes(max, true),
-          current: current === undefined ? t("unknown") : bytes(current, true),
+          ...line,
+          current: n === undefined ? t("unknown") : bytes(n, true),
         };
       }),
     };
-  });
-});
-const charts = computed(() => {
-  const points = data.value?.points ?? [];
+  }),
+);
+const plots = computed(() => {
+  const points = series.value;
 
   return (["cpu", "used", "load"] as const).map((key) => {
     const samples = points.map((p) => (key === "load" ? p.load?.[0] : p[key]));
@@ -247,10 +366,17 @@ const charts = computed(() => {
       title: key === "used" ? "memory" : key,
       path,
       max: max + unit,
-      current: value(samples.at(-1), unit),
+      samples,
+      unit,
     };
   });
 });
+const charts = computed(() =>
+  plots.value.map((plot) => ({
+    ...plot,
+    current: value(plot.samples[index.value], plot.unit),
+  })),
+);
 </script>
 <template>
   <Environment v-slot="{ snapshot, failed }">
@@ -323,11 +449,11 @@ const charts = computed(() => {
         <span v-if="!latest.load"> · {{ t("load") }} {{ t("ioFailed") }}</span>
         <span v-if="!data.cores.length"> · CPU {{ t("ioFailed") }}</span>
         <template v-for="item in io" :key="item.key">
-          <span v-if="item.group?.partial">
+          <span v-if="latest[item.key].partial">
             · {{ t(item.title) }} {{ t("incompleteData") }}</span
           >
           <span
-            v-for="d in item.group?.devices.filter(
+            v-for="d in latest[item.key].devices.filter(
               (d) =>
                 d.failed || (item.key === 'disks' && d.capacity === undefined),
             )"
@@ -377,125 +503,182 @@ const charts = computed(() => {
             idle: data.policy.idleSeconds,
           })
         }}
-        · {{ time(latest.at - 900000) }} – {{ time(latest.at) }}
+
         <Sampling v-if="admin" :policy="data.policy" @denied="deny" />
       </div>
-      <div class="charts">
-        <article v-for="chart in charts" :key="chart.key">
-          <div class="line">
-            {{ t(chart.title) }} <b>{{ chart.current }}</b>
-          </div>
-          <div class="plot">
-            <div>
-              <small>{{ chart.max }}</small><small>0</small>
-            </div>
-            <svg
-              viewBox="0 0 300 92"
-              preserveAspectRatio="none"
-              role="img"
-              :aria-label="t(chart.title) + ' ' + chart.current"
-            >
-              <path
-                d="M0 2H300 M0 46H300 M0 90H300"
-                stroke="var(--el-border-color)"
-              />
-              <path
-                :d="chart.path"
-                fill="none"
-                stroke="var(--el-color-primary)"
-                stroke-width="2.5"
-                stroke-linecap="round"
-              />
-            </svg>
-          </div>
-          <template v-if="chart.key === 'cpu'">
-            <p v-if="latest.cpu === undefined && data.cores.length">
-              {{ t("waitingSample") }}
-            </p>
-            <details v-if="data.cores.length">
-              <summary>{{ t("cores") }} ({{ data.cores.length }})</summary>
-              <div class="core-list">
-                <span v-for="core in data.cores" :key="core.name"
-                  >{{ core.name }} · {{ value(core.usage) }}</span
-                >
-              </div>
-            </details>
-          </template>
-          <template v-else-if="chart.key === 'used' && mem">
-            <div>
-              {{ t("used") }} {{ size(mem.total - mem.available) }} ·
-              {{ t("available") }} {{ size(mem.available) }}
-            </div>
-            <div>{{ t("cached") }} {{ size(mem.cached) }}</div>
-            <div>
-              {{ t("swap") }} {{ size(mem.swapUsed) }} /
-              {{ size(mem.swapTotal) }}
-            </div>
-          </template>
-          <template v-else-if="chart.key === 'load'"
-            >{{ t("loadWindow") }}
-            <div>
-              {{
-                latest.load?.map((n) => value(n, "")).join(" / ") ??
-                t("unknown")
-              }}
-            </div></template
-          >
-        </article>
+      <p v-if="data.historyFailed" role="alert">{{ t("historyFailed") }}</p>
+      <p v-if="data.policy.historyDisabled">{{ t("historyDisabled") }}</p>
+      <div class="line">
+        <label
+          >{{ t("timeRange") }}
+          <select class="range" v-model="range" @change="cursor = undefined">
+            <option v-for="r in ranges" :key="r" :value="r">
+              {{ t("period" + r) }}
+            </option>
+          </select></label
+        >
+        <template v-if="custom">
+          <label
+            >{{ t("rangeStart") }} <input type="datetime-local" v-model="start"
+          /></label>
+          <label
+            >{{ t("rangeEnd") }} <input type="datetime-local" v-model="finish"
+          /></label>
+        </template>
       </div>
-      <div class="charts io">
-        <article v-for="item in io" :key="item.key">
-          <label class="line"
-            >{{ t(item.title) }}
-            <select v-model="selected[item.key]" :aria-label="t(item.title)">
-              <option value="">{{ t("ioTotal") }}</option>
-              <option
-                v-if="item.status === 'ioOffline'"
-                :value="selected[item.key]"
-              >
-                {{ t("ioOffline") }}
-              </option>
-              <option
-                v-for="d in item.group?.devices"
-                :key="d.id"
-                :value="d.id"
-              >
-                {{ d.name }}
-              </option>
-            </select></label
-          >
-          <p v-if="item.group?.partial">{{ t("incompleteData") }}</p>
-          <p v-if="item.status" role="status">{{ t(item.status) }}</p>
-          <template v-for="line in item.lines" :key="line.label">
+      <p v-if="!ready && range" role="status">{{ t("invalidRange") }}</p>
+      <p v-else-if="range && loadingHistory" role="status">
+        {{ t("fetching") }}
+      </p>
+      <p v-else-if="range && historyError" role="alert">
+        {{ t("historyError") }}
+      </p>
+      <p v-else-if="!series.length">{{ t("empty") }}</p>
+      <template v-else>
+        <p>
+          {{ stamp(begin) }} – {{ stamp(end) }} · {{ t("sampleAt") }}
+          {{ stamp(focus!.at) }}
+        </p>
+        <div class="charts">
+          <article v-for="chart in charts" :key="chart.key">
             <div class="line">
-              {{ t(line.label) }} <b>{{ line.current }}</b>
+              {{ t(chart.title) }} <b>{{ chart.current }}</b>
             </div>
             <div class="plot">
               <div>
-                <small>{{ line.max }}</small><small>0</small>
+                <small>{{ chart.max }}</small><small>0</small>
               </div>
               <svg
                 viewBox="0 0 300 92"
                 preserveAspectRatio="none"
                 role="img"
-                :aria-label="t(line.label) + ' ' + line.current"
+                tabindex="0"
+                @mousemove="hover"
+                @mouseleave="cursor = undefined"
+                @keydown.left.prevent="move(-1)"
+                @keydown.right.prevent="move(1)"
+                @blur="cursor = undefined"
+                :aria-label="t(chart.title) + ' ' + chart.current"
               >
                 <path
                   d="M0 2H300 M0 46H300 M0 90H300"
                   stroke="var(--el-border-color)"
                 />
                 <path
-                  :d="line.path"
+                  :d="chart.path"
                   fill="none"
                   stroke="var(--el-color-primary)"
                   stroke-width="2.5"
                   stroke-linecap="round"
                 />
+                <path
+                  v-if="cursor !== undefined && focus"
+                  :d="'M' + x(focus.at) + ' 0V92'"
+                  stroke="currentColor"
+                  stroke-dasharray="3 2"
+                />
               </svg>
             </div>
-          </template>
-        </article>
-      </div>
+            <template v-if="chart.key === 'cpu'">
+              <p v-if="!range && latest.cpu === undefined && data.cores.length">
+                {{ t("waitingSample") }}
+              </p>
+              <details v-if="!range && data.cores.length">
+                <summary>{{ t("cores") }} ({{ data.cores.length }})</summary>
+                <div class="core-list">
+                  <span v-for="core in data.cores" :key="core.name"
+                    >{{ core.name }} · {{ value(core.usage) }}</span
+                  >
+                </div>
+              </details>
+            </template>
+            <template v-else-if="chart.key === 'used' && !range && mem">
+              <div>
+                {{ t("used") }} {{ size(mem.total - mem.available) }} ·
+                {{ t("available") }} {{ size(mem.available) }}
+              </div>
+              <div>{{ t("cached") }} {{ size(mem.cached) }}</div>
+              <div>
+                {{ t("swap") }} {{ size(mem.swapUsed) }} /
+                {{ size(mem.swapTotal) }}
+              </div>
+            </template>
+            <template v-else-if="chart.key === 'load'"
+              >{{ t("loadWindow") }}
+              <div>
+                {{
+                  focus?.load?.map((n) => value(n, "")).join(" / ") ??
+                  t("unknown")
+                }}
+              </div></template
+            >
+          </article>
+        </div>
+        <div class="charts io">
+          <article v-for="item in io" :key="item.key">
+            <label class="line"
+              >{{ t(item.title) }}
+              <select v-model="selected[item.key]" :aria-label="t(item.title)">
+                <option value="">{{ t("ioTotal") }}</option>
+                <option
+                  v-if="
+                    item.status === 'ioOffline' &&
+                    !item.devices.some((d) => d.id === selected[item.key])
+                  "
+                  :value="selected[item.key]"
+                >
+                  {{ t("ioOffline") }}
+                </option>
+                <option v-for="d in item.devices" :key="d.id" :value="d.id">
+                  {{ d.name }}
+                </option>
+              </select></label
+            >
+            <p v-if="item.group?.partial">{{ t("incompleteData") }}</p>
+            <p v-if="item.status" role="status">{{ t(item.status) }}</p>
+            <template v-for="line in item.lines" :key="line.label">
+              <div class="line">
+                {{ t(line.label) }} <b>{{ line.current }}</b>
+              </div>
+              <div class="plot">
+                <div>
+                  <small>{{ line.max }}</small><small>0</small>
+                </div>
+                <svg
+                  viewBox="0 0 300 92"
+                  preserveAspectRatio="none"
+                  role="img"
+                  tabindex="0"
+                  @mousemove="hover"
+                  @mouseleave="cursor = undefined"
+                  @keydown.left.prevent="move(-1)"
+                  @keydown.right.prevent="move(1)"
+                  @blur="cursor = undefined"
+                  :aria-label="t(line.label) + ' ' + line.current"
+                >
+                  <path
+                    d="M0 2H300 M0 46H300 M0 90H300"
+                    stroke="var(--el-border-color)"
+                  />
+                  <path
+                    :d="line.path"
+                    fill="none"
+                    stroke="var(--el-color-primary)"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                  />
+                  <path
+                    v-if="cursor !== undefined && focus"
+                    :d="'M' + x(focus.at) + ' 0V92'"
+                    stroke="currentColor"
+                    stroke-dasharray="3 2"
+                  />
+                </svg>
+              </div>
+            </template>
+          </article>
+        </div>
+      </template>
     </section>
     <h3>{{ t("scanSummary") }}</h3>
   </Environment>
@@ -528,7 +711,9 @@ section {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 16px;
 }
+input,
 select {
+  color-scheme: light dark;
   background: var(--el-bg-color);
   color: var(--el-text-color-primary);
   border: 1px solid var(--el-border-color);
@@ -554,6 +739,8 @@ b {
   margin: 12px 0;
 }
 .plot div {
+  width: 6.5em;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;

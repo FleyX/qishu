@@ -137,8 +137,10 @@ paths:
               properties:
                 previous: &sampling
                   type: object
-                  required: [activeSeconds, idleSeconds]
+                  required: [activeSeconds, idleSeconds, retentionDays, historyDisabled]
                   properties:
+                    retentionDays: { type: integer, minimum: 1, maximum: 365 }
+                    historyDisabled: { type: boolean }
                     activeSeconds: { type: integer, minimum: 5, maximum: 30 }
                     idleSeconds: { type: integer, minimum: 60, maximum: 600 }
                 policy: *sampling
@@ -164,6 +166,7 @@ paths:
                       host: { type: string }
                       kernel: { type: string }
                       uptime: { type: integer }
+                      historyFailed: { type: boolean }
                       policy: *sampling
                       sensors:
                         type: array
@@ -195,7 +198,7 @@ paths:
                           swapUsed: { type: integer }
                       points:
                         type: array
-                        items:
+                        items: &point
                           type: object
                           required: [at, network, disks]
                           properties:
@@ -224,6 +227,31 @@ paths:
         '401': *error
         '403': *error
         '503': *error
+        default: *error
+  /api/monitor/history:
+    get:
+      security: *session
+      parameters:
+        - { in: query, name: from, required: true, schema: { type: integer, minimum: 0 } }
+        - { in: query, name: to, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: 已持久化观测，时间与粒度单位为毫秒
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                        - *point
+                        - type: object
+                          required: [step]
+                          properties:
+                            step: { type: integer }
         default: *error
   /api/environment:
     get:

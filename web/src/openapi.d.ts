@@ -509,7 +509,10 @@ export interface paths {
                                 host?: string;
                                 kernel?: string;
                                 uptime?: number;
+                                historyFailed?: boolean;
                                 policy: {
+                                    retentionDays: number;
+                                    historyDisabled: boolean;
                                     activeSeconds: number;
                                     idleSeconds: number;
                                 };
@@ -637,10 +640,14 @@ export interface paths {
                 content: {
                     "application/json": {
                         previous: {
+                            retentionDays: number;
+                            historyDisabled: boolean;
                             activeSeconds: number;
                             idleSeconds: number;
                         };
                         policy: {
+                            retentionDays: number;
+                            historyDisabled: boolean;
                             activeSeconds: number;
                             idleSeconds: number;
                         };
@@ -678,6 +685,89 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    from: number;
+                    to: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 已持久化观测，时间与粒度单位为毫秒 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: ({
+                                network: {
+                                    partial: boolean;
+                                    total?: number[];
+                                    devices: {
+                                        id: string;
+                                        name: string;
+                                        failed: boolean;
+                                        capacity?: number;
+                                        rates?: number[];
+                                    }[];
+                                };
+                                disks: {
+                                    partial: boolean;
+                                    total?: number[];
+                                    devices: {
+                                        id: string;
+                                        name: string;
+                                        failed: boolean;
+                                        capacity?: number;
+                                        rates?: number[];
+                                    }[];
+                                };
+                                at: number;
+                                cpu?: number;
+                                used?: number;
+                                load?: number[];
+                            } & {
+                                step: number;
+                            })[];
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;

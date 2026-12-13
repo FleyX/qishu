@@ -12,6 +12,8 @@
 - GET /api/settings 的 access 包含 listen、trustedNetworks 和 trustedProxies，空数组表示默认。POST 改访问字段时传完整 access、confirmListen 和 password，恢复改用 confirmVersion 与 password 并匹配历史。status 为 pending 时返回 pending 对象，包含 id、seconds、access 和 policy。此时 GET 返回同一待确认对象并禁止继续编辑。管理员从新监听 POST /api/settings/confirm 提交 id，成功为 ok，路径、编号、期限或版本失配返回 409 settings_conflict。仍执行同源、CSRF 和会话检查。
 - GET /api/monitor 供两种角色按需读取[实时概览](development.md#实时概览)，逐次只读核验会话，不延长空闲期限。points 按 Unix 毫秒升序，cpu 和 used 为百分比，load 为 1、5、15 分钟负载。uptime 为秒，memory 为 KiB。缺省字段表示未取得数值。
 - MON-004 的 policy 包含 activeSeconds 和 idleSeconds。面板管理员 POST /api/monitor 提交 previous（编辑基线）和 policy（完整新值），基线变化返回 409 settings_conflict。采样策略为 L1，使用同源与 CSRF 校验，事务内复核角色、写策略和审计 sampling_change，提交后应用。迁移 005 在 qishu.db 新增单行 sampling_policy 表，未设置时使用默认值，读取错误阻止启动。
+- MON-005、MON-006 扩展上述策略的 previous 和 policy，增加 retentionDays（1 至 365 的整数）和 historyDisabled（布尔值），沿用同一管理员事务和审计。GET /api/monitor 的 historyFailed 表示独立库打开或批处理失败。
+- 两种角色可 GET /api/monitor/history?from=起点&to=终点。Unix 毫秒闭区间，起点非负，跨度大于零且最多 365 天。查询前后复核会话，不延长空闲期限。data 是按时间升序的已提交 points，每项增加 step（毫秒粒度）。空区间返回空数组，参数错误返回 400，历史不可用返回 503。
 - sensors 中 state 为 ok、sleeping、unknown 或 failed。sleeping 仅指运行时电源挂起，盘片状态和磁盘温度均未知。at 为温度或挂起状态采样时间（Unix 毫秒），celsius 为摄氏度，alarm 标注达到驱动临界值。空数组表示无可用来源。
 - points 中 network、disks 的 total 与 devices[].rates 均为 B/s 数对，分别按接收、发送和读取、写入排列。capacity 为字节。partial 标记不完整，failed 表示设备计数或身份读取失败，缺失速率不按零计。
 - GET /api/environment 返回[环境快照](development.md#环境扫描)，scannedAt 为 Unix 毫秒，缺少 count 表示未知。POST 同路径由管理员提交，202 返回 data.id，并发重扫返回 409 scan_busy。发布前复核会话，完成记录与成功审计同事务写入。

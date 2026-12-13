@@ -21,7 +21,15 @@ func sampling(ctx context.Context, q *schema.Queries) (monitor.Policy, error) {
 	if err != nil {
 		return monitor.Policy{}, err
 	}
-	p := monitor.Policy{Active: row.ActiveSeconds, Idle: row.IdleSeconds}
+	p := monitor.DefaultPolicy()
+	p.Active, p.Idle = row.ActiveSeconds, row.IdleSeconds
+	h, err := q.HistoryPolicy(ctx)
+	if err == nil {
+		p.Days = h.RetentionDays
+		p.Disabled = h.Disabled == 1
+	} else if err != sql.ErrNoRows {
+		return p, err
+	}
 	if !p.Valid() {
 		return p, Invalid
 	}
@@ -67,6 +75,13 @@ func (s *Service) ChangeSampling(ctx context.Context, token string, live *monito
 		return config.Conflict
 	}
 	if err = q.SetSampling(ctx, schema.SetSamplingParams{ActiveSeconds: m.Policy.Active, IdleSeconds: m.Policy.Idle}); err != nil {
+		return err
+	}
+	var disabled int64
+	if m.Policy.Disabled {
+		disabled = 1
+	}
+	if err = q.SetHistoryPolicy(ctx, schema.SetHistoryPolicyParams{RetentionDays: m.Policy.Days, Disabled: disabled}); err != nil {
 		return err
 	}
 	if err = s.record(ctx, q, e, "success"); err != nil {

@@ -67,11 +67,33 @@ async function save() {
         :precision="0"
         :disabled="busy"
     /></label>
+    <label
+      >{{ t("retentionDays") }}
+      <el-input-number
+        v-model="draft.policy.retentionDays"
+        :min="1"
+        :max="365"
+        :precision="0"
+        :disabled="busy"
+        :aria-label="t('retentionDays')"
+    /></label>
+    <label
+      ><input
+        type="checkbox"
+        v-model="draft.policy.historyDisabled"
+        :disabled="busy"
+      />{{ t("historyDisabled") }}</label
+    >
+    <small>{{ t("retentionHint") }}</small>
     <el-button
       native-type="submit"
       type="primary"
       :loading="busy"
-      :disabled="!draft.policy.activeSeconds || !draft.policy.idleSeconds"
+      :disabled="
+        !draft.policy.retentionDays ||
+        !draft.policy.activeSeconds ||
+        !draft.policy.idleSeconds
+      "
       >{{ t("savePolicy") }}</el-button
     >
     <el-button

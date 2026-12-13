@@ -44,3 +44,6 @@ func checkDataDir(path string, uid int) error {
 	}
 	return nil
 }
+
+// CheckStateDir 在打开独立历史库前复核运行账户和目录边界。
+func CheckStateDir(path string) error { return checkDataDir(path, os.Getuid()) }

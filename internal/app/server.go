@@ -89,9 +89,13 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		if err := service.LoadSampling(ctx, live); err != nil {
 			return err
 		}
+		if c.DataDir != "" {
+			defer live.StartHistory(c.DataDir)()
+		}
 		samplingCtx, stop := context.WithCancel(ctx)
-		defer stop()
-		go live.Run(samplingCtx)
+		done := make(chan struct{})
+		defer func() { stop(); <-done }()
+		go func() { defer close(done); live.Run(samplingCtx) }()
 		if err := service.RecoverScans(ctx); err != nil {
 			return err
 		}

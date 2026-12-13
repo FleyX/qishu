@@ -6,17 +6,24 @@ import (
 )
 
 type Policy struct {
-	Active int64 `json:"activeSeconds"`
-	Idle   int64 `json:"idleSeconds"`
+	Days     int64 `json:"retentionDays"`
+	Disabled bool  `json:"historyDisabled"`
+	Active   int64 `json:"activeSeconds"`
+	Idle     int64 `json:"idleSeconds"`
 }
 
 func (p Policy) Valid() bool {
-	return p.Active >= 5 && p.Active <= 30 && p.Idle >= 60 && p.Idle <= 600
+	return p.Days >= 1 && p.Days <= 365 && p.Active >= 5 && p.Active <= 30 && p.Idle >= 60 && p.Idle <= 600
 }
 
 func (s *Sampler) Configure(p Policy) {
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if p.Disabled {
+		s.pending = nil
+	}
 	s.policy = p
 	s.last.Policy = p
 	select {
@@ -51,4 +58,4 @@ func (s *Sampler) Run(ctx context.Context) {
 	}
 }
 
-func DefaultPolicy() Policy { return Policy{5, 60} }
+func DefaultPolicy() Policy { return Policy{Days: 365, Active: 5, Idle: 60} }

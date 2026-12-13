@@ -2,6 +2,7 @@ package monitor
 
 import (
 	"context"
+	"database/sql"
 	"io/fs"
 	"math"
 	"os"
@@ -31,18 +32,23 @@ type Point struct {
 	Load    []float64 `json:"load,omitempty"`
 }
 type Snapshot struct {
-	Policy  Policy   `json:"policy"`
-	Sensors []Sensor `json:"sensors"`
-	Mode    string   `json:"mode"`
-	Host    string   `json:"host,omitempty"`
-	Kernel  string   `json:"kernel,omitempty"`
-	Uptime  *int64   `json:"uptime,omitempty"`
-	Memory  *Memory  `json:"memory,omitempty"`
-	Cores   []Core   `json:"cores"`
-	Points  []Point  `json:"points"`
+	HistoryFailed bool     `json:"historyFailed"`
+	Policy        Policy   `json:"policy"`
+	Sensors       []Sensor `json:"sensors"`
+	Mode          string   `json:"mode"`
+	Host          string   `json:"host,omitempty"`
+	Kernel        string   `json:"kernel,omitempty"`
+	Uptime        *int64   `json:"uptime,omitempty"`
+	Memory        *Memory  `json:"memory,omitempty"`
+	Cores         []Core   `json:"cores"`
+	Points        []Point  `json:"points"`
 }
 type ticks [8]uint64
 type Sampler struct {
+	db       *sql.DB
+	flushMu  sync.Mutex
+	pending  []Point
+	failed   bool
 	policy   Policy
 	changed  chan struct{}
 	mu       sync.Mutex
@@ -64,7 +70,9 @@ func (s *Sampler) Read(ctx context.Context) (Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return Snapshot{}, err
 	}
-	return s.sample(time.Now().UnixMilli()), nil
+	v := s.sample(time.Now().UnixMilli())
+	v.HistoryFailed = s.failed
+	return v, nil
 }
 
 func (s *Sampler) sample(now int64) Snapshot {
@@ -150,6 +158,13 @@ func (s *Sampler) collect(now, interval int64) Snapshot {
 		p.Used = new(100 * float64(m.Total-m.Available) / float64(m.Total))
 	}
 	v.Points = append(history, p)
+	if s.db != nil && !s.policy.Disabled {
+		if len(s.pending) >= 180 {
+			s.failed = true
+			s.pending = s.pending[1:]
+		}
+		s.pending = append(s.pending, p)
+	}
 	s.last = v
 	return v
 }

@@ -31,7 +31,7 @@ func TestIdleAndViewing(t *testing.T) {
 		check(1)
 		time.Sleep(time.Second)
 		check(2)
-		s.Configure(Policy{10, 120})
+		s.Configure(Policy{Active: 10, Idle: 120, Days: 365})
 		time.Sleep(9 * time.Second)
 		s.Read(ctx)
 		check(2)

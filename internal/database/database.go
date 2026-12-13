@@ -15,6 +15,7 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+	"qishu/internal/config"
 	"qishu/internal/database/schema"
 )
 
@@ -33,7 +34,10 @@ var navigation string
 //go:embed migrations/005.sql
 var sampling string
 
-var migrations = []string{initial, indexes, sessions, navigation, sampling}
+//go:embed migrations/006.sql
+var retention string
+
+var migrations = []string{initial, indexes, sessions, navigation, sampling, retention}
 
 const hint = "请停服保留整个状态目录，用 qishu db-check 诊断，参见 docs/database.md"
 
@@ -93,10 +97,14 @@ func inspect(ctx context.Context, db schema.DBTX) (int, error) {
 }
 
 func checkFiles(dir string, create bool) (*os.File, bool, error) {
+	return privateFiles(dir, "qishu.db", create)
+}
+
+func privateFiles(dir, nameDB string, create bool) (*os.File, bool, error) {
 	if dir == "" {
 		return nil, false, errors.New("请指定 QISHU_DATA_DIR")
 	}
-	path := filepath.Join(dir, "qishu.db")
+	path := filepath.Join(dir, nameDB)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, false, errors.New("无法检查状态目录")
@@ -104,10 +112,10 @@ func checkFiles(dir string, create bool) (*os.File, bool, error) {
 	prior := false
 	for _, entry := range entries {
 		name := entry.Name()
-		if strings.HasPrefix(name, "qishu.db-") || (strings.HasPrefix(name, "qishu.db.") && strings.HasSuffix(name, ".pending")) {
+		if strings.HasPrefix(name, nameDB+"-") || (strings.HasPrefix(name, nameDB+".") && strings.HasSuffix(name, ".pending")) {
 			return nil, false, errors.New("发现 SQLite 伴随文件或未确认的升级，请人工核查")
 		}
-		if strings.HasPrefix(name, "qishu.db.") {
+		if strings.HasPrefix(name, nameDB+".") {
 			prior = true
 		}
 	}
@@ -117,11 +125,11 @@ func checkFiles(dir string, create bool) (*os.File, bool, error) {
 		return f, true, err
 	}
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Size() == 0 {
-		return nil, false, errors.New("请检查 qishu.db 存在、非空且为 0600 普通文件")
+		return nil, false, errors.New("请检查数据库存在、非空且为 0600 普通文件")
 	}
 	stat := info.Sys().(*syscall.Stat_t)
 	if int(stat.Uid) != os.Getuid() || stat.Nlink != 1 {
-		return nil, false, errors.New("请核对 qishu.db 属主和硬链接")
+		return nil, false, errors.New("请核对数据库属主和硬链接")
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -134,6 +142,20 @@ func checkFiles(dir string, create bool) (*os.File, bool, error) {
 		return nil, false, errors.New("SQLite 文件头损坏或日志模式不支持")
 	}
 	return f, false, nil
+}
+
+// OpenMetrics 仅在已校验的 Web 私密目录内打开独立库。
+func OpenMetrics(dir string) (*sql.DB, bool, error) {
+	if err := config.CheckStateDir(dir); err != nil {
+		return nil, false, err
+	}
+	f, fresh, err := privateFiles(dir, "metrics.db", true)
+	if err != nil {
+		return nil, false, err
+	}
+	defer f.Close()
+	db, err := connect(f.Name(), false)
+	return db, fresh, err
 }
 
 func Check(ctx context.Context, dir string) (int, error) {

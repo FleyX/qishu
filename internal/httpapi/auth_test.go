@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -124,7 +125,17 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	if err = s.Admin(ctx, "owner", "synthetic-secret", false); err != nil {
 		t.Fatal(err)
 	}
-	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock")))
+	live := monitor.New("mock")
+	seed := monitor.New("mock")
+	closeHistory := seed.StartHistory(dir)
+	sample, err := seed.Read(ctx)
+	closeHistory()
+	if err != nil || sample.HistoryFailed {
+		t.Fatal("seed history", err)
+	}
+	at := sample.Points[0].At
+	defer live.StartHistory(dir)()
+	h := Access(c, New(nil, s, environment.New("mock"), live))
 	const host = "https://127.0.0.1"
 	var token, csrf string
 	call := func(path, body string, status int, code string) string {
@@ -165,6 +176,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		}
 		csrf = out.Data.CSRF
 	}
+	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
 	call("navigation", "", 401, "unauthorized")
 	call("environment", "", 401, "unauthorized")
@@ -173,15 +185,15 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	login("owner", "synthetic-secret")
 	call("monitor", "", 200, "network")
-	const changeSampling = `{"previous":{"activeSeconds":5,"idleSeconds":60},"policy":{"activeSeconds":10,"idleSeconds":120}}`
+	const changeSampling = `{"previous":{"retentionDays":365,"historyDisabled":false,"activeSeconds":5,"idleSeconds":60},"policy":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120}}`
 	call("monitor", changeSampling, 200, "ok")
 	call("monitor", changeSampling, 409, "settings_conflict")
-	call("monitor", `{"previous":{"activeSeconds":10,"idleSeconds":120},"policy":{"activeSeconds":0,"idleSeconds":60}}`, 400, "invalid_request")
+	call("monitor", `{"previous":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120},"policy":{"retentionDays":365,"historyDisabled":false,"activeSeconds":0,"idleSeconds":60}}`, 400, "invalid_request")
 	restored := monitor.New("mock")
 	if err := auth.New(db, c).LoadSampling(ctx, restored); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := restored.Read(ctx); err != nil || v.Policy.Active != 10 || v.Policy.Idle != 120 {
+	if v, err := restored.Read(ctx); err != nil || v.Policy.Active != 10 || v.Policy.Idle != 120 || v.Policy.Days != 30 || !v.Policy.Disabled {
 		t.Fatal(v.Policy, err)
 	}
 	call("environment", "", 200, `"helper":true`)
@@ -215,8 +227,12 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", `{"action":"create","username":"other","role":"admin","newPassword":"reader-secret","confirmed":true,"confirmUsername":"other","password":"reader-secret"}`, 401, "invalid_credentials")
 	call("accounts", "", 200, "guest")
 	login("guest", "reader-secret")
+	call(fmt.Sprintf("monitor/history?from=%d&to=%d", at-1, at), "", 200, `"step":5000`)
+	call("monitor/history?from=0&to=1000", "", 200, "[]")
+	call("monitor/history?from=0&to=31536000001", "", 400, "invalid_request")
+	call("monitor/history?from=1&to=0", "", 400, "invalid_request")
 	call("monitor", "", 200, "disks")
-	call("monitor", `{"previous":{"activeSeconds":10,"idleSeconds":120},"policy":{"activeSeconds":5,"idleSeconds":60}}`, 403, "forbidden")
+	call("monitor", `{"previous":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120},"policy":{"retentionDays":365,"historyDisabled":false,"activeSeconds":5,"idleSeconds":60}}`, 403, "forbidden")
 	call("monitor", "", 200, `"activeSeconds":10`)
 	for _, key := range []string{"helper", "dependency", "installed"} {
 		if strings.Contains(call("environment", "", 200, "resources"), key) {
@@ -235,6 +251,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	call("session", "", 200, "reader")
 	call("password", `{"password":"reader-secret","newPassword":"replacement"}`, 200, "ok")
+	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
 	call("session", "", 401, "unauthorized")
 	login("guest", "replacement")
@@ -273,6 +290,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("accounts", string(body), 200, "ok")
 	token = guestToken
+	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
 }
 
