@@ -330,4 +330,10 @@ func TestRestoreFrame(t *testing.T) {
 			t.Fatal(end)
 		}
 	}
+	prefix = strings.Replace(prefix, "rollback", "delete", 1)
+	for _, end := range []string{"}}", `,"password":"private"}}`, `,"confirmed":true}}`, `},"mount":{"action":"list"}}`, `,"additional":["other@s"]}}`, `,"recursive":true,"additional":["tank@b"]}}`} {
+		if _, ok := decodeEditor([]byte(prefix+end), now); ok != (end == "}}") {
+			t.Fatal(end)
+		}
+	}
 }

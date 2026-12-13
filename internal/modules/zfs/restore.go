@@ -14,19 +14,24 @@ import (
 )
 
 type RestoreSpec struct {
-	Action string `json:"action"`
-	Source string `json:"source"`
-	Target string `json:"target"`
+	Additional []string `json:"additional,omitempty"`
+	Recursive  bool     `json:"recursive,omitempty"`
+	Action     string   `json:"action"`
+	Source     string   `json:"source"`
+	Target     string   `json:"target"`
 }
 type RestoreImpact struct {
-	Name     string `json:"name"`
-	ID       string `json:"id"`
-	Tx       uint64 `json:"tx"`
-	Holds    string `json:"holds"`
-	Clones   string `json:"clones"`
-	Replica  bool   `json:"replica"`
-	Deferred bool   `json:"deferred"`
-	State    string `json:"state,omitempty"`
+	DatasetID string `json:"datasetId,omitempty"`
+	DatasetTx string `json:"datasetTx,omitempty"`
+	Unsafe    bool   `json:"unsafe,omitempty"`
+	Name      string `json:"name"`
+	ID        string `json:"id"`
+	Tx        uint64 `json:"tx"`
+	Holds     string `json:"holds"`
+	Clones    string `json:"clones"`
+	Replica   bool   `json:"replica"`
+	Deferred  bool   `json:"deferred"`
+	State     string `json:"state,omitempty"`
 }
 type RestorePlan struct {
 	RestoreSpec
@@ -57,7 +62,23 @@ func (f RestoreFrame) Valid() bool {
 	if !src.Valid() || f.Wake != "" && (f.Confirmed || !version.MatchString(f.Wake)) {
 		return false
 	}
+	if f.Action != "delete" && (f.Recursive || len(f.Additional) != 0) {
+		return false
+	}
 	switch f.Action {
+	case "delete":
+		if f.Target != "" || len(f.Additional) >= 128 || f.Recursive && len(f.Additional) > 0 || f.Confirmed && f.ConfirmName != f.Source || !f.Confirmed && f.ConfirmName != "" {
+			return false
+		}
+		seen := map[string]bool{f.Source: true}
+		for _, name := range f.Additional {
+			src.Dataset, src.Name, _ = strings.Cut(name, "@")
+			p, _, _ := strings.Cut(src.Dataset, "/")
+			if seen[name] || p != pool || !src.Valid() {
+				return false
+			}
+			seen[name] = true
+		}
 	case "clone":
 		if !(DeleteRequest{Name: f.Target}).Valid() || !strings.HasPrefix(f.Target, pool+"/") || f.ConfirmName != "" {
 			return false
@@ -147,7 +168,7 @@ func (g *SnapshotGrants) Restore(ctx context.Context, f RestoreFrame) RestoreRes
 	}()
 
 	return g.restore(f, p.guid, safe, func() (restoreView, error) {
-		if dir == nil && f.Action == "rollback" {
+		if dir == nil && f.Action != "clone" {
 			dir, err = replicaGuard(f.Confirmed)
 			if err != nil {
 				return restoreView{}, invalid
@@ -180,7 +201,7 @@ func (g *SnapshotGrants) Restore(ctx context.Context, f RestoreFrame) RestoreRes
 			return restoreView{}, invalid
 		}
 		protected = ids
-		return parseRestore(f.RestoreSpec, id, binding, raw, written, ids)
+		return parseRestore(f.RestoreSpec, id, binding, raw, written, ids, f.Items...)
 	}, func(args ...string) error {
 		if args[0] == "program" {
 			_, e := deleteCommand(ctx, zfsTool, restoreDestroy, args...)
@@ -194,10 +215,11 @@ func (g *SnapshotGrants) Restore(ctx context.Context, f RestoreFrame) RestoreRes
 type restoreView struct {
 	RestorePlan
 	blocked, exists, matched, volume             bool
+	untouched                                    string
 	marker, rootID, datasetID, rootTx, datasetTx string
 }
 
-func parseRestore(q RestoreSpec, pool, binding, raw, written string, ids map[string]string) (restoreView, error) {
+func parseRestore(q RestoreSpec, pool, binding, raw, written string, ids map[string]string, original ...RestoreImpact) (restoreView, error) {
 	v := restoreView{RestorePlan: RestorePlan{RestoreSpec: q, Pool: pool, Written: written}}
 	ds, _, _ := strings.Cut(q.Source, "@")
 	rows := map[string][]string{}
@@ -207,6 +229,9 @@ func parseRestore(q RestoreSpec, pool, binding, raw, written string, ids map[str
 			return v, invalid
 		}
 		rows[a[0]] = a
+	}
+	if q.Action == "delete" {
+		return parseSnapshotDelete(v, rows, binding, ids, original)
 	}
 	d, s := rows[ds], rows[q.Source]
 	if d == nil || s == nil || s[1] != "snapshot" || d[1] != "filesystem" && d[1] != "volume" {
@@ -307,6 +332,9 @@ func (g *SnapshotGrants) restore(f RestoreFrame, pool string, safe bool, read fu
 		return fail("limit")
 	}
 	clone := f.Action == "clone"
+	if f.Review && f.Action == "delete" {
+		return reviewSnapshotDelete(f.RestorePlan, v)
+	}
 	if f.Review {
 		if v.Identity != f.Identity || v.Items[0].ID != f.Items[0].ID || v.Items[0].Tx != f.Items[0].Tx {
 			return fail("changed")
@@ -348,6 +376,9 @@ func (g *SnapshotGrants) restore(f RestoreFrame, pool string, safe bool, read fu
 		}
 		return RestoreResult{RestorePlan: v.RestorePlan, Code: code}
 	}
+	if f.Action == "delete" && !f.Confirmed && len(v.Items) < 1+len(f.Additional) {
+		return fail("changed")
+	}
 	if v.exists {
 		return fail("conflict")
 	}
@@ -363,6 +394,9 @@ func (g *SnapshotGrants) restore(f RestoreFrame, pool string, safe bool, read fu
 	}
 	if bind(v.RestorePlan) != bind(expected) {
 		return fail("changed")
+	}
+	if f.Action == "delete" {
+		return applySnapshotDelete(v, read, run)
 	}
 	if clone {
 		args := []string{"clone", "-o", "org.qishu:restore=" + fingerprint(f.Version), "-o", "readonly=on"}
@@ -410,13 +444,17 @@ func (g *SnapshotGrants) restore(f RestoreFrame, pool string, safe bool, read fu
 
 const restoreDestroy = `
 local a = (...).argv
-for i=1,7,2 do assert(tostring(zfs.get_prop(a[i],"guid"))==a[i+1]) end
+for i=1,5,2 do assert(tostring(zfs.get_prop(a[i],"guid"))==a[i+1]) end
 assert(tostring(zfs.get_prop(a[1],"createtxg"))==a[11])
 assert(tostring(zfs.get_prop(a[3],"createtxg"))==a[12])
 assert(tostring(zfs.get_prop(a[5],"createtxg"))==a[9])
+if a[7]~="" then
+assert(a[5]~=a[7])
+assert(tostring(zfs.get_prop(a[7],"guid"))==a[8])
 assert(tostring(zfs.get_prop(a[7],"createtxg"))==a[10])
 assert(zfs.get_prop(a[7],"defer_destroy")=="off")
-assert(a[5]~=a[7] and zfs.get_prop(a[5],"userrefs")==0)
+end
+assert(zfs.get_prop(a[5],"userrefs")==0)
 assert(zfs.get_prop(a[5],"defer_destroy")=="off")
 for c in zfs.list.clones(a[5]) do error("clone") end
 assert(zfs.sync.destroy(a[5])==0)

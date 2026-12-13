@@ -408,7 +408,9 @@ paths:
               type: object
               additionalProperties: false
               properties:
-                action: { type: string, enum: [clone, rollback] }
+                action: { type: string, enum: [clone, rollback, delete] }
+                additional: { type: array, maxItems: 127, items: { type: string } }
+                recursive: { type: boolean }
                 source: { type: string }
                 target: { type: string }
                 confirmed: { type: boolean }
@@ -433,6 +435,8 @@ paths:
                     properties:
                       code: { type: string }
                       action: { type: string }
+                      additional: { type: array, maxItems: 127, items: { type: string } }
+                      recursive: { type: boolean }
                       source: { type: string }
                       target: { type: string }
                       written: { type: string }
@@ -449,6 +453,9 @@ paths:
                             tx: { type: integer }
                             holds: { type: string }
                             clones: { type: string }
+                            unsafe: { type: boolean }
+                            datasetId: { type: string }
+                            datasetTx: { type: string }
                             replica: { type: boolean }
                             deferred: { type: boolean }
                             state: { type: string }

@@ -7,6 +7,8 @@ import (
 	"qishu/internal/database/schema"
 	"qishu/internal/helper"
 	"qishu/internal/modules/zfs"
+	"reflect"
+	"strings"
 	"time"
 )
 
@@ -41,7 +43,7 @@ func (s *Service) Restore(ctx context.Context, token, source string, m RestoreCh
 	if a.Role != "admin" {
 		return out, Forbidden
 	}
-	if m == (RestoreChange{Cancel: true}) {
+	if reflect.DeepEqual(m, RestoreChange{Cancel: true}) {
 		s.snapshotAction(token, "", false)
 		return RestoreReport{Code: "cancelled"}, nil
 	}
@@ -53,7 +55,7 @@ func (s *Service) Restore(ctx context.Context, token, source string, m RestoreCh
 		return out, Invalid
 	}
 	if m.Receipt != "" {
-		if m.RestoreSpec != (zfs.RestoreSpec{}) || m.Review == m.Confirmed {
+		if !reflect.DeepEqual(m.RestoreSpec, zfs.RestoreSpec{}) || m.Review == m.Confirmed {
 			return out, Invalid
 		}
 		b, err := base64.RawURLEncoding.Strict().DecodeString(m.Receipt)
@@ -72,6 +74,21 @@ func (s *Service) Restore(ctx context.Context, token, source string, m RestoreCh
 	if f.Target != "" {
 		e.target += " -> " + f.Target
 	}
+	if f.Action == "delete" {
+		if f.Recursive {
+			e.target += " (recursive)"
+			if len(f.Items) > 1 {
+				var names []string
+				for _, item := range f.Items[1:] {
+					names = append(names, item.Name)
+				}
+				e.target += ", " + strings.Join(names, ", ")
+			}
+		}
+		if len(f.Additional) > 0 {
+			e.target += ", " + strings.Join(f.Additional, ", ")
+		}
+	}
 	key := m.Wake
 	if f.Confirmed {
 		e.action = f.Action + "Snapshot"
@@ -82,7 +99,7 @@ func (s *Service) Restore(ctx context.Context, token, source string, m RestoreCh
 	if !s.snapshotAction(token, key, false) {
 		return RestoreReport{Code: "expired"}, nil
 	}
-	if f.Confirmed && f.Action == "rollback" {
+	if f.Confirmed && f.Action != "clone" {
 		if m.Password == "" {
 			return out, Confirmation
 		}

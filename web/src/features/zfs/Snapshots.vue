@@ -54,6 +54,14 @@ const rows = computed(() =>
     (s) => !dataset.value || s.dataset === dataset.value,
   ),
 );
+const selected = ref<string[]>([]);
+watch(rows, () => {
+  selected.value = [];
+});
+function selectDelete(recursive = false) {
+  const [first, ...additional] = selected.value;
+  if (first) restore.value?.open("delete", first, additional, recursive);
+}
 const skipped = computed(
   () =>
     data.value?.skipped.filter(
@@ -156,36 +164,68 @@ async function wake() {
       @refresh="refetch()"
     />
     <template v-if="!error && data && !isFetching">
-      <details v-for="s in rows" :key="s.name">
-        <summary>
-          {{ s.name }} · {{ new Date(s.createdAt).toLocaleString(locale) }} ·
-          {{ capacity(s.used) }}
-        </summary>
-        <dl>
-          <dt>{{ t("datasets") }}</dt>
-          <dd>{{ s.dataset }}</dd>
-          <dt>{{ t("snapshotCreatedAt") }}</dt>
-          <dd>{{ new Date(s.createdAt).toLocaleString(locale) }}</dd>
-          <dt>{{ t("used") }}</dt>
-          <dd>{{ t("dsBytes", { value: s.used }) }}</dd>
-          <dt>{{ t("snapshotOrigin") }}</dt>
-          <dd>
-            {{ t("snapshot_" + s.origin) }} {{ s.schedule }} {{ s.scheduleId }}
-          </dd>
-        </dl>
-        <template
+      <template
+        v-if="
+          admin &&
+          data.mode === 'native' &&
+          data.available &&
+          !busy &&
+          selected.length
+        "
+      >
+        <ElButton type="danger" plain @click="selectDelete()">{{
+          t("sd_selected", { count: selected.length })
+        }}</ElButton>
+        <ElButton v-if="selected.length === 1" @click="selectDelete(true)">{{
+          t("sd_recursive")
+        }}</ElButton>
+      </template>
+      <div v-for="s in rows" :key="s.name" class="snapshot-row">
+        <input
           v-if="admin && data.mode === 'native' && data.available && !busy"
-        >
-          <ElButton @click="restore?.open('clone', s.name)">{{
-            t("cloneSnapshot")
-          }}</ElButton>
-          <ElButton
-            v-if="s.dataset.includes('/')"
-            @click="restore?.open('rollback', s.name)"
-            >{{ t("rollbackSnapshot") }}</ElButton
+          type="checkbox"
+          v-model="selected"
+          :value="s.name"
+          :aria-label="t('sd_select', { name: s.name })"
+          :disabled="
+            !selected.includes(s.name) &&
+            (selected.length >= 128 ||
+              (!!selected.length &&
+                selected[0]?.split(/[\/@]/)[0] !== s.name.split(/[\/@]/)[0]))
+          "
+        />
+        <details>
+          <summary>
+            {{ s.name }} · {{ new Date(s.createdAt).toLocaleString(locale) }} ·
+            {{ capacity(s.used) }}
+          </summary>
+          <dl>
+            <dt>{{ t("datasets") }}</dt>
+            <dd>{{ s.dataset }}</dd>
+            <dt>{{ t("snapshotCreatedAt") }}</dt>
+            <dd>{{ new Date(s.createdAt).toLocaleString(locale) }}</dd>
+            <dt>{{ t("used") }}</dt>
+            <dd>{{ t("dsBytes", { value: s.used }) }}</dd>
+            <dt>{{ t("snapshotOrigin") }}</dt>
+            <dd>
+              {{ t("snapshot_" + s.origin) }} {{ s.schedule }}
+              {{ s.scheduleId }}
+            </dd>
+          </dl>
+          <template
+            v-if="admin && data.mode === 'native' && data.available && !busy"
           >
-        </template>
-      </details>
+            <ElButton @click="restore?.open('clone', s.name)">{{
+              t("cloneSnapshot")
+            }}</ElButton>
+            <ElButton
+              v-if="s.dataset.includes('/')"
+              @click="restore?.open('rollback', s.name)"
+              >{{ t("rollbackSnapshot") }}</ElButton
+            >
+          </template>
+        </details>
+      </div>
     </template>
     <ElDialog
       v-if="pending"
@@ -220,5 +260,16 @@ dl {
 }
 dd {
   margin: 0;
+}
+
+.snapshot-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.snapshot-row details {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 </style>

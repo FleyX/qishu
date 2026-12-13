@@ -637,7 +637,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action?: "clone" | "rollback";
+                        action?: "clone" | "rollback" | "delete";
+                        additional?: string[];
+                        recursive?: boolean;
                         source?: string;
                         target?: string;
                         confirmed?: boolean;
@@ -661,6 +663,8 @@ export interface paths {
                             data: {
                                 code: string;
                                 action: string;
+                                additional?: string[];
+                                recursive?: boolean;
                                 source: string;
                                 target: string;
                                 written?: string;
@@ -672,6 +676,9 @@ export interface paths {
                                     tx: number;
                                     holds: string;
                                     clones: string;
+                                    unsafe?: boolean;
+                                    datasetId?: string;
+                                    datasetTx?: string;
                                     replica: boolean;
                                     deferred: boolean;
                                     state?: string;
