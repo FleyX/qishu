@@ -16,6 +16,7 @@ import {
   Timer,
   Coin,
   Connection,
+  FolderOpened,
   Grid,
   User,
   Document,
@@ -53,11 +54,13 @@ const title = computed(() =>
               ? "notifications"
               : route.path === "/zfs/pools"
                 ? "pools"
-                : route.path === "/disks"
-                  ? "disks"
-                  : route.path === "/tasks"
-                    ? "tasks"
-                    : (page.value?.name ?? "home"),
+                : route.path === "/zfs/datasets"
+                  ? "datasets"
+                  : route.path === "/disks"
+                    ? "disks"
+                    : route.path === "/tasks"
+                      ? "tasks"
+                      : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -117,6 +120,13 @@ watchEffect(() => {
             :aria-label="t('pools')"
             ><ElIcon :size="18"><Connection /></ElIcon
             ><span v-if="!collapsed">{{ t("pools") }}</span></RouterLink
+          >
+          <RouterLink
+            to="/zfs/datasets"
+            :title="t('datasets')"
+            :aria-label="t('datasets')"
+            ><ElIcon :size="18"><FolderOpened /></ElIcon
+            ><span v-if="!collapsed">{{ t("datasets") }}</span></RouterLink
           >
           <RouterLink to="/tasks" :title="t('tasks')" :aria-label="t('tasks')"
             ><ElIcon :size="18"><Timer /></ElIcon
@@ -213,7 +223,9 @@ watchEffect(() => {
             ><component :is="Component" :admin="user.role === 'admin'"
           /></RouterView>
           <RouterView
-            v-else-if="route.path === '/disks'"
+            v-else-if="
+              route.path === '/disks' || route.path === '/zfs/datasets'
+            "
             v-slot="{ Component }"
           >
             <component

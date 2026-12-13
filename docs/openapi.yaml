@@ -71,6 +71,48 @@ paths:
                         maxItems: 5
                         items: *timer
         default: *error
+  /api/zfs/datasets:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 数据集按树序排列，空间单位为字节，挂载点仅管理员可见
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [mode, available, partial, skipped, items]
+                    properties:
+                      mode: { type: string, enum: [native, mock] }
+                      available: { type: boolean }
+                      partial: { type: boolean }
+                      skipped: { type: array, items: { type: string } }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, kind, properties]
+                          properties:
+                            name: { type: string }
+                            kind: { type: string, enum: [filesystem, volume] }
+                            used: { type: integer }
+                            available: { type: integer }
+                            referenced: { type: integer }
+                            properties:
+                              type: array
+                              items:
+                                type: object
+                                required: [name, source]
+                                properties:
+                                  name: { type: string }
+                                  value: { type: string }
+                                  source: { type: string, enum: [local, inherited, default, received, temporary, unknown] }
+                                  from: { type: string }
+        default: *error
   /api/zfs/pools:
     get:
       security: *session

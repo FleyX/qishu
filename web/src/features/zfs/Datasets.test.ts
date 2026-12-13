@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
+import { mount, flushPromises } from "@vue/test-utils";
+import { it, expect, vi } from "vitest";
+import { i18n } from "../../i18n";
+import Datasets from "./Datasets.vue";
+
+it("shows datasets and distinguishes unavailable, empty and failed reads", async () => {
+  const snapshot = (available: boolean, items: unknown[] = []) =>
+    Response.json({
+      data: { mode: "native", available, items, partial: false, skipped: [] },
+    });
+  const fetch = vi.fn().mockResolvedValueOnce(
+    snapshot(true, [
+      {
+        name: "tank/data",
+        kind: "filesystem",
+        used: 0,
+        available: 1024,
+        properties: [
+          {
+            name: "compression",
+            value: "lz4",
+            source: "inherited",
+            from: "tank",
+          },
+          { name: "mountpoint", value: "/private", source: "local" },
+        ],
+      },
+    ]),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const locale = i18n.global.locale.value;
+  const client = new QueryClient();
+  const page = mount(Datasets, {
+    props: { admin: true },
+    global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
+  });
+  async function refresh(response: Response) {
+    fetch.mockResolvedValueOnce(response);
+    await page.get("button").trigger("click");
+    await flushPromises();
+  }
+  try {
+    expect(page.text()).toContain(i18n.global.t("fetching"));
+    await flushPromises();
+    await page.get("summary").trigger("click");
+    expect(page.get("details").element.open).toBe(true);
+    await page.get("details").trigger("toggle");
+    expect(page.text()).toContain("0 B");
+    expect(page.text()).toContain("1 KiB");
+    expect(page.text()).toContain("/private");
+    expect(page.text()).toContain("继承自 tank");
+    fetch.mockResolvedValueOnce(
+      snapshot(true, [{ name: "tank/data", kind: "volume", properties: [] }]),
+    );
+    await page.setProps({ admin: false });
+    await flushPromises();
+    expect(page.text()).not.toContain("/private");
+    document.documentElement.classList.add("dark");
+    i18n.global.locale.value = "en";
+    await flushPromises();
+    expect(page.text()).toContain("ZVOL");
+    await refresh(
+      Response.json({ error: { code: "forbidden" } }, { status: 403 }),
+    );
+    expect(page.text()).not.toContain("tank");
+    expect(page.text()).toContain(i18n.global.t("forbidden"));
+    await refresh(snapshot(false));
+    expect(page.text()).toContain(i18n.global.t("poolMissing"));
+    await refresh(snapshot(true));
+    expect(page.text()).toContain(i18n.global.t("poolEmpty"));
+    await refresh(new Response(null, { status: 503 }));
+    expect(page.text()).toContain(i18n.global.t("dsError"));
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+    document.documentElement.classList.remove("dark");
+    i18n.global.locale.value = locale;
+  }
+});

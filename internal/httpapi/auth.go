@@ -69,7 +69,7 @@ func authError(w http.ResponseWriter, err error) {
 	}
 }
 
-func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader, poolsRead zfs.Reader) {
+func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader, poolsRead zfs.Reader, datasetsRead zfs.DatasetReader) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s == nil {
@@ -341,6 +341,28 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					failure(w, 503, "unavailable")
 					return
 				}
+			case "/api/zfs/datasets":
+				user, check := s.Observe(ctx, token, false)
+				if check != nil {
+					err = check
+					break
+				}
+				if r.URL.RawQuery != "" {
+					err = auth.Invalid
+					break
+				}
+				if datasetsRead == nil {
+					failure(w, 503, "unavailable")
+					return
+				}
+				admin := user.Role == "admin"
+				var readErr error
+				data, readErr = datasetsRead(ctx, admin)
+				_, err = s.Observe(ctx, token, admin)
+				if err == nil && readErr != nil {
+					failure(w, 503, "unavailable")
+					return
+				}
 			case "/api/disks":
 				user, check := s.Observe(ctx, token, false)
 				if check != nil {
@@ -560,6 +582,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/zfs/pools", handler)
 	r.Post("/api/disks/check", handler)
 	r.Post("/api/mounts", handler)
+	r.Get("/api/zfs/datasets", handler)
 	r.Get("/api/tasks", handler)
 	r.Get("/api/tasks/history", handler)
 	r.Get("/api/tasks/logs", handler)

@@ -8,7 +8,9 @@ import { request, ApiError } from "../../api";
 import type { paths } from "../../openapi";
 type Inventory =
   paths["/api/zfs/pools"]["get"]["responses"][200]["content"]["application/json"]["data"];
-const { t, locale } = useI18n();
+import { useCapacity } from "./capacity";
+const capacity = useCapacity();
+const { t } = useI18n();
 const { data, error, isFetching, refetch } = useQuery({
   queryKey: ["zfs/pools"],
   retry: false,
@@ -34,20 +36,6 @@ const failure = computed(() => {
   }
   return "poolError";
 });
-function capacity(n?: number) {
-  if (n === undefined) return t("unknown");
-  const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
-  let i = 0;
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024;
-    i++;
-  }
-  return (
-    n.toLocaleString(locale.value, { maximumFractionDigits: 2 }) +
-    " " +
-    units[i]
-  );
-}
 </script>
 <template>
   <section :aria-busy="isFetching">
