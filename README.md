@@ -1,0 +1,35 @@
+<img src="web/public/logo.svg" width="80" alt="栖枢">
+
+# 栖枢 Qishu
+
+面向个人 NAS 和 HomeLab 的自托管 Linux 管理面板。首期面向 Debian 13 单机，目标是逐步替代 Cockpit 中常用的存储、共享、任务和系统管理功能。
+
+**当前为 Phase 0 工程骨架。** 可以启动本地 Web 服务，切换主题、语言和导航。概览内容留空。尚无登录、TLS、系统采集或管理能力，禁止对外暴露。健康接口只表示 HTTP 服务能响应。
+
+## 本地运行
+
+准备 Go 1.27.5、Node.js 26、pnpm 12 和 GNU Make。首次构建需联网获取依赖。
+
+```sh
+make setup
+make build
+./bin/qishu serve
+```
+
+访问 [本机面板](http://127.0.0.1:7380)，按 Ctrl+C 退出。构建物包含前端资源，运行时无需 Node.js。开发热更新、配置和检查命令见[开发指南](docs/development.md)。
+
+## 设计目标
+
+- 系统持有业务配置。通过 SSH 修改后，面板重新核对状态再写入。
+- 使用 systemd 独立运行任务。停止或卸载面板时保留共享、任务和数据。
+- 按需采集，避免唤醒休眠磁盘。优先验证低负载下的常驻开销。
+- Go + Chi 提供内部接口，Vue 3 + Element Plus 提供桌面界面。计划采用 SQLite 与独立的特权辅助进程。
+
+## 项目导航
+
+先读[开发约定](AGENTS.md)。[功能清单](docs/features.md)记录可追踪事项，[路线图](docs/roadmap.md)说明交付顺序。
+
+- [系统架构](docs/architecture.md) · [安全边界](docs/security.md)
+- [后端规范](docs/backend.md) · [前端规范](docs/frontend.md) · [交互与视觉](docs/design.md)
+
+尚未选定开源许可证。

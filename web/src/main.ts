@@ -1,0 +1,25 @@
+import { createApp } from "vue";
+import { createPinia } from "pinia";
+import { VueQueryPlugin } from "@tanstack/vue-query";
+import { createRouter, createWebHistory } from "vue-router";
+import "element-plus/theme-chalk/el-button.css";
+import "element-plus/theme-chalk/el-icon.css";
+import "element-plus/theme-chalk/base.css";
+import "element-plus/theme-chalk/dark/css-vars.css";
+import "./style.scss";
+import App from "./App.vue";
+import { i18n } from "./i18n";
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: "/", component: () => import("./Workspace.vue") },
+    { path: "/:pathMatch(.*)*", redirect: "/" },
+  ],
+});
+createApp(App)
+  .use(createPinia())
+  .use(VueQueryPlugin)
+  .use(i18n)
+  .use(router)
+  .mount("#app");
