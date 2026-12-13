@@ -128,3 +128,32 @@ func TestListen(t *testing.T) {
 		}
 	}
 }
+
+func TestPendingSettingsBlockServeBeforeDatabase(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "config.json")
+	for name, body := range map[string]string{path: `{"idleSeconds":1}`, filepath.Join(dir, "settings.pending"): `{}`} {
+		if err := os.WriteFile(name, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("QISHU_MODE", "mock")
+	t.Setenv("QISHU_DATA_DIR", dir)
+	t.Setenv("QISHU_CONFIG", path)
+	t.Setenv("QISHU_LISTEN", "")
+	c, err := config.Load()
+	if err != nil || c.IdleSeconds != 1 {
+		t.Fatal("CLI load", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err = Serve(ctx, c); err != config.Recovery {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(dir, "qishu.db")); !os.IsNotExist(err) {
+		t.Fatal("database touched")
+	}
+}

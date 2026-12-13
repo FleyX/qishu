@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+import { VueQueryPlugin } from "@tanstack/vue-query";
+import { mount, flushPromises } from "@vue/test-utils";
+import { expect, it, vi } from "vitest";
+import { i18n } from "../../i18n";
+import Settings from "./Settings.vue";
+
+it("retains the draft, requires renewed confirmation and hides denied history", async () => {
+  const policy = {
+    idleSeconds: 60,
+    lifetimeSeconds: 600,
+    failureLimit: 5,
+    historyLimit: 20,
+  };
+  const data = { revision: "a", writable: true, policy, history: [] };
+  const ok = (data: unknown) => Response.json({ data });
+  const fail = (code: string, status: number) =>
+    Response.json({ error: { code } }, { status });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(ok(data))
+    .mockResolvedValueOnce(ok({ csrf: "token" }))
+    .mockResolvedValueOnce(fail("settings_conflict", 409))
+    .mockResolvedValueOnce(
+      ok({ ...data, revision: "b", policy: { ...policy, failureLimit: 3 } }),
+    )
+    .mockResolvedValueOnce(ok({ csrf: "token" }))
+    .mockResolvedValueOnce(ok({ status: "ok" }))
+    .mockResolvedValueOnce(
+      ok({
+        ...data,
+        revision: "c",
+        policy: { ...policy, failureLimit: 8 },
+        history: [{ id: "ABCDEFGHIJ", createdAt: 100, policy }],
+      }),
+    )
+    .mockResolvedValueOnce(fail("forbidden", 403));
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Settings, { global: { plugins: [VueQueryPlugin, i18n] } });
+  try {
+    expect(page.text()).toContain("正在加载");
+    await flushPromises();
+    expect(page.text()).toContain("暂无记录");
+    await page.get("#failureLimit").setValue("8");
+    const submit = async () => {
+      await page.get('input[type="checkbox"]').setValue(true);
+      await page.get("form").trigger("submit");
+      await flushPromises();
+    };
+    await submit();
+    expect(page.text()).toContain("配置已变化");
+    expect((page.get("#failureLimit").element as HTMLInputElement).value).toBe(
+      "8",
+    );
+    expect(
+      (page.get('input[type="checkbox"]').element as HTMLInputElement).checked,
+    ).toBe(false);
+    await submit();
+    expect(JSON.parse(fetch.mock.calls[5][1].body)).toMatchObject({
+      revision: "a",
+      overwrite: "b",
+      policy: { failureLimit: 8 },
+    });
+    expect(page.text()).toContain("设置已生效");
+    i18n.global.locale.value = "en";
+    document.documentElement.classList.add("dark");
+    await page.get("td button").trigger("click");
+    expect(page.text()).toContain("Retype version ABCDEFGHIJ");
+    expect(
+      page.get("button[type=submit]").attributes("disabled"),
+    ).toBeDefined();
+    await page.get("button").trigger("click");
+    await flushPromises();
+    expect(page.get('[role="alert"]').text()).toContain("Access denied");
+    expect(page.find("form").exists()).toBe(false);
+    expect(page.text()).not.toContain("ABCDEFGHIJ");
+  } finally {
+    page.unmount();
+    document.documentElement.classList.remove("dark");
+    i18n.global.locale.value = "zh-CN";
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(["changed", "deleted"])(
+  "blocks a stale restore when history is %s",
+  async (kind) => {
+    const policy = {
+      idleSeconds: 60,
+      lifetimeSeconds: 600,
+      failureLimit: 5,
+      historyLimit: 20,
+    };
+    const version = {
+      id: "ABCDEFGHIJ",
+      createdAt: 100,
+      policy: { ...policy, failureLimit: 8 },
+    };
+    const data = { revision: "a", writable: true, policy, history: [version] };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ data }))
+      .mockResolvedValueOnce(Response.json({ data: { csrf: "token" } }))
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: { code: "settings_conflict" } },
+          { status: 409 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          data: {
+            ...data,
+            revision: "b",
+            history: kind === "deleted" ? [] : [{ ...version, policy }],
+          },
+        }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    const page = mount(Settings, {
+      global: { plugins: [VueQueryPlugin, i18n] },
+    });
+    try {
+      await flushPromises();
+      await page.get("td button").trigger("click");
+      await page.get('.strong input[type="text"]').setValue(version.id);
+      await page.get('input[type="password"]').setValue("synthetic");
+      await page.get('input[type="checkbox"]').setValue(true);
+      await page.get("form").trigger("submit");
+      await flushPromises();
+      expect(JSON.parse(fetch.mock.calls[2][1].body)).toMatchObject({
+        revision: "a",
+        restore: version.id,
+        policy: version.policy,
+      });
+      expect(page.text()).toContain("重新预览");
+      expect(page.find('input[type="checkbox"]').exists()).toBe(false);
+      await page.get("form").trigger("submit");
+      expect(fetch).toHaveBeenCalledTimes(4);
+      if (kind === "changed") {
+        await page.get("td button").trigger("click");
+        expect(
+          (page.get("#failureLimit").element as HTMLInputElement).value,
+        ).toBe("5");
+        expect(
+          (page.get('input[type="checkbox"]').element as HTMLInputElement)
+            .checked,
+        ).toBe(false);
+      } else expect(page.find("td button").exists()).toBe(false);
+    } finally {
+      page.unmount();
+      vi.unstubAllGlobals();
+    }
+  },
+);

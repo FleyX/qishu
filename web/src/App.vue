@@ -13,6 +13,7 @@ import {
   House,
   User,
   Document,
+  Setting,
   Monitor,
   Moon,
   Sunny,
@@ -25,6 +26,7 @@ const adminPages = [
   { name: "diagnostics", icon: Monitor },
   { name: "accounts", icon: User },
   { name: "audit", icon: Document },
+  { name: "settings", icon: Setting },
 ];
 const page = computed(() => adminPages.find((p) => p.name === route.name));
 const title = computed(() =>

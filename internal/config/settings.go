@@ -1,0 +1,226 @@
+package config
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"syscall"
+	"time"
+)
+
+var (
+	versionID     = regexp.MustCompile(`^[A-Z2-7]{10}$`)
+	Conflict      = errors.New("配置已变化")
+	ReadOnly      = errors.New("配置只读")
+	Recovery      = errors.New("请停服并核对配置、备份与审计")
+	InvalidPolicy = errors.New("策略无效")
+)
+
+type Policy struct {
+	IdleSeconds     int `json:"idleSeconds"`
+	LifetimeSeconds int `json:"lifetimeSeconds"`
+	FailureLimit    int `json:"failureLimit"`
+	HistoryLimit    int `json:"historyLimit"`
+}
+
+func (c Config) Policy() Policy {
+	return Policy{c.IdleSeconds, c.LifetimeSeconds, c.FailureLimit, c.HistoryLimit}
+}
+
+func (p Policy) apply(c Config) Config {
+	c.IdleSeconds, c.LifetimeSeconds, c.FailureLimit, c.HistoryLimit = p.IdleSeconds, p.LifetimeSeconds, p.FailureLimit, p.HistoryLimit
+	return c
+}
+
+type Version struct {
+	ID        string `json:"id"`
+	CreatedAt int64  `json:"createdAt"`
+	Policy    Policy `json:"policy"`
+}
+
+type Settings struct {
+	Revision               string    `json:"revision"`
+	Writable               bool      `json:"writable"`
+	Policy                 Policy    `json:"policy"`
+	History                []Version `json:"history"`
+	path, history, pending string
+	raw, versions          []byte
+}
+
+// 对无法原样保留的 ACL 和扩展属性拒绝替换，目录必须允许 Web 独占写入。
+func writable(path string) bool {
+	dir := filepath.Dir(path)
+	d, err := os.Lstat(dir)
+	if err != nil || !d.IsDir() || d.Mode().Perm()&0022 != 0 || syscall.Access(dir, 7) != nil {
+		return false
+	}
+	_, err = syscall.Getxattr(dir, "system.posix_acl_default", nil)
+	if err != syscall.ENODATA && err != syscall.ENOTSUP {
+		return false
+	}
+	f, err := os.Lstat(path)
+	if err != nil || f.Mode() != 0600 || int(f.Sys().(*syscall.Stat_t).Uid) != os.Getuid() || f.Sys().(*syscall.Stat_t).Nlink != 1 {
+		return false
+	}
+	n, err := syscall.Listxattr(path, nil)
+	return n == 0 && err == nil
+}
+
+func absent(path string) bool { _, err := os.Lstat(path); return os.IsNotExist(err) }
+
+func (c Config) Settings() (Settings, error) {
+	s := Settings{Policy: c.Policy(), History: []Version{}}
+	if c.DataDir == "" || checkDataDir(c.DataDir, os.Getuid()) != nil {
+		return s, Recovery
+	}
+	s.history = filepath.Join(c.DataDir, "settings-history.json")
+	s.pending = filepath.Join(c.DataDir, "settings.pending")
+	if !absent(s.pending) {
+		return s, Recovery
+	}
+	if !absent(s.history) {
+		data, err := readPrivate(s.history, os.Getuid())
+		if err != nil || json.Unmarshal(data, &s.History, json.RejectUnknownMembers(true)) != nil || len(s.History) == 0 || len(s.History) > 100 {
+			return s, Recovery
+		}
+		ids := map[string]bool{}
+		for _, v := range s.History {
+			if !versionID.MatchString(v.ID) || ids[v.ID] || v.CreatedAt <= 0 || v.Policy.apply(c).validate() != nil {
+				return s, Recovery
+			}
+			ids[v.ID] = true
+		}
+		s.versions = data
+	}
+	latest, err := loadFrom(os.Getuid(), os.Geteuid(), func(path string, uid int) ([]byte, error) {
+		s.path = path
+		data, err := readPrivate(path, uid)
+		s.raw = data
+		return data, err
+	})
+	if err != nil || s.path == "" || !sameAccess(latest, c) {
+		return s, nil
+	}
+	s.Policy = latest.Policy()
+	s.Revision = fmt.Sprintf("%x", sha256.Sum256(append(slices.Clone(s.raw), s.versions...)))
+	s.Writable = writable(s.path) && (s.versions == nil || writable(s.history))
+	return s, nil
+}
+
+// 临时文件和目标同目录。返回值区分改名前失败和已替换但无法确认持久化。
+func replace(path string, old, data []byte) (bool, error) {
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return false, err
+	}
+	defer dir.Close()
+	f, err := os.CreateTemp(dir.Name(), ".settings-*")
+	if err != nil {
+		return false, err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	closeErr := f.Close()
+	if err != nil || closeErr != nil || !writable(f.Name()) {
+		return false, ReadOnly
+	}
+	if old == nil {
+		// 首次发布不能覆盖并发出现的备份或未知文件。
+		if err = os.Link(f.Name(), path); err != nil {
+			return false, err
+		}
+		if err = os.Remove(f.Name()); err != nil {
+			return true, err
+		}
+		return true, dir.Sync()
+	}
+	if !matches(path, old) {
+		return false, Conflict
+	}
+	if err = os.Rename(f.Name(), path); err != nil {
+		return false, err
+	}
+	return true, dir.Sync()
+}
+
+// 调用方持有写锁。仅在文件重载核对通过后提交会话与审计事务。
+func (s Settings) Save(c Config, p Policy, commit func(Config) error) error {
+	if !s.Writable {
+		return ReadOnly
+	}
+	if p.apply(c).validate() != nil {
+		return InvalidPolicy
+	}
+	var fields map[string]any
+	if json.Unmarshal(s.raw, &fields) != nil {
+		return ReadOnly
+	}
+	fields["idleSeconds"], fields["lifetimeSeconds"], fields["failureLimit"], fields["historyLimit"] = p.IdleSeconds, p.LifetimeSeconds, p.FailureLimit, p.HistoryLimit
+	next, err := json.Marshal(fields, json.Deterministic(true))
+	if err != nil {
+		return InvalidPolicy
+	}
+	candidate, err := loadFrom(os.Getuid(), os.Geteuid(), func(string, int) ([]byte, error) { return next, nil })
+	if err != nil || !same(candidate, p.apply(c)) || len(next) > 64<<10 {
+		return InvalidPolicy
+	}
+	versions := append([]Version{{rand.Text()[:10], time.Now().UnixMilli(), s.Policy}}, s.History...)
+	history, err := json.Marshal(versions[:min(len(versions), p.HistoryLimit)])
+	if err != nil {
+		return err
+	}
+	if _, err = replace(s.pending, nil, s.raw); err != nil {
+		return Recovery
+	}
+	backup, err := readPrivate(s.pending, os.Getuid())
+	if err != nil || !bytes.Equal(backup, s.raw) {
+		return Recovery
+	}
+	changed, err := replace(s.path, s.raw, next)
+	if changed && err == nil {
+		var actual Config
+		actual, err = Load()
+		if err == nil && (!same(actual, candidate) || !matches(s.path, next)) {
+			err = Conflict
+		}
+		if err == nil {
+			err = commit(actual)
+		}
+	}
+	if err != nil {
+		if changed {
+			if _, rollback := replace(s.path, next, s.raw); rollback != nil || !matches(s.path, s.raw) {
+				return Recovery
+			}
+		}
+	} else if _, err = replace(s.history, s.versions, history); err != nil || !matches(s.history, history) || !matches(s.path, next) {
+		return Recovery
+	}
+	if !matches(s.pending, s.raw) || os.Remove(s.pending) != nil {
+		return Recovery
+	}
+	return err
+}
+
+func matches(path string, data []byte) bool {
+	actual, err := readPrivate(path, os.Getuid())
+	return err == nil && bytes.Equal(actual, data) && writable(path)
+}
+
+func same(a, b Config) bool {
+	return a.Policy() == b.Policy() && sameAccess(a, b)
+}
+
+func sameAccess(a, b Config) bool {
+	return a.DataDir == b.DataDir && a.Mode == b.Mode && a.Listen == b.Listen && slices.Equal(a.TrustedNetworks, b.TrustedNetworks) && slices.Equal(a.TrustedProxies, b.TrustedProxies)
+}

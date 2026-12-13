@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/netip"
+	"qishu/internal/config"
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/environment"
 	"strconv"
@@ -27,6 +28,12 @@ func credentials(r *http.Request, dst any) bool {
 
 func authError(w http.ResponseWriter, err error) {
 	switch err {
+	case config.ReadOnly:
+		failure(w, 409, "settings_readonly")
+	case config.Conflict:
+		failure(w, 409, "settings_conflict")
+	case config.Recovery:
+		failure(w, 503, "settings_recovery")
 	case auth.Forbidden:
 		failure(w, 403, "forbidden")
 	case auth.LastAdmin:
@@ -43,7 +50,7 @@ func authError(w http.ResponseWriter, err error) {
 		failure(w, 401, "unauthorized")
 	case auth.Limited:
 		failure(w, 429, "rate_limited")
-	case auth.Invalid:
+	case auth.Invalid, config.InvalidPolicy:
 		failure(w, 400, "invalid_request")
 	default:
 		failure(w, 503, "unavailable")
@@ -127,6 +134,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 		case r.Method == "GET":
 			var data any
 			switch r.URL.Path {
+			case "/api/settings":
+				data, err = s.Settings(ctx, token)
 			case "/api/accounts":
 				data, err = s.Accounts(ctx, token)
 			case "/api/audit":
@@ -148,6 +157,19 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 				return
 			}
 			respond(w, 200, map[string]any{"data": data})
+			return
+		case r.URL.Path == "/api/settings":
+			var m auth.SettingsChange
+			if !credentials(r, &m) {
+				s.Reject(ctx, token, auth.Invalid)
+				authError(w, auth.Invalid)
+				return
+			}
+			if err = s.SaveSettings(ctx, token, source, m); err != nil {
+				authError(w, err)
+				return
+			}
+			ok("status", "ok")
 			return
 		case r.URL.Path == "/api/accounts":
 			var m auth.Mutation
@@ -211,6 +233,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 	r.Get("/api/accounts", handler)
 	r.Post("/api/accounts", handler)
 	r.Get("/api/audit", handler)
+	r.Get("/api/settings", handler)
+	r.Post("/api/settings", handler)
 	r.Get("/api/csrf", handler)
 	r.Get("/api/session", handler)
 	r.Post("/api/session", handler)

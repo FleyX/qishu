@@ -34,8 +34,15 @@ type Service struct {
 	failures map[string]failure
 }
 type failure struct {
-	count       int
-	until, last time.Time
+	count int
+	last  time.Time
+}
+
+func (v failure) until(limit int) time.Time {
+	if n := v.count - limit; n >= 0 {
+		return v.last.Add(time.Second << min(n, 6))
+	}
+	return time.Time{}
 }
 
 func New(db *sql.DB, c config.Config) *Service {
@@ -104,7 +111,7 @@ func (s *Service) ApplyPolicy(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 	q := schema.New(tx)
-	if err = q.TightenSessions(ctx, s.limits()); err != nil {
+	if err = q.TightenSessions(ctx, limits(s.policy)); err != nil {
 		return err
 	}
 	if err = q.Prune(ctx, s.now().UnixNano()); err != nil {
@@ -113,8 +120,8 @@ func (s *Service) ApplyPolicy(ctx context.Context) error {
 	return tx.Commit()
 }
 
-func (s *Service) limits() schema.TightenSessionsParams {
-	return schema.TightenSessionsParams{IdleNs: int64(s.policy.IdleSeconds) * int64(time.Second), LifetimeNs: int64(s.policy.LifetimeSeconds) * int64(time.Second)}
+func limits(policy config.Config) schema.TightenSessionsParams {
+	return schema.TightenSessionsParams{IdleNs: int64(policy.IdleSeconds) * int64(time.Second), LifetimeNs: int64(policy.LifetimeSeconds) * int64(time.Second)}
 }
 
 func (s *Service) account(ctx context.Context, q *schema.Queries, token string) (schema.Account, error) {
@@ -180,7 +187,7 @@ func (s *Service) verify(ctx context.Context, name, password, source string) (sc
 	now := s.now()
 	keys := []string{"user:" + name, "ip:" + source}
 	for _, k := range keys {
-		if s.failures[k].until.After(now) {
+		if s.failures[k].until(s.policy.FailureLimit).After(now) {
 			return schema.Account{}, Limited
 		}
 	}
@@ -209,9 +216,6 @@ func (s *Service) verify(ctx context.Context, name, password, source string) (sc
 		v := s.failures[k]
 		v.count++
 		v.last = now
-		if n := v.count - s.policy.FailureLimit; n >= 0 {
-			v.until = now.Add(time.Second << min(n, 6))
-		}
 		s.failures[k] = v
 	}
 	return schema.Account{}, Denied
@@ -228,6 +232,8 @@ func (s *Service) Login(ctx context.Context, name, password, source string) (_ s
 	if err != nil {
 		return "", err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
@@ -247,7 +253,7 @@ func (s *Service) Login(ctx context.Context, name, password, source string) (_ s
 	if err = q.Prune(ctx, now); err != nil {
 		return "", err
 	}
-	limits := s.limits()
+	limits := limits(s.policy)
 	if err = q.AddSession(ctx, schema.AddSessionParams{Digest: digest(token), IdleNs: limits.IdleNs, LifetimeNs: limits.LifetimeNs, AccountID: a.ID, CreatedAt: now, LastSeen: now}); err != nil {
 		return "", err
 	}

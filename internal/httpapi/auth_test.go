@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -103,7 +105,19 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	c := config.Config{Mode: "native", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	if os.Chmod(dir, 0700) != nil || os.WriteFile(path, []byte("{}"), 0600) != nil {
+		t.Fatal("fixture")
+	}
+	t.Setenv("QISHU_CONFIG", path)
+	t.Setenv("QISHU_MODE", "native")
+	t.Setenv("QISHU_LISTEN", "")
+	t.Setenv("QISHU_DATA_DIR", dir)
+	c, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := auth.New(db, c)
 	if err = s.Admin(ctx, "owner", "synthetic-secret", false); err != nil {
 		t.Fatal(err)
@@ -151,9 +165,19 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("environment", "", 401, "unauthorized")
 	call("audit", "", 401, "unauthorized")
+	call("settings", "", 401, "unauthorized")
 	login("owner", "synthetic-secret")
 	call("environment", "", 200, `"helper":true`)
 	call("environment", "{}", 200, `"mode":"mock"`)
+	var settings struct{ Data config.Settings }
+	if json.Unmarshal([]byte(call("settings", "", 200, `"history":[]`)), &settings) != nil || !settings.Data.Writable {
+		t.Fatal("settings")
+	}
+	change := `{"policy":{"idleSeconds":60,"lifetimeSeconds":600,"failureLimit":5,"historyLimit":20},"confirmed":true,"revision":"` + settings.Data.Revision + `"}`
+	call("settings", change, 200, "ok")
+	call("settings", change, 409, "settings_conflict")
+	call("settings", `{"listen":"127.0.0.1:8000"}`, 400, "invalid_request")
+	call("settings", "", 200, `"idleSeconds":60`)
 	const create = `{"action":"create","username":"guest","role":"reader","newPassword":"reader-secret"}`
 	call("accounts", create, 200, "ok")
 	call("accounts", create, 409, "account_conflict")
@@ -172,6 +196,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", "", 403, "forbidden")
 	call("accounts", create, 403, "forbidden")
 	call("audit", "", 403, "forbidden")
+	call("settings", "", 403, "forbidden")
+	call("settings", `{}`, 403, "forbidden")
 	call("session", "", 200, "reader")
 	call("password", `{"password":"reader-secret","newPassword":"replacement"}`, 200, "ok")
 	call("session", "", 401, "unauthorized")

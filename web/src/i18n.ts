@@ -115,6 +115,32 @@ export const i18n = createI18n({
       light: "浅色",
       dark: "深色",
       theme: "切换主题",
+      settings: "面板设置",
+      restoreSettings: "恢复设置",
+      settingsHistory: "更新策略历史",
+      previewAgain: "配置或历史已变化。请重新预览可用版本并核对策略。",
+      settings_conflict: "配置已变化。请核对最新值，选择放弃草稿或确认覆盖。",
+      settings_readonly:
+        "只读。请检查配置路径、权限、扩展属性、待恢复备份及外部访问配置变更。文件不可用时显示运行策略。",
+      settings_recovery:
+        "结果待核实。请停服保留配置和状态目录，按开发指南核对备份、历史及审计。",
+      failureLimit: "连续失败阈值",
+      idleSeconds: "空闲时限（秒）",
+      lifetimeSeconds: "总时限（秒）",
+      historyLimit: "保留版本数",
+      baseline: "编辑基线",
+      latestPolicy: "最新值",
+      draftPolicy: "待保存值",
+      policyImpact:
+        "影响所有面板账户。收紧时限可能立即退出，放宽仅影响新会话。限流立即生效，超出保留数量的旧版本将删除。",
+      versionCheck: "输入版本号 {id}",
+      overwritePolicy: "已核对差异和影响，确认覆盖最新策略",
+      savePolicy: "保存设置",
+      discardPolicy: "放弃草稿并载入最新值",
+      policyHistory: "策略历史",
+      previewPolicy: "预览恢复",
+      policySaved: "设置已生效。",
+      checkPolicy: "请检查数值、目标版本及确认项。",
     },
     en: {
       diagnostics: "Diagnostics",
@@ -233,6 +259,35 @@ export const i18n = createI18n({
       light: "Light",
       dark: "Dark",
       theme: "Switch theme",
+      settings: "Panel settings",
+      restoreSettings: "Restore settings",
+      settingsHistory: "Update policy history",
+      previewAgain:
+        "Configuration or history changed. Preview an available version again and verify its policy.",
+      settings_conflict:
+        "Settings changed. Review the latest values before discarding your draft or confirming an overwrite.",
+      settings_readonly:
+        "Read only. Check the path, permissions, extended attributes, pending backup and external access changes. Running values appear when the file is unavailable.",
+      settings_recovery:
+        "Outcome uncertain. Stop the service, preserve configuration and state, and check backup, history and audit per the developer guide.",
+      failureLimit: "Failed attempts",
+      idleSeconds: "Idle timeout (s)",
+      lifetimeSeconds: "Lifetime (s)",
+      historyLimit: "Versions kept",
+      baseline: "Baseline",
+      latestPolicy: "Latest",
+      draftPolicy: "Draft",
+      policyImpact:
+        "Affects all panel accounts. Shorter limits may sign users out immediately. Longer limits apply to new sessions only. Rate limits change immediately. Excess old versions are deleted.",
+      versionCheck: "Retype version {id}",
+      overwritePolicy:
+        "I reviewed the changes and impact and confirm overwriting the latest policy",
+      savePolicy: "Save settings",
+      discardPolicy: "Discard draft and load latest",
+      policyHistory: "Policy history",
+      previewPolicy: "Preview restore",
+      policySaved: "Settings applied.",
+      checkPolicy: "Check the values, target version and confirmation.",
     },
   },
 });

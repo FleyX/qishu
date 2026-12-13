@@ -45,7 +45,7 @@ func TestLoad(t *testing.T) {
 	_, state := fixture(t, `{"mode":"native","listen":"[::1]:8080"}`)
 	c, err := Load()
 	must(t, err)
-	if !reflect.DeepEqual(c, Config{IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5, Mode: "native", Listen: "[::1]:8080", DataDir: state}) {
+	if !reflect.DeepEqual(c, Config{IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5, HistoryLimit: 20, Mode: "native", Listen: "[::1]:8080", DataDir: state}) {
 		t.Fatal(c)
 	}
 	t.Setenv("QISHU_LISTEN", "127.0.0.1:9090")
@@ -60,7 +60,7 @@ func TestLoad(t *testing.T) {
 	}
 	c, err = Load()
 	must(t, err)
-	if !reflect.DeepEqual(c, Config{IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5, Mode: "mock", Listen: "127.0.0.1:7380"}) {
+	if !reflect.DeepEqual(c, Config{IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5, HistoryLimit: 20, Mode: "mock", Listen: "127.0.0.1:7380"}) {
 		t.Fatal(c)
 	}
 	for key, value := range map[string]string{"QISHU_MODE": "secret", "QISHU_LISTEN": "[::1%secret]:80", "QISHU_CONFIG": state + "/secret", "QISHU_DATA_DIR": state + "/secret"} {

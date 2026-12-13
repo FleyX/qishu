@@ -38,6 +38,11 @@ const router = createRouter({
       path: "/",
       component: () => import("./features/environment/Environment.vue"),
     },
+    {
+      path: "/settings",
+      name: "settings",
+      component: () => import("./features/settings/Settings.vue"),
+    },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });

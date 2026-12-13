@@ -10,6 +10,7 @@ import (
 )
 
 type Config struct {
+	HistoryLimit    int            `json:"historyLimit"`
 	IdleSeconds     int            `json:"idleSeconds"`
 	LifetimeSeconds int            `json:"lifetimeSeconds"`
 	FailureLimit    int            `json:"failureLimit"`
@@ -25,11 +26,15 @@ func Load() (Config, error) {
 }
 
 func load(uid, euid int) (Config, error) {
+	return loadFrom(uid, euid, readPrivate)
+}
+
+func loadFrom(uid, euid int, read func(string, int) ([]byte, error)) (Config, error) {
 	if uid == 0 || uid != euid {
 		return Config{}, errors.New("请用同一普通账户直接启动 Web，禁止 root 或切换有效身份")
 	}
 
-	c := Config{Mode: "mock", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5}
+	c := Config{Mode: "mock", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5, HistoryLimit: 20}
 	mode, path := os.Getenv("QISHU_MODE"), os.Getenv("QISHU_CONFIG")
 	if mode == "native" {
 		c.Mode = mode
@@ -38,7 +43,11 @@ func load(uid, euid int) (Config, error) {
 		path = "/etc/qishu/config.json"
 	}
 	if path != "" {
-		if err := readConfig(path, uid, &c); err != nil {
+		data, err := read(path, uid)
+		if err != nil {
+			return Config{}, err
+		}
+		if err := decode(data, &c); err != nil {
 			return Config{}, err
 		}
 	}
@@ -71,6 +80,9 @@ func load(uid, euid int) (Config, error) {
 }
 
 func (c Config) validate() error {
+	if c.HistoryLimit < 1 || c.HistoryLimit > 100 {
+		return errors.New("历史数量应在 1 到 100 之间")
+	}
 	if c.IdleSeconds < 1 || c.LifetimeSeconds < 1 || c.IdleSeconds > 31536000 || c.LifetimeSeconds > 31536000 || c.FailureLimit < 1 || c.FailureLimit > 100 {
 		return errors.New("会话秒数应在 1 到 31536000 之间，失败阈值应在 1 到 100 之间")
 	}
@@ -97,33 +109,40 @@ func (c Config) validate() error {
 	return nil
 }
 
-func readConfig(path string, uid int, c *Config) error {
+func readPrivate(path string, uid int) ([]byte, error) {
 	if err := checkParents(path, uid); err != nil {
-		return err
+		return nil, err
 	}
 	unsafe := errors.New("请检查 QISHU_CONFIG 指向的普通文件须由 Web 账户持有且可读，权限为 0400 或 0600，禁止链接")
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() || (info.Mode() != 0400 && info.Mode() != 0600) {
-		return unsafe
+		return nil, unsafe
 	}
 	stat := info.Sys().(*syscall.Stat_t)
 	if int(stat.Uid) != uid || stat.Nlink != 1 {
-		return unsafe
+		return nil, unsafe
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return unsafe
+		return nil, unsafe
 	}
 	defer f.Close()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(info, opened) {
-		return unsafe
+		return nil, unsafe
 	}
 
 	const limit = 64 << 10
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || len(data) > limit {
+		return nil, unsafe
+	}
+	return data, nil
+}
+
+func decode(data []byte, c *Config) error {
 	var fields map[string]any
-	if err != nil || len(data) > limit || json.Unmarshal(data, &fields) != nil || fields == nil || json.Unmarshal(data, c, json.RejectUnknownMembers(true)) != nil {
+	if json.Unmarshal(data, &fields) != nil || fields == nil || json.Unmarshal(data, c, json.RejectUnknownMembers(true)) != nil {
 		return errors.New("请检查 QISHU_CONFIG 为不超过 64 KiB 的 JSON 对象，请核对字段、类型及重复键")
 	}
 	for key, value := range fields {

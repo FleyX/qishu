@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"qishu/internal/config"
 	"qishu/internal/database"
 	"qishu/internal/httpapi"
@@ -19,6 +21,10 @@ import (
 func Serve(ctx context.Context, c config.Config) error {
 	var service *auth.Service
 	if c.DataDir != "" {
+		// 未决备份可能对应尚未核验的配置，不能据此收紧会话。
+		if _, err := os.Lstat(filepath.Join(c.DataDir, "settings.pending")); !os.IsNotExist(err) {
+			return config.Recovery
+		}
 		db, err := database.Open(ctx, c.DataDir)
 		if err != nil {
 			return err
