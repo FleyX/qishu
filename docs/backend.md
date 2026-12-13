@@ -100,3 +100,5 @@ info、warning、critical 各至少选择站内、Webhook、邮件之一。外�
 按[一次性来宾方法](development.md#隔离验收方法)使用无网卡 Debian 13.8、systemd 257.13、仓库双服务及合成站内策略。确认双服务 active 后停止并核实均 inactive。启动 sample.timer，普通账户脚本退出 7，journald 确认 failed，站内通知为零。连续三轮先启动 Helper 再启动 Web，逐轮查询后停止双服务。三轮均为同一 invocation、退出码 7、一个去重条目、一条管理员失败汇总及一条站内成功记录。策略由停服时写入合成库提供，未串联浏览器、物理磁盘、真实渠道或整机断电。
 
 返修后 make check（含 OpenAPI 类型一致性和 39 项前端测试）、auth、tasks、monitor、database、httpapi、app 六包 go test -race 及 git diff --check 通过。
+
+计划任务编辑帧的 draft 可选 timeout（每次尝试秒数，0 至 86400）、retries（0 至 10）、interval（秒，有重试时 1 至 86400）、success（一个同身份下游定时器全名）。零值或空字符串保持旧模板。保存失败 editor_policy 表示策略或依赖校验未通过。inspect 的 control.upstream 和 control.downstream 表示直接上下游，无关联时省略。control.upstreamIncomplete 为真时只列已核实的上游，不能据此推断无关联。关联未解除或上游核对不完整时删除返回 editor_conflict。详见[重试与成功依赖](development.md#计划任务重试与成功依赖)。

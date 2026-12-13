@@ -21,7 +21,15 @@ it.each(["reader", "admin"])("limits execution output for %s", async (role) => {
     if (path.includes("/logs"))
       return status === 200
         ? Response.json({
-            data: { state: "available", lines: [{ at: 10, text: "progress" }] },
+            data: {
+              state: "available",
+              lines: [
+                { at: 10, text: "progress" },
+                { at: 11, text: "attempt 2" },
+                { at: 12, text: "timeout" },
+                { at: 13, text: "exit 124" },
+              ],
+            },
           })
         : Response.json({ error: { code: "forbidden" } }, { status });
     return Response.json({
@@ -44,6 +52,13 @@ it.each(["reader", "admin"])("limits execution output for %s", async (role) => {
     expect(view.text()).toContain(i18n.global.t("taskPartial"));
     if (role === "admin") {
       expect(view.text()).toContain("progress");
+      expect(view.text()).toContain(
+        i18n.global.t("attemptNumber", { value: 2 }),
+      );
+      expect(view.text()).toContain(i18n.global.t("attemptTimedOut"));
+      expect(view.text()).toContain(
+        i18n.global.t("attemptExit", { value: 124 }),
+      );
       status = 403;
       await client.invalidateQueries({ queryKey: ["taskLogs"] });
       await flushPromises();

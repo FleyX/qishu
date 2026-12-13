@@ -64,6 +64,18 @@ func property(o dbus.BusObject, key string) any {
 	return v.Value()
 }
 
+// 普通账户的 stdout 可能保存在按 UID 拆分的本机日志中。输出必须同时
+// 匹配受信的服务和执行 ID，摘要仍只查系统日志中的 PID 1 和 Helper。
+func evidenceArgs(service, id string) []string {
+	args := []string{"--no-pager", "--quiet", "-o", "json"}
+	if id == "" {
+		args = append(args, "--system", "-n", "4000", "--output-fields=_PID,UNIT,INVOCATION_ID,MESSAGE_ID,COMMAND,EXIT_CODE,EXIT_STATUS,JOB_TYPE,JOB_RESULT,UNIT_RESULT,_UID,_SYSTEMD_UNIT,_TRANSPORT,QISHU_STOP_SERVICE,QISHU_STOP_ID", "_PID=1", "UNIT="+service, "+", "_UID=0", "_SYSTEMD_UNIT=qishu-helper.service", "_TRANSPORT=journal", "QISHU_STOP_SERVICE="+service)
+	} else {
+		args = append(args, "-n", "200", "--output-fields=_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID,MESSAGE", "_SYSTEMD_UNIT="+service, "_SYSTEMD_INVOCATION_ID="+id)
+	}
+	return args
+}
+
 func ReadEvidence(ctx context.Context, timer, id string) (Evidence, error) {
 	var out Evidence
 	if !Valid(timer, id) {
@@ -89,12 +101,7 @@ func ReadEvidence(ctx context.Context, timer, id string) (Evidence, error) {
 	out.Service = service
 	runs := map[string]*Run{}
 	stops := map[string]bool{}
-	args := []string{"--system", "--no-pager", "--quiet", "-o", "json"}
-	if id == "" {
-		args = append(args, "-n", "4000", "--output-fields=_PID,UNIT,INVOCATION_ID,MESSAGE_ID,COMMAND,EXIT_CODE,EXIT_STATUS,JOB_TYPE,JOB_RESULT,UNIT_RESULT,_UID,_SYSTEMD_UNIT,_TRANSPORT,QISHU_STOP_SERVICE,QISHU_STOP_ID", "_PID=1", "UNIT="+service, "+", "_UID=0", "_SYSTEMD_UNIT=qishu-helper.service", "_TRANSPORT=journal", "QISHU_STOP_SERVICE="+service)
-	} else {
-		args = append(args, "-n", "200", "--output-fields=_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID,MESSAGE", "_SYSTEMD_UNIT="+service, "_SYSTEMD_INVOCATION_ID="+id)
-	}
+	args := evidenceArgs(service, id)
 	err = journal(ctx, args, func(m map[string]any) {
 		at, _ := strconv.ParseInt(field(m, "__REALTIME_TIMESTAMP"), 10, 64)
 		if at <= 0 {
@@ -212,9 +219,13 @@ func (r *Run) event(m map[string]any, at int64) {
 }
 
 // 非结构化输出可包含裸凭据。仅放行有限的进度、阶段和级别，其他整行隐藏。
-var progress = regexp.MustCompile(`(?i)^(progress( [0-9]{1,3}%)?|starting|started|finished|done|ok|success|failed|warning|error|running|stopped)$`)
+var progress = regexp.MustCompile(`(?i)^(attempt ([1-9]|1[01])|exit [0-9]{1,3}|progress( [0-9]{1,3}%)?|starting|started|finished|done|ok|success|failed|warning|error|running|stopped)$`)
 
 func redact(s string) string {
+	// Debian 的 C 与 C.UTF-8 环境使用不同的引号，只识别固定命令。
+	if s == "timeout: sending signal TERM to command '/bin/sh'" || s == "timeout: sending signal TERM to command ‘/bin/sh’" {
+		return "timeout"
+	}
 	if progress.MatchString(s) {
 		return s
 	}

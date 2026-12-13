@@ -55,6 +55,16 @@ function reason(e: unknown, fallback: string) {
   }
   return fallback;
 }
+function outputText(text: string) {
+  if (text === "[REDACTED]") return t("logHidden");
+  if (text === "timeout") return t("attemptTimedOut");
+  const match = /^(attempt|exit) (\d+)$/.exec(text);
+  if (match)
+    return t(match[1] === "attempt" ? "attemptNumber" : "attemptExit", {
+      value: match[2],
+    });
+  return text;
+}
 function date(ms?: number) {
   return ms ? new Date(ms).toLocaleString(locale.value) : "—";
 }
@@ -83,7 +93,7 @@ function date(ms?: number) {
       <pre
         v-else
         tabindex="0"
-      ><span v-for="(line,i) in output.lines" :key="i">{{date(line.at)}}  {{line.text==="[REDACTED]"?t("logHidden"):line.text}}&#10;</span></pre>
+      ><span v-for="(line,i) in output.lines" :key="i">{{date(line.at)}}  {{outputText(line.text)}}&#10;</span></pre>
     </section>
     <p v-if="isPending" role="status">{{ t("fetching") }}</p>
     <p v-else-if="error" role="alert">

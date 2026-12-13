@@ -107,6 +107,9 @@ func Edit(ctx context.Context, q Request) Result {
 		d.Script = body
 		d.Reference = ""
 	}
+	if !canLink(ctx, d, old, users) {
+		return Result{Code: "policy"}
+	}
 	if d.Retain < 0 || d.Retain > 100 {
 		return r
 	}
@@ -142,7 +145,7 @@ func Edit(ctx context.Context, q Request) Result {
 }
 
 func show(ctx context.Context, n string) map[string]string {
-	out, ok := run(ctx, "systemctl", "show", "--all", "-p", "InvocationID,ControlGroup,Result,ExecMainCode,ExecMainStatus,ExecMainStartTimestampMonotonic,RequiredBy,WantedBy,BoundBy,ConsistsOf,TriggeredBy,PropagatesStopTo,OnSuccess,OnFailure,Job,MainPID,ControlPID,Id,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,UnitFileState,Unit,User,Group,Persistent,TimersCalendar,TimersMonotonic,ExecStart", n)
+	out, ok := run(ctx, "systemctl", "show", "--all", "-p", "InvocationID,ControlGroup,Result,ExecMainCode,ExecMainStatus,ExecMainStartTimestampMonotonic,RequiredBy,WantedBy,BoundBy,ConsistsOf,TriggeredBy,PropagatesStopTo,OnSuccess,OnFailure,Job,MainPID,ControlPID,Id,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,UnitFileState,Unit,User,Group,Persistent,TimersCalendar,TimersMonotonic,ExecStart,ExecStartPost", n)
 	p := map[string]string{}
 	if !ok {
 		return p
@@ -177,7 +180,7 @@ func matches(ctx context.Context, d Draft, active bool, timer, service map[strin
 		script = "/run/credentials/" + d.service() + "/script"
 	}
 	return timer["Unit"] == d.service() && timer[rule] != "" && (timer["Persistent"] == "yes") == d.Persistent &&
-		service["User"]+":"+service["Group"] == users[d.User] && strings.Contains(service["ExecStart"], "path=/bin/sh ; argv[]=/bin/sh "+script+" ;") &&
+		service["User"]+":"+service["Group"] == users[d.User] && d.loaded(service, script) &&
 		(!active || timer["UnitFileState"] == "enabled" && timer["ActiveState"] == "active")
 }
 

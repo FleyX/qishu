@@ -15,11 +15,14 @@ import (
 )
 
 type Control struct {
-	Enabled      bool     `json:"enabled"`
-	Running      bool     `json:"running"`
-	Invocation   string   `json:"invocation"`
-	Dependencies []string `json:"dependencies"`
-	User         string   `json:"user"`
+	UpstreamIncomplete bool     `json:"upstreamIncomplete,omitempty"`
+	Upstream           []string `json:"upstream,omitempty"`
+	Downstream         string   `json:"downstream,omitempty"`
+	Enabled            bool     `json:"enabled"`
+	Running            bool     `json:"running"`
+	Invocation         string   `json:"invocation"`
+	Dependencies       []string `json:"dependencies"`
+	User               string   `json:"user"`
 }
 
 func (q Request) ControlChange() bool {
@@ -89,7 +92,15 @@ func inspect(ctx context.Context, d Draft) (*Control, map[string]string) {
 	if c == nil || c.Enabled && !linked(d) || !c.Enabled && !absent(timersDir+"/"+d.Name) {
 		return nil, nil
 	}
+	parents, complete := upstream(d, units, readFile)
+	c.UpstreamIncomplete = !complete
+	c.Upstream = parents
+	c.Downstream = d.Success
 	return c, s
+}
+
+func (c *Control) canDelete() bool {
+	return !c.Running && !c.UpstreamIncomplete && len(c.Upstream) == 0 && c.Downstream == "" && len(c.Dependencies) == 0
 }
 
 func controlRevision(d Draft, c *Control) string {
@@ -167,7 +178,7 @@ func control(ctx context.Context, q Request) Result {
 			return Result{Code: "ok"}
 		}
 	case "delete":
-		if c.Running {
+		if !c.canDelete() {
 			return Result{Code: "conflict"}
 		}
 		// 持有原 inode，防止停调度期间文件被删除后复用编号。
@@ -372,7 +383,7 @@ func sameUnits(held map[string]*os.File) bool {
 }
 func removeUnits(ctx context.Context, d Draft, identity string, held map[string]*os.File, before *Control, rev string) bool {
 	c, _ := inspect(ctx, d)
-	if controlRevision(d, before) != rev || !sameUnits(held) || c == nil || c.Enabled || c.Running || len(c.Dependencies) > 0 {
+	if controlRevision(d, before) != rev || !sameUnits(held) || c == nil || c.Enabled || !c.canDelete() {
 		return false
 	}
 	// 先移到同文件系统的私有目录再比对，失败只恢复空缺路径，不覆盖外部替换。

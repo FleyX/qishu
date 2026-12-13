@@ -15,6 +15,10 @@ const props = defineProps<{ name: string }>();
 const { t, te } = useI18n();
 const client = useQueryClient();
 const form = ref<Query["draft"]>({
+  timeout: 0,
+  retries: 0,
+  interval: 60,
+  success: "",
   retain: 20,
   name: props.name,
   user: "",
@@ -60,7 +64,14 @@ watch(
 );
 function load(d: Result["draft"]) {
   saved.value = { ...d };
-  form.value = { ...d, retain: d.retain ?? 20 };
+  form.value = {
+    timeout: 0,
+    retries: 0,
+    interval: 60,
+    success: "",
+    ...d,
+    retain: d.retain ?? 20,
+  };
   reference.value = !!d.reference;
   kind.value = d.boot ? "boot" : "custom";
   seconds.value = d.boot || 60;
@@ -94,12 +105,27 @@ const schedule = computed(() => {
 });
 const draft = computed(() => ({
   ...form.value,
+  interval: form.value.retries ? form.value.interval : 0,
   calendar: schedule.value,
   boot: kind.value === "boot" ? seconds.value : 0,
   persistent: kind.value !== "boot" && form.value.persistent,
   reference: reference.value ? form.value.reference : "",
   script: reference.value ? "" : form.value.script,
 }));
+function inRange(value: number | undefined, min: number, max: number) {
+  return (
+    value !== undefined &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= max
+  );
+}
+const policyValid = computed(
+  () =>
+    inRange(form.value.timeout, 0, 86400) &&
+    inRange(form.value.retries, 0, 10) &&
+    (!form.value.retries || inRange(form.value.interval, 1, 86400)),
+);
 const changed = computed(
   () =>
     saved.value &&
@@ -109,6 +135,11 @@ const changed = computed(
       draft.value.persistent !== saved.value.persistent ||
       draft.value.script !== saved.value.script ||
       draft.value.reference !== saved.value.reference ||
+      draft.value.timeout !== (saved.value.timeout ?? 0) ||
+      draft.value.retries !== (saved.value.retries ?? 0) ||
+      (!!draft.value.retries &&
+        draft.value.interval !== (saved.value.interval ?? 60)) ||
+      draft.value.success !== (saved.value.success ?? "") ||
       draft.value.retain !== (saved.value.retain ?? 20)),
 );
 watch(
@@ -307,6 +338,41 @@ onMounted(() => send("open"));
             required
             v-model="form.retain"
         /></label>
+        <div>{{ t("policyHint") }}</div>
+        <label
+          >{{ t("attemptTimeout")
+          }}<input
+            name="timeout"
+            type="number"
+            min="0"
+            max="86400"
+            v-model="form.timeout"
+            required
+        /></label>
+        <label
+          >{{ t("retryCount")
+          }}<input
+            name="retries"
+            type="number"
+            min="0"
+            max="10"
+            v-model="form.retries"
+            required
+        /></label>
+        <label v-if="form.retries"
+          >{{ t("retryInterval")
+          }}<input
+            name="interval"
+            type="number"
+            min="1"
+            max="86400"
+            v-model="form.interval"
+            required
+        /></label>
+        <label
+          >{{ t("successTarget")
+          }}<ElInput v-model.trim="form.success" placeholder="qishu-next.timer"
+        /></label>
         <div v-if="saved">
           <p v-if="!history.length">{{ t("editor_empty") }}</p>
           <template v-else>
@@ -368,6 +434,7 @@ onMounted(() => send("open"));
             busy ||
             (!!version && !compared) ||
             (privileged && (!password || confirmName !== form.name)) ||
+            !policyValid ||
             !form.retain ||
             form.retain < 1 ||
             form.retain > 100

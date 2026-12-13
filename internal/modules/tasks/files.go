@@ -72,7 +72,7 @@ func (d Draft) render(identity string) files {
 		source = "LoadCredential=script:" + path + "\n"
 		path = "%d/script"
 	}
-	service := header + "[Service]\nType=oneshot\nUser=" + uid + "\nGroup=" + gid + "\nNoNewPrivileges=yes\n" + source + "ExecStart=/bin/sh " + path + "\n"
+	service := header + "[Service]\nType=oneshot\nUser=" + uid + "\nGroup=" + gid + "\nNoNewPrivileges=yes\n" + source + d.commands(path)
 	return files{units + d.Name: timer, units + d.service(): service}
 }
 func external(path string) (string, bool) {
@@ -98,7 +98,7 @@ func readDraft(name string, users map[string]string) (Draft, string) {
 		return Draft{}, "timer_changed"
 	}
 	meta, _, _ := strings.Cut(strings.TrimPrefix(t, header+"# "), "\n")
-	if json.Unmarshal([]byte(meta), &d) != nil || d.Name != name {
+	if json.Unmarshal([]byte(meta), &d) != nil || d.Name != name || !d.validPolicy() {
 		return Draft{}, "timer_changed"
 	}
 	if users[d.User] == "" {

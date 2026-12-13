@@ -264,6 +264,8 @@ export const i18n = createI18n({
       controlOff: "调度已停用",
       controlIdle: "当前无执行",
       controlDeps: "额外关联单元",
+      upstreamIncomplete:
+        "无法核实全部上游任务，暂不能删除或更换运行用户。仍可停止执行或停用调度。",
       controlNone: "未发现",
       controlBlocked: "存在额外依赖，请先在主机核对。当前只读。",
       control_enable: "启用调度",
@@ -284,6 +286,17 @@ export const i18n = createI18n({
       controlDone: "已核实操作结果。",
       newTask: "新建计划任务",
       taskEditor: "编辑计划任务",
+      policyHint:
+        "执行和等待重试期间跳过新触发。下游保留独立计划，停用定时器仍可由上游触发。",
+      attemptTimeout: "每次尝试超时秒数（0 不限，最多 86400）",
+      retryCount: "失败重试次数（0–10）",
+      retryInterval: "重试间隔秒数（1–86400）",
+      successTarget: "成功后触发同一运行用户的受管任务（可留空）",
+      successParents: "成功依赖上游",
+      successChild: "成功依赖下游",
+      unlinkFirst: "删除前请先在上游任务中解除全部关联。",
+      editor_policy:
+        "请核对超时、次数和间隔。下游必须存在、使用同一身份且不能成环。更换身份前请先解除关联。",
       editor_retain: "保留版本数（1–100，含现行脚本，保存后裁剪）",
       editor_empty: "暂无其他脚本版本",
       editor_versions: "比较历史版本（最近优先）",
@@ -363,8 +376,11 @@ export const i18n = createI18n({
       logExpired: "已查看的日志已过期或被清理。",
       logMissing: "当前无可核实的输出，可能尚未写入或已轮转。",
       logHidden: "[内容已隐藏]",
+      attemptTimedOut: "尝试超时",
+      attemptNumber: "第 {value} 次尝试",
+      attemptExit: "本次退出码 {value}",
       logScope:
-        "每 1.5 秒刷新最近 200 条输出。仅显示可识别的进度与状态，其他内容整行隐藏。",
+        "每 1.5 秒刷新最近 200 条输出。仅显示可识别的进度与状态，其他内容整行隐藏。脚本也能输出这些内容，最终结果以系统记录为准。",
       taskOwner: "任务归属",
       taskActive: "活动状态",
       taskBoot: "开机启用",
@@ -745,6 +761,8 @@ export const i18n = createI18n({
       controlOff: "Schedule disabled",
       controlIdle: "No current run",
       controlDeps: "Additional associated units",
+      upstreamIncomplete:
+        "Some upstream tasks could not be verified. Deletion and user changes are blocked. You can still stop the run or disable the timer.",
       controlNone: "None detected",
       controlBlocked:
         "Review extra dependencies on the host. Controls are read-only.",
@@ -768,6 +786,18 @@ export const i18n = createI18n({
       controlDone: "Operation verified.",
       newTask: "New scheduled task",
       taskEditor: "Edit scheduled task",
+      policyHint:
+        "Triggers are skipped during execution and retry delays. Disabling a timer still allows upstream triggers.",
+      attemptTimeout: "Timeout per attempt in seconds (0 unlimited, max 86400)",
+      retryCount: "Retries after failure (0–10)",
+      retryInterval: "Retry delay in seconds (1–86400)",
+      successTarget:
+        "On success, run a managed task as the same user (optional)",
+      successParents: "Upstream tasks",
+      successChild: "Downstream task",
+      unlinkFirst: "Remove all links in the upstream tasks before deletion.",
+      editor_policy:
+        "Check timeout, retries and delay. Use an existing task with the same user and no cycles. Remove links before changing users.",
       editor_retain:
         "Versions to keep (1–100 including current, pruned on save)",
       editor_empty: "No other script versions",
@@ -857,8 +887,11 @@ export const i18n = createI18n({
       logExpired: "Previously viewed logs have expired or been removed.",
       logMissing: "No verified output yet. Logs may have rotated.",
       logHidden: "[Content hidden]",
+      attemptTimedOut: "Attempt timed out",
+      attemptNumber: "Attempt {value}",
+      attemptExit: "Attempt exit code {value}",
       logScope:
-        "Latest 200 entries, refreshed every 1.5 seconds. Only recognized progress and status lines are shown. Other content is hidden.",
+        "Latest 200 entries, refreshed every 1.5 seconds. Only recognized progress and status lines are shown. Other content is hidden. Scripts can also print these lines. Check the system record for the final result.",
       taskOwner: "Ownership",
       taskActive: "Activity",
       taskBoot: "Boot enablement",

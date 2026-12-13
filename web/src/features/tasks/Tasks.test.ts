@@ -420,3 +420,48 @@ it.each(["run", "enable"])(
     }
   },
 );
+
+it.each([true, false])(
+  "blocks deletion without locking execution controls (incomplete: %s)",
+  async (incomplete) => {
+    const { page, fetch, router, close } = await setup(false, "admin");
+    try {
+      await flushPromises();
+      fetch.mockImplementation(async (path: string) =>
+        path === "/api/csrf"
+          ? Response.json({ data: { csrf: "test" } })
+          : Response.json({
+              data: {
+                code: "ok",
+                draft: { revision: "base" },
+                control: {
+                  user: "tester",
+                  running: false,
+                  enabled: false,
+                  invocation: "",
+                  dependencies: [],
+                  upstreamIncomplete: incomplete,
+                  upstream: incomplete ? [] : ["qishu-first.timer"],
+                  downstream: incomplete ? "" : "qishu-last.timer",
+                },
+              },
+            }),
+      );
+      await router.push("/tasks?control=qishu-middle.timer");
+      await flushPromises();
+      if (incomplete)
+        expect(page.text()).toContain(i18n.global.t("upstreamIncomplete"));
+      else {
+        expect(page.text()).toContain("qishu-first.timer");
+        expect(page.text()).toContain("qishu-last.timer");
+      }
+      const button = (key: string) =>
+        page.findAll("button").find((b) => b.text() === i18n.global.t(key))!
+          .element;
+      expect(button("control_delete").disabled).toBe(true);
+      expect(button("control_run").disabled).toBe(false);
+    } finally {
+      close();
+    }
+  },
+);

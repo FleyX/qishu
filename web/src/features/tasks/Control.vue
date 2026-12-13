@@ -126,6 +126,22 @@ onMounted(() => load());
         {{ t("controlDeps") }}
         {{ state.dependencies.join(", ") || t("controlNone") }}
       </p>
+      <p v-if="state.upstreamIncomplete" role="alert">
+        {{ t("upstreamIncomplete") }}
+      </p>
+      <div v-if="state.upstream?.length || state.downstream">
+        <p>
+          {{ t("successParents") }}
+          {{
+            state.upstream?.join(", ") ||
+            t(state.upstreamIncomplete ? "unknown" : "controlNone")
+          }}
+        </p>
+        <p>
+          {{ t("successChild") }} {{ state.downstream || t("controlNone") }}
+        </p>
+        <p>{{ t("unlinkFirst") }}</p>
+      </div>
       <p v-if="state.dependencies.length" role="alert">
         {{ t("controlBlocked") }}
       </p>
@@ -166,7 +182,12 @@ onMounted(() => load());
         <ElButton
           type="danger"
           plain
-          :disabled="state.running"
+          :disabled="
+            state.running ||
+            !!state.upstreamIncomplete ||
+            !!state.upstream?.length ||
+            !!state.downstream
+          "
           @click="pending = 'delete'"
           >{{ t("control_delete") }}</ElButton
         >

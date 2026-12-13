@@ -17,6 +17,10 @@ import (
 )
 
 type Draft struct {
+	Timeout    int    `json:"timeout,omitempty"`
+	Retries    int    `json:"retries,omitempty"`
+	Interval   int    `json:"interval,omitempty"`
+	Success    string `json:"success,omitempty"`
 	History    string `json:"history,omitempty"`
 	Retain     int    `json:"retain,omitempty"`
 	Name       string `json:"name"`
