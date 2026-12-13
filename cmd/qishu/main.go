@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"qishu/internal/app"
 	"qishu/internal/config"
+	"qishu/internal/database"
 	"qishu/internal/helper"
 	"syscall"
 )
@@ -25,6 +26,17 @@ func run(args []string) error {
 		case "version":
 			fmt.Println("qishu dev")
 			return nil
+		case "db-check":
+			c, err := config.Load()
+			if err != nil {
+				return err
+			}
+			version, err := database.Check(context.Background(), c.DataDir)
+			if err != nil {
+				return fmt.Errorf("%w。请保留原件并参见 docs/database.md", err)
+			}
+			fmt.Printf("schema_version=%d integrity=ok\n", version)
+			return nil
 		case "helper", "serve":
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
@@ -41,5 +53,5 @@ func run(args []string) error {
 			return app.Serve(ctx, c)
 		}
 	}
-	return fmt.Errorf("usage: qishu serve|helper|version")
+	return fmt.Errorf("usage: qishu serve|helper|db-check|version")
 }

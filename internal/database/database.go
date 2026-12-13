@@ -1,0 +1,184 @@
+// Package database 管理已通过启动校验的私密目录中的面板数据库。
+package database
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	_ "modernc.org/sqlite"
+	"qishu/internal/database/schema"
+)
+
+//go:embed migrations/001.sql
+var initial string
+
+//go:embed migrations/002.sql
+var indexes string
+
+var migrations = []string{initial, indexes}
+
+const hint = "请停服保留整个状态目录，用 qishu db-check 诊断，参见 docs/database.md"
+
+func connect(path string, readonly bool) (*sql.DB, error) {
+	mode := "rw"
+	if readonly {
+		mode = "ro"
+	}
+	u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=" + mode + "&_txlock=exclusive&_pragma=foreign_keys(1)&_pragma=trusted_schema(0)"}
+	db, err := sql.Open("sqlite", u.String())
+	if err == nil {
+		db.SetMaxOpenConns(1)
+	}
+	return db, err
+}
+
+func inspect(ctx context.Context, db schema.DBTX) (int, error) {
+	var value string
+	if db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&value) != nil || value != "delete" {
+		return 0, errors.New("无法读取 SQLite 库或日志模式异常")
+	}
+	if db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&value) != nil || value != "ok" {
+		return 0, errors.New("数据库完整性检查失败")
+	}
+	versions, err := schema.New(db).Versions(ctx)
+	if err != nil || len(versions) == 0 || len(versions) > len(migrations) {
+		return 0, errors.New("数据库版本未知")
+	}
+	// 当前迁移仅含独立建表、建索引语句，逐条比对以拒绝缺表或外部改动。
+	expected := map[string]bool{}
+	for i, v := range versions {
+		if int64(i+1) != v {
+			return 0, errors.New("数据库版本不连续")
+		}
+		for stmt := range strings.SplitSeq(migrations[i], ";") {
+			if s := strings.TrimSpace(stmt); s != "" {
+				expected[s] = true
+			}
+		}
+	}
+	rows, err := db.QueryContext(ctx, "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT GLOB 'sqlite_*'")
+	if err != nil {
+		return 0, errors.New("无法读取数据库结构")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var stmt string
+		if rows.Scan(&stmt) != nil || !expected[stmt] {
+			return 0, errors.New("数据库结构未知")
+		}
+		delete(expected, stmt)
+	}
+	if rows.Err() != nil || len(expected) > 0 {
+		return 0, errors.New("数据库结构不完整")
+	}
+	return len(versions), nil
+}
+
+func checkFiles(dir string, create bool) (*os.File, bool, error) {
+	if dir == "" {
+		return nil, false, errors.New("请指定 QISHU_DATA_DIR")
+	}
+	path := filepath.Join(dir, "qishu.db")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, false, errors.New("无法检查状态目录")
+	}
+	prior := false
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, "qishu.db-") || (strings.HasPrefix(name, "qishu.db.") && strings.HasSuffix(name, ".pending")) {
+			return nil, false, errors.New("发现 SQLite 伴随文件或未确认的升级，请人工核查")
+		}
+		if strings.HasPrefix(name, "qishu.db.") {
+			prior = true
+		}
+	}
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) && create && !prior {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+		return f, true, err
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Size() == 0 {
+		return nil, false, errors.New("请检查 qishu.db 存在、非空且为 0600 普通文件")
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	if int(stat.Uid) != os.Getuid() || stat.Nlink != 1 {
+		return nil, false, errors.New("请核对 qishu.db 属主和硬链接")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false, err
+	}
+	// 在 SQLite 打开文件前排除 WAL，避免诊断时创建或修改伴随文件。
+	var header [20]byte
+	if _, err = f.ReadAt(header[:], 0); err != nil || string(header[:16]) != "SQLite format 3\x00" || header[18] != 1 || header[19] != 1 {
+		f.Close()
+		return nil, false, errors.New("SQLite 文件头损坏或日志模式不支持")
+	}
+	return f, false, nil
+}
+
+func Check(ctx context.Context, dir string) (int, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	f, _, err := checkFiles(dir, false)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	return verify(ctx, f.Name())
+}
+
+func verify(ctx context.Context, path string) (int, error) {
+	db, err := connect(path, true)
+	if err != nil {
+		return 0, err
+	}
+	defer db.Close()
+	return inspect(ctx, db)
+}
+
+func Open(ctx context.Context, dir string) (*sql.DB, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	db, err := open(ctx, dir, migrations)
+	if err != nil {
+		return nil, fmt.Errorf("%w。%s", err, hint)
+	}
+	return db, nil
+}
+
+func open(ctx context.Context, dir string, steps []string) (*sql.DB, error) {
+	// 文件检查至最终备份标记之间也要串行，防止另一启动进程跳过未确认状态。
+	lock, err := os.Open(dir)
+	if err != nil {
+		return nil, errors.New("无法打开状态目录")
+	}
+	defer lock.Close()
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		return nil, errors.New("无法独占状态目录，请检查是否正在升级")
+	}
+	f, empty, err := checkFiles(dir, true)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	db, err := connect(f.Name(), false)
+	if err != nil {
+		return nil, err
+	}
+	if err = migrate(ctx, db, f, empty, steps); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}

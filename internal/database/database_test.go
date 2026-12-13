@@ -1,0 +1,183 @@
+package database
+
+import (
+	"bytes"
+	"database/sql"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func oldDatabase(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := open(t.Context(), dir, migrations[:1])
+	must(t, err)
+	defer db.Close()
+	_, err = db.Exec(`
+ INSERT INTO accounts VALUES(7,'tester','synthetic','admin',0);
+ INSERT INTO audit_events VALUES(2,'tester','scan','host','ok',100);
+ INSERT INTO operations VALUES('a','scan','done',100,'ok',100);`)
+	must(t, err)
+	return dir
+}
+
+func records(t *testing.T, db *sql.DB) {
+	t.Helper()
+	var n int
+	must(t, db.QueryRow(`SELECT count(*) FROM accounts,audit_events,operations
+ WHERE accounts.id=7 AND username='tester' AND password_hash='synthetic' AND role='admin' AND disabled=0
+ AND audit_events.id=2 AND actor='tester' AND action='scan' AND target='host' AND audit_events.result='ok' AND created_at=100
+ AND operations.id='a' AND kind='scan' AND status='done' AND progress=100 AND operations.result='ok' AND updated_at=100`).Scan(&n))
+	if n != 1 {
+		t.Fatal("合成记录未保留")
+	}
+}
+
+func backupFile(t *testing.T, dir, suffix string) string {
+	t.Helper()
+	names, err := filepath.Glob(filepath.Join(dir, "qishu.db.v1.*."+suffix))
+	must(t, err)
+	if len(names) != 1 {
+		t.Fatalf("备份异常 %v", names)
+	}
+	return names[0]
+}
+
+func TestUpgrade(t *testing.T) {
+	dir := oldDatabase(t)
+	for range 2 {
+		db, err := Open(t.Context(), dir)
+		must(t, err)
+		records(t, db)
+		must(t, db.Close())
+		v, err := Check(t.Context(), dir)
+		must(t, err)
+		if v != 2 {
+			t.Fatal(v)
+		}
+	}
+	name := backupFile(t, dir, "bak")
+	db, err := connect(name, true)
+	must(t, err)
+	defer db.Close()
+	records(t, db)
+	v, err := inspect(t.Context(), db)
+	must(t, err)
+	if v != 1 {
+		t.Fatal(v)
+	}
+}
+
+func TestInterruptedUpgrade(t *testing.T) {
+	dir := oldDatabase(t)
+	_, err := open(t.Context(), dir, []string{initial, "DELETE FROM accounts; SELECT * FROM absent;"})
+	if err == nil || !strings.Contains(err.Error(), "已核验回滚") {
+		t.Fatal(err)
+	}
+	backupFile(t, dir, "rolled-back")
+	v, err := Check(t.Context(), dir)
+	must(t, err)
+	if v != 1 {
+		t.Fatal(v)
+	}
+	db, err := Open(t.Context(), dir)
+	must(t, err)
+	defer db.Close()
+	records(t, db)
+}
+
+func TestUncertainUpgrade(t *testing.T) {
+	dir := oldDatabase(t)
+	_, err := open(t.Context(), dir, []string{initial, "DROP TABLE accounts;"})
+	if err == nil {
+		t.Fatal("未拒绝结构异常")
+	}
+	path := backupFile(t, dir, "pending")
+	db, err := connect(path, true)
+	must(t, err)
+	defer db.Close()
+	records(t, db)
+	if _, err = Open(t.Context(), dir); err == nil {
+		t.Fatal("未阻止重试")
+	}
+}
+
+func TestRejectUnsafe(t *testing.T) {
+	for _, kind := range []string{"empty", "corrupt", "link", "hardlink", "mode", "journal", "future", "missing"} {
+		t.Run(kind, func(t *testing.T) {
+			dir := oldDatabase(t)
+			path := filepath.Join(dir, "qishu.db")
+			switch kind {
+			case "empty":
+				must(t, os.Truncate(path, 0))
+			case "corrupt":
+				must(t, os.WriteFile(path, []byte("damaged"), 0600))
+			case "link":
+				must(t, os.Rename(path, path+".orig"))
+				must(t, os.Symlink(path+".orig", path))
+			case "hardlink":
+				must(t, os.Link(path, path+".orig"))
+			case "mode":
+				must(t, os.Chmod(path, 0644))
+			case "journal":
+				must(t, os.Symlink(path, path+"-journal"))
+			case "missing":
+				must(t, os.Rename(path, path+".orig"))
+			case "future":
+				db, err := connect(path, false)
+				must(t, err)
+				_, err = db.Exec("INSERT INTO schema_versions VALUES(99)")
+				must(t, err)
+				must(t, db.Close())
+			}
+			before, _ := os.ReadFile(path)
+			if _, err := Check(t.Context(), dir); err == nil {
+				t.Fatal("诊断误报成功")
+			}
+			if _, err := Open(t.Context(), dir); err == nil {
+				t.Fatal("未阻止启动")
+			}
+			after, err := os.ReadFile(path)
+			if !bytes.Equal(before, after) || (kind == "missing" && !os.IsNotExist(err)) {
+				t.Fatal("原件被改写")
+			}
+		})
+	}
+}
+
+func TestFreshStart(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state ?#%")
+	must(t, os.Mkdir(dir, 0700))
+	if _, err := Check(t.Context(), dir); err == nil {
+		t.Fatal("诊断不应初始化")
+	}
+	entries, err := os.ReadDir(dir)
+	must(t, err)
+	if len(entries) != 0 {
+		t.Fatal("诊断改变目录")
+	}
+	for range 2 {
+		db, err := Open(t.Context(), dir)
+		must(t, err)
+		var count int
+		must(t, db.QueryRow("SELECT count(*) FROM accounts").Scan(&count))
+		if count != 0 {
+			t.Fatal("不应自动创建账户")
+		}
+		must(t, db.Close())
+	}
+	entries, err = os.ReadDir(dir)
+	must(t, err)
+	if len(entries) != 1 || entries[0].Name() != "qishu.db" {
+		t.Fatal("空库初始化不应备份")
+	}
+}

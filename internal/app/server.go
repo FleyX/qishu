@@ -8,12 +8,20 @@ import (
 	"net"
 	"net/http"
 	"qishu/internal/config"
+	"qishu/internal/database"
 	"qishu/internal/httpapi"
 	"qishu/web"
 	"time"
 )
 
 func Serve(ctx context.Context, c config.Config) error {
+	if c.DataDir != "" {
+		db, err := database.Open(ctx, c.DataDir)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+	}
 	l, err := listen(ctx, c.Listen, (&net.ListenConfig{}).Listen, 250*time.Millisecond)
 	if err != nil {
 		return err
