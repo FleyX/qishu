@@ -211,6 +211,55 @@ paths:
                     properties:
                       code: { type: string, enum: [unavailable, zvol_unavailable, zvol_unknown] }
         default: *error
+  /api/zfs/delete:
+    post:
+      security: *session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: 预览和确认带 name 及 recursive，单独发送 review 时仅核对原会话的加密凭据
+              properties:
+                name: { type: string }
+                recursive: { type: boolean }
+                review: { type: string }
+                version: { type: string }
+                confirmName: { type: string }
+                password: { type: string }
+                confirmed: { type: boolean }
+      responses:
+        '200':
+          description: 管理员删除预览与原生核验报告，只有 ok 表示全部删除
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string }
+                      version: { type: string }
+                      receipt: { type: string }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, kind, id, used, origin, clones, state]
+                          properties:
+                            name: { type: string }
+                            kind: { type: string }
+                            id: { type: string }
+                            used: { type: string }
+                            origin: { type: string }
+                            clones: { type: string }
+                            state: { type: string }
+        default:
+          description: 认证或参数错误
   /api/zfs/datasets:
     get:
       security: *session

@@ -221,6 +221,19 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			respond(w, 200, map[string]any{"data": out})
 			return
+		case r.URL.Path == "/api/zfs/delete":
+			var q auth.DatasetChange
+			if r.URL.RawQuery != "" || !decodeBody(r, &q, 256<<10) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.DeleteDataset(ctx, token, source, q)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
+			return
 		case r.URL.Path == "/api/mounts":
 			var q disks.MountRequest
 			if !credentials(r, &q) {
@@ -639,6 +652,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/disks/check", handler)
 	r.Post("/api/zfs/properties", handler)
 	r.Post("/api/zfs/volumes", handler)
+	r.Post("/api/zfs/delete", handler)
 	r.Post("/api/mounts", handler)
 	r.Get("/api/zfs/datasets", handler)
 	r.Get("/api/tasks", handler)

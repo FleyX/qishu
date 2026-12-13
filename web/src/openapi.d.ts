@@ -362,6 +362,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/zfs/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        recursive?: boolean;
+                        review?: string;
+                        version?: string;
+                        confirmName?: string;
+                        password?: string;
+                        confirmed?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description 管理员删除预览与原生核验报告，只有 ok 表示全部删除 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                code: string;
+                                version?: string;
+                                receipt?: string;
+                                items?: {
+                                    name: string;
+                                    kind: string;
+                                    id: string;
+                                    used: string;
+                                    origin: string;
+                                    clones: string;
+                                    state: string;
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 认证或参数错误 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/zfs/datasets": {
         parameters: {
             query?: never;

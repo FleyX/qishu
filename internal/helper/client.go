@@ -79,6 +79,7 @@ func Volume(ctx context.Context, q zfs.VolumeRequest, owner string) zfs.VolumeRe
 type taskFrame struct {
 	Volume   *volumeFrame        `json:"volume,omitempty"`
 	Dataset  *datasetFrame       `json:"dataset,omitempty"`
+	Delete   *zfs.DeleteFrame    `json:"delete,omitempty"`
 	Mount    *disks.MountRequest `json:"mount,omitempty"`
 	Request  *tasks.Request      `json:"request"`
 	Deadline time.Time           `json:"deadline"`
@@ -121,4 +122,8 @@ func exchange[T any](ctx context.Context, frame taskFrame, unavailable T, change
 		return unavailable
 	}
 	return r
+}
+
+func DeleteDataset(ctx context.Context, q zfs.DeleteFrame) zfs.DeleteResult {
+	return exchange(ctx, taskFrame{Delete: &q}, zfs.DeleteResult{Code: "unavailable"}, q.Confirmed, func(r *zfs.DeleteResult) *string { return &r.Code })
 }

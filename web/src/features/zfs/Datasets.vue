@@ -8,12 +8,14 @@ import { request, ApiError } from "../../api";
 import type { paths } from "../../openapi";
 type Inventory =
   paths["/api/zfs/datasets"]["get"]["responses"][200]["content"]["application/json"]["data"];
+import DeleteDataset from "./DeleteDataset.vue";
 import VolumeDialog from "./VolumeDialog.vue";
 import Properties from "./Properties.vue";
 import { useCapacity } from "./capacity";
 const capacity = useCapacity();
 const { t } = useI18n();
 const props = defineProps<{ admin: boolean }>();
+const deletion = ref<InstanceType<typeof DeleteDataset>>();
 const selected = ref<{ name: string; grow: boolean }>();
 watch(
   () => props.admin,
@@ -70,6 +72,7 @@ const failure = computed(() => {
 </script>
 <template>
   <section :aria-busy="isFetching">
+    <DeleteDataset v-if="admin" ref="deletion" @refresh="refetch()" />
     <div class="tools">
       <ElButton :loading="isFetching" @click="refetch()">{{
         t("refresh")
@@ -128,6 +131,18 @@ const failure = computed(() => {
             >{{
               t(d.kind === "volume" ? "zvol_grow" : "zvol_create")
             }}</ElButton
+          >
+          <ElButton
+            v-if="
+              admin &&
+              data.mode === 'native' &&
+              expanded.has(d.name) &&
+              d.name.includes('/')
+            "
+            type="danger"
+            plain
+            @click="deletion?.open(d.name)"
+            >{{ t("deleteDataset") }}</ElButton
           >
           <table v-if="expanded.has(d.name)">
             <thead>

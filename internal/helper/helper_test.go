@@ -222,8 +222,9 @@ func TestVolumeFrame(t *testing.T) {
 		t.Fatal("volume frame")
 	}
 	dataset := `"dataset":{"owner":"` + strings.Repeat("b", 64) + `","change":{"action":"edit","name":"tank/docs","values":{"compression":"lz4"}}}`
-	// 所有非空组合都应由同一个互斥判断处理，与字段顺序无关。
-	actions := []string{fields, dataset, `"mount":{"action":"list"}`, `"request":{}`}
+	// 五类操作的全部 32 种组合都由同一互斥判断处理。
+	deletion := `"delete":{"name":"tank/docs","owner":"` + strings.Repeat("c", 64) + `"}`
+	actions := []string{fields, dataset, deletion, `"mount":{"action":"list"}`, `"request":{}`}
 	for mask := 0; mask < 1<<len(actions); mask++ {
 		var chosen []string
 		for i, a := range actions {
@@ -247,6 +248,26 @@ func TestVolumeFrame(t *testing.T) {
 	} {
 		if _, ok := decodeEditor(wrap(bad), now); ok {
 			t.Fatal("unsafe volume frame")
+		}
+	}
+}
+
+func TestDeleteDatasetFrame(t *testing.T) {
+	now := time.Now()
+	frame := func(body string) bool {
+		_, ok := decodeEditor([]byte(`{"deadline":"`+now.Add(time.Second).Format(time.RFC3339Nano)+`","delete":`+body+`}`), now)
+		return ok
+	}
+	if !frame(`{"name":"tank/data","owner":"` + strings.Repeat("a", 64) + `"}`) {
+		t.Fatal("preview rejected")
+	}
+	if frame(`{"name":"tank/data"}`) {
+		t.Fatal("missing owner")
+	}
+	owner := `{"owner":"` + strings.Repeat("a", 64) + `",`
+	for _, payload := range []string{owner + `"name":"tank"}`, owner + `"name":"tank/data","password":"secret"}`, owner + `"name":"tank/data","confirmed":true}`, owner + `"name":"tank/data"},"mount":{"action":"list"}`, owner + `"name":"tank/data"},"request":{}`} {
+		if frame(payload) {
+			t.Fatal("unsafe frame")
 		}
 	}
 }
