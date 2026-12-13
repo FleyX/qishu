@@ -19,12 +19,12 @@ def window(job, now):
     return start <= now < end if start <= end else now >= start or now < end
 
 
-def command(job, *args):
+def command(job, *args, data=None):
     # 逐次核对本地时间，包括创建后的读取。跨过截止时间不再主动访问池。
     if not window(job, datetime.datetime.now().strftime('%H:%M')):
         raise TimeoutError()
     with tempfile.TemporaryFile(dir='/run') as output, tempfile.TemporaryFile(dir='/run') as errors:
-        result = subprocess.run(args, timeout=30, stdout=output, stderr=errors,
+        result = subprocess.run(args, input=data, timeout=30, stdout=output, stderr=errors,
                                 env={'LC_ALL': 'C', 'PATH': '/usr/sbin:/usr/bin'})
         if output.tell() > 8 << 20:
             raise ValueError()
@@ -45,7 +45,7 @@ def number(value):
     return value
 
 
-def inventory(job, short):
+def inventory(job, short, points=None):
     root = job['dataset']
     pool = root.split('/')[0]
 
@@ -55,18 +55,27 @@ def inventory(job, short):
             raise ValueError()
 
     check()
+    fields = 'name,type,guid,createtxg,org.qishu:operation'
+    if points is not None:
+        fields += ',creation,userrefs,defer_destroy,clones,receive_resume_token'
     rows = read(job, ZFS, 'list', '-Hpr', '-t', 'filesystem,volume,snapshot',
-                '-o', 'name,type,guid,createtxg,org.qishu:operation', root)
+                '-o', fields, root)
     check()
     expected = {item['dataset']: (item['kind'], item['id']) for item in job['items']}
     actual, found = {}, {}
     for row in rows.split('\n'):
-        name, kind, guid, txg, marker = row.split('\t')
+        name, kind, guid, txg, marker, *extra = row.split('\t')
         ds, sep, snap = name.partition('@')
         if ds != root and not ds.startswith(root + '/'):
             raise ValueError()
         if ds != root and not job['recursive']:
             continue
+        if points is not None:
+            created, refs, deferred, clones, token = extra
+            if ds not in expected or token != '-' or name in points:
+                raise ValueError()
+            if sep:
+                points[name] = (number(guid), number(txg), marker, int(number(created)), refs, deferred, clones)
         if sep:
             if kind != 'snapshot' or ds in found and snap == short:
                 raise ValueError()
@@ -137,16 +146,30 @@ def run(job):
         if code or warning:
             return 23
         publish(job, evidence(job, found, marker))
-        return 0
     except Exception:
         return 23
+    if 'retention' in job:
+        print('snapshot_verified', flush=True)
+        try:
+            retain(job, (short, found))
+        except TimeoutError:
+            print('cleanup_window', flush=True)
+            return 24
+        except Exception:
+            return 24
+    return 0
 
 
 if __name__ == '__main__':
     try:
-        status = run(json.loads(base64.b64decode(sys.argv[1] + '===')))
+        job = json.loads(base64.b64decode(sys.argv[1] + '==='))
+        if sys.argv[2:] == ['preview']:
+            job.update(start='00:00', end='24:00')
+            print(json.dumps(retain(job, None)))
+            sys.exit(0)
+        status = run(job)
     except Exception:
         status = 23
-    print(['snapshot_window', 'snapshot_scope', 'snapshot_failed', 'snapshot_unknown'][status-20]
-          if status else 'snapshot_verified')
+    print(['snapshot_window', 'snapshot_scope', 'snapshot_failed', 'snapshot_unknown', 'cleanup_unknown'][status-20]
+          if status else 'cleanup_verified' if 'retention' in job else 'snapshot_verified')
     sys.exit(status)

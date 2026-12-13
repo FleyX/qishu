@@ -57,6 +57,15 @@ function reason(e: unknown, fallback: string) {
 }
 function outputText(text: string) {
   if (text === "[REDACTED]") return t("logHidden");
+  if (
+    [
+      "snapshot_verified",
+      "cleanup_verified",
+      "cleanup_window",
+      "cleanup_unknown",
+    ].includes(text)
+  )
+    return t("retention_" + text);
   if (text === "timeout") return t("attemptTimedOut");
   const match = /^(attempt|exit) (\d+)$/.exec(text);
   if (match)

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { ElInput, ElButton, ElCheckbox } from "element-plus";
+import { ElInput, ElButton, ElCheckbox, ElInputNumber } from "element-plus";
 import "element-plus/theme-chalk/el-input.css";
+import "element-plus/theme-chalk/el-input-number.css";
 import "element-plus/theme-chalk/el-checkbox.css";
 import { useI18n } from "vue-i18n";
 import { request, ApiError } from "../../api";
@@ -39,8 +40,30 @@ const rows = computed(() =>
     /^qishu-snap_[a-z0-9_]{1,35}\.timer$/.test(x.name),
   ),
 );
+const rules = [
+  "recent",
+  "hours",
+  "hourly",
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
+] as const;
+function defaults() {
+  return {
+    recent: 7,
+    hours: 0,
+    hourly: 0,
+    daily: 0,
+    weekly: 0,
+    monthly: 0,
+    yearly: 0,
+  };
+}
 function initial() {
   return {
+    cleanup: false,
+    retention: defaults(),
     key: "",
     dataset: "",
     recursive: false,
@@ -69,6 +92,9 @@ const name = computed(() => "qishu-snap_" + form.value.key + ".timer");
 const ready = computed(
   () =>
     /^[a-z0-9_]{1,35}$/.test(form.value.key) &&
+    (!form.value.cleanup ||
+      (rules.every((k) => Number.isInteger(form.value.retention[k])) &&
+        rules.some((k) => form.value.retention[k] > 0))) &&
     form.value.dataset &&
     form.value.calendar &&
     form.value.start &&
@@ -120,6 +146,7 @@ async function submit(
   };
   if (!open) {
     body.schedule = {
+      retention: f.cleanup ? f.retention : undefined,
       dataset: f.dataset,
       recursive: f.recursive,
       start: f.start,
@@ -150,6 +177,8 @@ async function submit(
     if (open) {
       saved.value = out;
       form.value = {
+        cleanup: !!out.schedule.retention,
+        retention: out.schedule.retention ?? defaults(),
         key: target.slice(11, -6),
         calendar: out.draft.calendar,
         success: out.draft.success ?? "",
@@ -261,6 +290,25 @@ async function submit(
           /></label>
         </div>
         <label>{{ t("scheduleNext") }}<ElInput v-model="form.success" /></label>
+        <ElCheckbox v-model="form.cleanup">{{
+          t("retention_enable")
+        }}</ElCheckbox>
+        <template v-if="form.cleanup">
+          <p>{{ t("retention_hint") }}</p>
+          <div class="line">
+            <label v-for="rule in rules" :key="rule"
+              >{{ t("retention_" + rule) }}
+              <ElInputNumber
+                v-model="form.retention[rule]"
+                :aria-label="t('retention_' + rule)"
+                :min="0"
+                :max="1000000"
+                :precision="0"
+                :disabled="busy || !!pending"
+              />
+            </label>
+          </div>
+        </template>
       </fieldset>
       <div v-if="!pending" class="line">
         <ElButton
@@ -292,6 +340,16 @@ async function submit(
             {{ item.dataset }} · {{ item.id }}
           </li>
         </ul>
+        <template v-if="pending.schedule.retention">
+          <p role="alert">{{ t("retention_warning") }}</p>
+          <ul v-if="pending.schedule.decisions?.length">
+            <li v-for="row in pending.schedule.decisions" :key="row.name">
+              {{ row.name }} · {{ t("retention_" + row.action) }} ·
+              {{ t("retention_" + row.reason) }}
+            </li>
+          </ul>
+          <p v-else>{{ t("retention_empty") }}</p>
+        </template>
         <p>{{ t("scheduleRisk") }} {{ form.start }} – {{ form.end }}</p>
         <label
           >{{ t("editor_target") }} · {{ name

@@ -970,6 +970,27 @@ paths:
                     recursive: { type: boolean }
                     start: { type: string }
                     end: { type: string }
+                    retention:
+                      type: object
+                      required: [recent, hours, hourly, daily, weekly, monthly, yearly]
+                      properties:
+                        recent: { type: integer, minimum: 0, maximum: 1000000 }
+                        hours: { type: integer, minimum: 0, maximum: 1000000 }
+                        hourly: { type: integer, minimum: 0, maximum: 1000000 }
+                        daily: { type: integer, minimum: 0, maximum: 1000000 }
+                        weekly: { type: integer, minimum: 0, maximum: 1000000 }
+                        monthly: { type: integer, minimum: 0, maximum: 1000000 }
+                        yearly: { type: integer, minimum: 0, maximum: 1000000 }
+                    decisions:
+                      type: array
+                      readOnly: true
+                      items:
+                        type: object
+                        required: [name, action, reason]
+                        properties:
+                          name: { type: string }
+                          action: { type: string, enum: [keep, block, delete] }
+                          reason: { type: string }
                     ticket: { type: string, readOnly: true }
                     poolId: { type: string }
                     items:

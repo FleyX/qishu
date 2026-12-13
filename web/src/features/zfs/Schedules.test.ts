@@ -29,6 +29,12 @@ it("requires fresh wake and root consent and keeps scope bound to the preview", 
         return Response.json({ data: { code: "ok" } });
       }
       const scope = {
+        retention: b.schedule?.retention,
+        decisions: [
+          { name: "tank@older", action: "delete", reason: "expired" },
+          { name: "tank@base", action: "block", reason: "baseline" },
+          { name: "tank@latest", action: "keep", reason: "recent" },
+        ],
         dataset: "tank",
         start: "23:00",
         end: "02:00",
@@ -77,6 +83,8 @@ it("requires fresh wake and root consent and keeps scope bound to the preview", 
     expect(w.text()).toContain(i18n.global.t("scheduleEmpty"));
     await w.findAll("input")[0].setValue("demo");
     await w.findAll("input")[1].setValue("tank");
+    await w.findAll('input[type="checkbox"]').at(-1)!.setValue(true);
+    expect(w.findAll('[role="spinbutton"]')).toHaveLength(7);
     await click("previewSchedule");
     await click("cancel");
     await click("previewSchedule");
@@ -85,6 +93,9 @@ it("requires fresh wake and root consent and keeps scope bound to the preview", 
     expect(calls[2]).toMatchObject({ allowWake: true, version: "wake" });
     expect(w.text()).toContain("tank/child");
     expect(w.text()).toContain("03:00");
+    expect(w.text()).toContain("tank@older");
+    for (const key of ["delete", "baseline", "keep"])
+      expect(w.text()).toContain(i18n.global.t("retention_" + key));
     await w.get('input[autocomplete="off"]:not(fieldset input)').setValue(name);
     await w.get('input[type="password"]').setValue("synthetic");
     await click("saveSchedule");
@@ -92,7 +103,11 @@ it("requires fresh wake and root consent and keeps scope bound to the preview", 
       version: "bound",
       confirmed: true,
       confirmName: name,
-      schedule: { poolId: "8", items: [{ dataset: "tank/child", id: "2" }] },
+      schedule: {
+        retention: { recent: 7, hours: 0 },
+        poolId: "8",
+        items: [{ dataset: "tank/child", id: "2" }],
+      },
     });
     expect(calls[3].allowWake).toBeUndefined();
     await click(name);

@@ -7,11 +7,40 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 
 	"qishu/internal/modules/zfs"
 )
+
+type Retention struct {
+	Recent  int `json:"recent"`
+	Hours   int `json:"hours"`
+	Hourly  int `json:"hourly"`
+	Daily   int `json:"daily"`
+	Weekly  int `json:"weekly"`
+	Monthly int `json:"monthly"`
+	Yearly  int `json:"yearly"`
+}
+
+func (r *Retention) valid() bool {
+	if r == nil {
+		return true
+	}
+	for _, n := range []int{r.Recent, r.Hours, r.Hourly, r.Daily, r.Weekly, r.Monthly, r.Yearly} {
+		if n < 0 || n > 1000000 {
+			return false
+		}
+	}
+	return *r != (Retention{})
+}
+
+type RetentionDecision struct {
+	Name   string `json:"name"`
+	Action string `json:"action"`
+	Reason string `json:"reason"`
+}
 
 type SnapshotSchedule struct {
 	Dataset   string               `json:"dataset"`
@@ -20,6 +49,8 @@ type SnapshotSchedule struct {
 	End       string               `json:"end"`
 	PoolID    string               `json:"poolId,omitempty"`
 	Items     []zfs.SnapshotTarget `json:"items,omitempty"`
+	Retention *Retention           `json:"retention,omitempty"`
+	Decisions []RetentionDecision  `json:"decisions,omitempty"`
 	Ticket    string               `json:"ticket,omitempty"`
 }
 
@@ -32,6 +63,9 @@ type snapshotJob struct {
 //go:embed schedule.py
 var scheduleBody string
 
+//go:embed retention.py
+var retentionBody string
+
 var scheduleName = regexp.MustCompile(`^qishu-snap_[a-z0-9_]{1,35}\.timer$`)
 var clockTime = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 var scheduleID = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -40,13 +74,44 @@ var scheduleGrants zfs.SnapshotGrants
 const scheduleMarker = "# qishu-snapshot-schedule\n"
 const jobHeader = scheduleMarker + "exec /usr/bin/python3 -I - "
 
-func (j snapshotJob) script() string {
+func (j snapshotJob) header() string {
 	raw, _ := json.Marshal(j)
-	return jobHeader + base64.RawStdEncoding.EncodeToString(raw) + " <<'PY'\n" + scheduleBody + "PY\n"
+	return jobHeader + base64.RawStdEncoding.EncodeToString(raw) + " <<'PY'\n"
+}
+
+func (j snapshotJob) script() string {
+	body := scheduleBody
+	if j.Retention != nil {
+		body = retentionBody + body
+	}
+	return j.header() + body + "PY\n"
+}
+
+// 03 的原始模板没有保留字段，只接受完全相同的头、正文摘要和结尾。
+func (j snapshotJob) matches(script string) bool {
+	if script == j.script() {
+		return true
+	}
+	body, ok := strings.CutPrefix(script, j.header())
+	body, end := strings.CutSuffix(body, "PY\n")
+	return j.Retention == nil && ok && end && hash(body) == "e58adb6e246e0061ce470bf7770463137fb9b11683b49e05f4206b71e24318fc"
+}
+
+func (j snapshotJob) previewRetention(ctx context.Context) ([]RetentionDecision, error) {
+	raw, _ := json.Marshal(j)
+	cmd := exec.CommandContext(ctx, "/usr/bin/python3", "-I", "-", base64.RawStdEncoding.EncodeToString(raw), "preview")
+	cmd.Stdin = strings.NewReader(retentionBody + scheduleBody)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, err
+	}
+	var rows []RetentionDecision
+	err = json.Unmarshal(out, &rows)
+	return rows, err
 }
 
 func (s SnapshotSchedule) validWindow() bool {
-	return clockTime.MatchString(s.Start) && (clockTime.MatchString(s.End) || s.Start == "00:00" && s.End == "24:00") && s.Start != s.End
+	return s.Retention.valid() && s.Decisions == nil && clockTime.MatchString(s.Start) && (clockTime.MatchString(s.End) || s.Start == "00:00" && s.End == "24:00") && s.Start != s.End
 }
 
 func parseJob(d Draft) (snapshotJob, bool) {
@@ -55,7 +120,7 @@ func parseJob(d Draft) (snapshotJob, bool) {
 	raw, e := base64.RawStdEncoding.DecodeString(key)
 	if e != nil || json.Unmarshal(raw, &j) != nil || d.Name != j.Timer ||
 		!scheduleName.MatchString(j.Timer) || !scheduleID.MatchString(j.ID) ||
-		!j.validWindow() || j.Ticket != "" || d.Script != j.script() {
+		!j.validWindow() || j.Ticket != "" || !j.matches(d.Script) {
 		return snapshotJob{}, false
 	}
 	if d.User != "root" || d.Source != "" || d.Reference != "" || d.Calendar == "" ||
@@ -123,7 +188,7 @@ func scheduleSnapshot(ctx context.Context, q Request) Result {
 		return r
 	}
 	s := *q.Schedule
-	binding, _ := json.Marshal([]any{q.Owner, d, s.Start, s.End, r.Zone, r.Times})
+	binding, _ := json.Marshal([]any{q.Owner, d, s.Start, s.End, s.Retention, r.Zone, r.Times})
 	// 占位名与执行时的名称等长，仅用于核对 ZFS 名称长度。
 	f := zfs.SnapshotFrame{Owner: hash(string(binding)), Confirmed: save}
 	f.Dataset = s.Dataset
@@ -160,6 +225,13 @@ func scheduleSnapshot(ctx context.Context, q Request) Result {
 		return Result{Code: "script"}
 	}
 	if !save {
+		if s.Retention != nil {
+			rows, err := job.previewRetention(ctx)
+			if err != nil {
+				return Result{Code: "unavailable"}
+			}
+			s.Decisions = rows
+		}
 		s.Ticket = scope.Version
 		return r
 	}

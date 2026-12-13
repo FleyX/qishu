@@ -1778,6 +1778,21 @@ export interface paths {
                             recursive: boolean;
                             start: string;
                             end: string;
+                            retention?: {
+                                recent: number;
+                                hours: number;
+                                hourly: number;
+                                daily: number;
+                                weekly: number;
+                                monthly: number;
+                                yearly: number;
+                            };
+                            readonly decisions?: {
+                                name: string;
+                                /** @enum {string} */
+                                action: "keep" | "block" | "delete";
+                                reason: string;
+                            }[];
                             readonly ticket?: string;
                             poolId?: string;
                             items?: {
@@ -1834,6 +1849,21 @@ export interface paths {
                                     recursive: boolean;
                                     start: string;
                                     end: string;
+                                    retention?: {
+                                        recent: number;
+                                        hours: number;
+                                        hourly: number;
+                                        daily: number;
+                                        weekly: number;
+                                        monthly: number;
+                                        yearly: number;
+                                    };
+                                    readonly decisions?: {
+                                        name: string;
+                                        /** @enum {string} */
+                                        action: "keep" | "block" | "delete";
+                                        reason: string;
+                                    }[];
                                     readonly ticket?: string;
                                     poolId?: string;
                                     items?: {

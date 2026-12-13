@@ -425,11 +425,21 @@ preview 返回逐项数据集名、类型、GUID 和密封 receipt。提交仅�
 
 管理员在 `/zfs/schedules` 通过 GET /api/tasks?schedules=true 刷新候选任务，刷新时撤销本会话上一张策略票据。名称只用于筛选。POST /api/tasks/editor 的 openSchedule 读取并核对现行任务、加载状态和完整独立脚本，返回日历、成功依赖、调度修订、策略代次和已授权的范围，不读取池。只有原模板可在此编辑，未知配置保留原状。
 
-previewSchedule 接受 draft.name（qishu-snap_ 加 1–35 位小写字母、数字或下划线及 .timer）、calendar、可选 success、编辑时的 revision，以及 schedule 中的 dataset、recursive、start、end。日历沿用 systemd-analyze，显示主机时区及最多五个执行时间。时间窗口以主机本地 HH:MM 表示，含开始、不含结束，支持跨午夜，全天显式选 00:00 到 24:00。首次不授权唤醒。返回 ticket 而无 items 时需单次确认后用 version 传票据并设置 allowWake。得到 poolId 和 items 后逐项核对，以 version 传新票据，保留范围和原参数，设置 confirmed、confirmName 和 password 提交 saveSchedule。该次确认单独允许复核时唤醒，运行时仍受窗口限制。脚本最大 32 KiB，范围过大时拒绝发布。保存按任务编辑的发布和失败恢复流程，编辑保留原启停状态。未配置自动重试、补执行或清理。
+previewSchedule 接受 draft.name（qishu-snap_ 加 1–35 位小写字母、数字或下划线及 .timer）、calendar、可选 success、编辑时的 revision，以及 schedule 中的 dataset、recursive、start、end。日历沿用 systemd-analyze，显示主机时区及最多五个执行时间。时间窗口以主机本地 HH:MM 表示，含开始、不含结束，支持跨午夜，全天显式选 00:00 到 24:00。首次不授权唤醒。返回 ticket 而无 items 时需单次确认后用 version 传票据并设置 allowWake。得到 poolId 和 items 后逐项核对，以 version 传新票据，保留范围和原参数，设置 confirmed、confirmName 和 password 提交 saveSchedule。该次确认单独允许复核时唤醒，运行时仍受窗口限制。脚本最大 32 KiB，范围过大时拒绝发布。保存按任务编辑的发布和失败恢复流程，编辑保留原启停状态。不自动重试或补执行。清理默认关闭。
 
 部署须保留 Python 3、OpenZFS、本机 systemd 双单元、/etc/qishu/tasks 下的脚本和 /var/lib/qishu-snapshots 归属记录。停用或卸载 Web 和 Helper 不影响独立执行。按任务中心操作启停、查看执行历史和失败告警。停用 timer 不阻止手动启动或已配置的上游触发，所有启动路径均执行同一窗口检查。每次运行在 UTC 秒级名称中加入策略代次前缀，单次传入所有显式目标，核实池、数据集、操作标记、快照 GUID 和同一创建事务后才返回成功并允许触发下游。退出码 20 表示窗口外，21 表示前置核对失败或名称冲突，22 表示创建命令失败且已核实无结果，23 表示无法核实或记录不完整。进程中断或日志缺失时按已有证据核对，不推测原因。
 
 中断后先刷新并打开策略核对现行范围、日历和代次，再按执行 ID 核对任务历史、快照清单中的 schedule 和 scheduleId。保留已核实的单项证据，不从快照名、脚本或单次退出码推断全部成功。不自动重放、回滚或清理。合成测试覆盖独立脚本、窗口、范围变化、创建与核实失败、归属替换和证据冲突、通用编辑与历史恢复限制、历史与待告警去重。真实会话与 HTTP 路由配合合成任务清单验证管理员刷新返回 200、只读用户返回 403，独立测试核对 Helper 授权帧和过期拒绝。Chromium 156（1280×720）加载应用路由，以合成接口验证中英、深浅四种组合的加载、空清单、Tab 切换、空格切换递归、Enter 预览、Esc 取消、读取失败与只读访问。未串联独立 root Helper 和真实服务。隔离 Debian 13 上的实际调度、停服卸载及恢复、原生 ZFS、物理休眠和通知投递待验。
+
+## PROT-002 保留与自动清理
+
+管理员可在快照策略页显式启用清理。可选的 schedule.retention 随预览、单次唤醒、L3 发布和打开策略传递。recent 为最近个数，hours 为距当前时刻的小时数（含下界），hourly、daily、weekly、monthly、yearly 分别为最近有快照的 UTC 小时、日、ISO 周、月、年数量。各值为 0 至 1000000 的整数，0 关闭该项，至少启用一项。每个数据集按创建事务从新到旧选取本策略同代次快照，延迟销毁项不占保留名额，各周期取最新一个，所有规则取并集并至少保留最新一个有效恢复点。本轮新快照若已标记延迟销毁，停止清理。
+
+预览的 decisions 逐项返回 name、action（keep、block、delete）和首个适用的 reason。清单为空时省略该字段。预览只反映当前清单，不能传入执行。超过 2048 项、Helper 帧限制或读取失败时不提供部分预览。发布仍受 32 KiB 脚本限制。旧策略校验原始模板摘要，保留原代次，未显式启用时只创建。
+
+每次独立执行先核实本次所有新快照并持久化归属，输出 snapshot_verified，再重新计算清单。cleanup_verified 表示清理流程完成，受保护项不参与删除。退出码 24 和 cleanup_unknown 表示创建已核实、清理未完成或结果未知。cleanup_window 表示清理跨过授权窗口。非零退出沿用任务失败告警，不触发成功依赖。中断后对照执行历史、现存快照和归属逐项核对，日志不全时保留未知状态，不重放或回滚。
+
+固定时间合成测试覆盖规则并集、跨年、创建失败、清理中断、身份与依赖漂移、本地和 SSH 复制状态、原生回读不符。组件测试覆盖预览、原因、取消、提交和权限切换。Chromium 加载构建产物，合成接口覆盖 1280×720 浅色及 1440×900 深色桌面的中英文、加载、失败重试、空列表、只读访问、Tab 输入、空格启用清理、方向键调整最近个数、Enter 预览及 Esc 取消。原生通道程序、物理休眠、隔离 systemd 联验、真实告警投递及卸载恢复待验。
 
 ## PROT-003 本地跨池复制
 
