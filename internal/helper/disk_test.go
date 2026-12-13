@@ -74,3 +74,39 @@ func TestDiskDeadlineReleasesHelper(t *testing.T) {
 		}
 	})
 }
+
+func TestMountDeadlineKeepsDeviceExclusive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		slot := make(chan struct{}, 1)
+		release := make(chan struct{})
+		ctx, cancel := context.WithTimeout(t.Context(), taskTimeout)
+		defer cancel()
+		calls := 0
+		slow := func() disks.MountResult {
+			calls++
+			<-release
+			return disks.MountResult{Code: "ok"}
+		}
+		if r := runMount(ctx, slot, slow); r.Code != "unknown" {
+			t.Fatal(r)
+		}
+		if r := runMount(t.Context(), slot, slow); r.Code != "unavailable" {
+			t.Fatal(r)
+		}
+		smart := func() disks.Result { calls++; return disks.Result{Code: "ok"} }
+		if r := runDisk(t.Context(), slot, smart); r.Code != "unavailable" {
+			t.Fatal(r)
+		}
+		close(release)
+		synctest.Wait()
+		if r := runMount(ctx, slot, slow); r.Code != "unknown" || calls != 1 {
+			t.Fatal(r, calls)
+		}
+		if r := runDisk(t.Context(), slot, smart); r.Code != "ok" || calls != 2 {
+			t.Fatal(r, calls)
+		}
+		if r := runMount(t.Context(), slot, slow); r.Code != "ok" || calls != 3 {
+			t.Fatal(r, calls)
+		}
+	})
+}

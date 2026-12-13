@@ -21,16 +21,29 @@ type diskFrame struct {
 var grants = disks.Grants{}
 var diskSlot = make(chan struct{}, 1)
 
-// 设备打开和 ioctl 可能滞留在内核。超时释放主循环，原工作退出前拒绝新检测，避免积累阻塞线程。
 func runDisk(ctx context.Context, slot chan struct{}, work func() disks.Result) disks.Result {
+	return runDevice(ctx, slot, work, disks.Result{Code: "unavailable"}, disks.Result{Code: "unknown"})
+}
+func runMount(ctx context.Context, slot chan struct{}, work func() disks.MountResult) disks.MountResult {
+	return runDevice(ctx, slot, work, disks.MountResult{Code: "unavailable"}, disks.MountResult{Code: "unknown"})
+}
+
+// 内核调用可能无法取消。超时只释放主循环，检测与挂载共用的执行槽必须由原工作释放。
+func runDevice[T any](ctx context.Context, slot chan struct{}, work func() T, busy, unknown T) T {
+	if ctx.Err() != nil {
+		return unknown
+	}
 	select {
 	case slot <- struct{}{}:
 	default:
-		return disks.Result{Code: "unavailable"}
+		return busy
 	}
-	done := make(chan disks.Result, 1)
+	done := make(chan T, 1)
 	go func() {
-		r := work()
+		r := unknown
+		if ctx.Err() == nil {
+			r = work()
+		}
 		<-slot
 		done <- r
 	}()
@@ -41,7 +54,7 @@ func runDisk(ctx context.Context, slot chan struct{}, work func() disks.Result) 
 		}
 	case <-ctx.Done():
 	}
-	return disks.Result{Code: "unknown"}
+	return unknown
 }
 
 func parseDisk(b []byte, now time.Time) (diskFrame, bool) {

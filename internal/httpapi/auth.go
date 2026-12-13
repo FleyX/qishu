@@ -180,6 +180,27 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			ok("status", "ok")
 			return
+		case r.URL.Path == "/api/mounts":
+			var q disks.MountRequest
+			if !credentials(r, &q) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.Mount(ctx, token, q)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			if out.Code != "ok" && out.Code != "partial" {
+				status := 503
+				if out.Code == "unsafe" || out.Code == "changed" {
+					status = 409
+				}
+				respond(w, status, map[string]any{"error": map[string]any{"code": "fs_" + out.Code, "mounts": out}})
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
+			return
 		case r.URL.Path == "/api/tasks/editor":
 			var q auth.TaskChange
 			if !decodeBody(r, &q, 256<<10) {
@@ -538,6 +559,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/disks", handler)
 	r.Get("/api/zfs/pools", handler)
 	r.Post("/api/disks/check", handler)
+	r.Post("/api/mounts", handler)
 	r.Get("/api/tasks", handler)
 	r.Get("/api/tasks/history", handler)
 	r.Get("/api/tasks/logs", handler)

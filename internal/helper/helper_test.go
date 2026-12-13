@@ -156,3 +156,22 @@ func TestFrameRouting(t *testing.T) {
 		}
 	}
 }
+
+func TestMountFrame(t *testing.T) {
+	now := time.Now()
+	frame := func(body string) string {
+		return `{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `",` + body + `}`
+	}
+	valid := frame(`"mount":{"action":"mount","device":"sdb","path":"/mnt/group/data-1"}`)
+	if f, ok := decodeEditor([]byte(valid), now); !ok || f.Mount == nil || f.Request != nil {
+		t.Fatal("valid frame")
+	}
+	for _, payload := range []string{valid + valid, valid + strings.Repeat(" ", frameLimit), `{"mount":{"action":"list"}}`, frame(`"mount":{"action":"list"},"request":{}`), frame(`"mount":{"action":"list","command":"bad"}`), frame(`"mount":{"action":"mount","device":"sdb","path":"/srv/../etc"}`), frame(`"mount":{"action":"unmount","device":"sda","path":"/srv/data","confirmed":true}`), frame(`"mount":{"action":"force"}`)} {
+		if _, ok := decodeEditor([]byte(payload), now); ok {
+			t.Fatal("unsafe frame")
+		}
+	}
+	if _, ok := decodeEditor([]byte(valid), now.Add(2*time.Second)); ok {
+		t.Fatal("expired frame")
+	}
+}

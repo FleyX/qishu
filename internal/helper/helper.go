@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"qishu/internal/modules/disks"
 	"qishu/internal/modules/tasks"
 	"strconv"
 	"syscall"
@@ -129,9 +130,16 @@ func (e endpoint) handle(c *net.UnixConn) {
 	}
 }
 
+func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
+	var f taskFrame
+	if len(body) > frameLimit || json.Unmarshal(body, &f, json.RejectUnknownMembers(true)) != nil || !f.validAt(now) || (f.Mount == nil) == (f.Request == nil) {
+		return taskFrame{}, false
+	}
+	return f, f.Mount == nil || f.Mount.Valid()
+}
 func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
-	var frame taskFrame
-	if e.owner != 0 || json.Unmarshal(body, &frame, json.RejectUnknownMembers(true)) != nil {
+	frame, ok := decodeEditor(body, time.Now())
+	if e.owner != 0 || !ok {
 		return
 	}
 	// 账户重建后旧进程仍可能持有原 UID，禁止继续使用启动时的授权。
@@ -145,7 +153,16 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	ctx, cancel := context.WithDeadline(context.Background(), frame.Deadline)
 	defer cancel()
 	c.SetDeadline(time.Now().Add(35 * time.Second))
-	reply, _ := json.Marshal(tasks.Edit(ctx, frame.Request))
+	var result any
+	if frame.Mount != nil {
+		result = runMount(ctx, diskSlot, func() disks.MountResult { return disks.Mount(ctx, *frame.Mount, true) })
+	} else {
+		result = tasks.Edit(ctx, *frame.Request)
+	}
+	reply, _ := json.Marshal(result)
+	if len(reply) > frameLimit {
+		return
+	}
 	c.Write(reply)
 }
 

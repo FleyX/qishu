@@ -215,6 +215,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 管理员查询、预览或确认单项挂载变更。仅 code 为 ok 表示已核实。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "list" | "mount" | "unmount" | "enable" | "disable";
+                        device?: string;
+                        path?: string;
+                        version?: string;
+                        confirmed?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description 状态和操作核验结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                code: "ok" | "partial" | "unavailable" | "unsafe" | "changed" | "failed" | "unknown";
+                                version?: string;
+                                items: {
+                                    fingerprint?: string;
+                                    device: string;
+                                    type: string;
+                                    current: string;
+                                    target: string;
+                                    writable: boolean;
+                                    /** @enum {string} */
+                                    boot: "owned" | "external" | "none" | "unknown";
+                                }[] | null;
+                            };
+                        };
+                    };
+                };
+                /** @description 拒绝、冲突或结果无法核实，存在现场证据时附带状态 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                code: string;
+                                mounts?: {
+                                    /** @enum {string} */
+                                    code: "ok" | "partial" | "unavailable" | "unsafe" | "changed" | "failed" | "unknown";
+                                    version?: string;
+                                    items: {
+                                        fingerprint?: string;
+                                        device: string;
+                                        type: string;
+                                        current: string;
+                                        target: string;
+                                        writable: boolean;
+                                        /** @enum {string} */
+                                        boot: "owned" | "external" | "none" | "unknown";
+                                    }[] | null;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/disks": {
         parameters: {
             query?: never;

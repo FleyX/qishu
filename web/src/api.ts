@@ -4,6 +4,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly report?: paths["/api/tasks/editor"]["post"]["responses"]["default"]["content"]["application/json"]["error"]["report"],
+    readonly mounts?: paths["/api/mounts"]["post"]["responses"]["default"]["content"]["application/json"]["error"]["mounts"],
   ) {
     super(code);
   }
@@ -18,6 +19,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       res.status,
       body?.error?.code ?? "invalid_response",
       body?.error?.report,
+      body?.error?.mounts,
     );
   return body.data;
 }

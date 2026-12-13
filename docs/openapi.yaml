@@ -113,6 +113,66 @@ paths:
                                   write: { type: integer }
                                   checksum: { type: integer }
         default: *error
+  /api/mounts:
+    post:
+      security: *session
+      description: 管理员查询、预览或确认单项挂载变更。仅 code 为 ok 表示已核实。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [list, mount, unmount, enable, disable] }
+                device: { type: string }
+                path: { type: string }
+                version: { type: string }
+                confirmed: { type: boolean }
+      responses:
+        '200':
+          description: 状态和操作核验结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: &mountReport
+                    type: object
+                    required: [code, items]
+                    properties:
+                      code: { type: string, enum: [ok, partial, unavailable, unsafe, changed, failed, unknown] }
+                      version: { type: string }
+                      items:
+                        type: array
+                        nullable: true
+                        items:
+                          type: object
+                          required: [device, type, current, boot, target, writable]
+                          properties:
+                            fingerprint: { type: string }
+                            device: { type: string }
+                            type: { type: string }
+                            current: { type: string }
+                            target: { type: string }
+                            writable: { type: boolean }
+                            boot: { type: string, enum: [owned, external, none, unknown] }
+        default:
+          description: 拒绝、冲突或结果无法核实，存在现场证据时附带状态
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string }
+                      mounts: *mountReport
   /api/disks:
     get:
       security: *session

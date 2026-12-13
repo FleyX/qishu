@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"qishu/internal/modules/disks"
 	"qishu/internal/modules/tasks"
 	"time"
 )
@@ -57,12 +58,18 @@ const taskTimeout = 20 * time.Second
 const frameLimit = 256 << 10
 
 type taskFrame struct {
-	Request  tasks.Request `json:"request"`
-	Deadline time.Time     `json:"deadline"`
+	Mount    *disks.MountRequest `json:"mount,omitempty"`
+	Request  *tasks.Request      `json:"request"`
+	Deadline time.Time           `json:"deadline"`
 }
 
 func Task(ctx context.Context, q tasks.Request) tasks.Result {
-	unavailable := tasks.Result{Code: "unavailable"}
+	return exchange(ctx, taskFrame{Request: &q}, tasks.Result{Code: "unavailable"}, q.Action == "save" || q.Action == "import" || q.ControlChange(), func(r *tasks.Result) *string { return &r.Code })
+}
+func Mount(ctx context.Context, q disks.MountRequest) disks.MountResult {
+	return exchange(ctx, taskFrame{Mount: &q}, disks.MountResult{Code: "unavailable"}, q.Confirmed, func(r *disks.MountResult) *string { return &r.Code })
+}
+func exchange[T any](ctx context.Context, frame taskFrame, unavailable T, change bool, code func(*T) *string) T {
 	conn, e := (&net.Dialer{Timeout: timeout}).DialContext(ctx, "unix", socket)
 	if e != nil {
 		return unavailable
@@ -76,19 +83,20 @@ func Task(ctx context.Context, q tasks.Request) tasks.Result {
 	if limit, ok := ctx.Deadline(); ok && limit.Before(deadline) {
 		deadline = limit
 	}
-	body, e := json.Marshal(taskFrame{q, deadline})
+	frame.Deadline = deadline
+	body, e := json.Marshal(frame)
 	if e != nil || len(body) > frameLimit {
 		return unavailable
 	}
-	if q.Action == "save" || q.Action == "import" || q.ControlChange() {
-		unavailable.Code = "unknown"
+	if change {
+		*code(&unavailable) = "unknown"
 	}
 	if _, e = c.Write(body); e != nil || c.CloseWrite() != nil {
 		return unavailable
 	}
 	b, e := io.ReadAll(io.LimitReader(c, frameLimit+1))
-	var r tasks.Result
-	if e != nil || len(b) > frameLimit || json.Unmarshal(b, &r) != nil || r.Code == "" {
+	var r T
+	if e != nil || len(b) > frameLimit || json.Unmarshal(b, &r) != nil || *code(&r) == "" {
 		return unavailable
 	}
 	return r

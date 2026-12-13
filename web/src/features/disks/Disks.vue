@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Check from "./Check.vue";
 import Health from "./Health.vue";
+import Mounts from "./Mounts.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ElButton } from "element-plus";
@@ -169,6 +170,7 @@ function capacity(n?: number) {
         }}</RouterLink>
       </div>
     </template>
+    <Mounts v-if="admin && data?.mode === 'native' && !error" />
   </section>
 </template>
 <style scoped>

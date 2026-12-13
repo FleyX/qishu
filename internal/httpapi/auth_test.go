@@ -196,6 +196,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	checkDisk := `{"name":"sda","fingerprint":"` + strings.Repeat("a", 64) + `","confirmed":true,"ticket":"fake"}`
 	call("disks/check", checkDisk, 200, "unavailable")
 	call("disks/check", `{"confirmed":true}`, 400, "invalid_request")
+	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/../etc"}`, 400, "invalid_request")
+	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/data","confirmed":true}`, 400, "invalid_request")
+	call("mounts", `{"action":"list","command":"bad"}`, 400, "invalid_request")
 	call("monitor", "", 200, "network")
 	const changeSampling = `{"previous":{"retentionDays":365,"historyDisabled":false,"activeSeconds":5,"idleSeconds":60},"policy":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120}}`
 	call("monitor", changeSampling, 200, "ok")
@@ -345,6 +348,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("disks?admin=true", "", 400, "invalid_request")
 	call("disks/check", checkDisk, 403, "forbidden")
 	call("disks", "{}", 405, "method_not_allowed")
+	call("mounts", `{"action":"list"}`, 403, "forbidden")
+	call("mounts", `{"action":"unmount","device":"sdb","path":"/mnt/data","confirmed":true,"version":"`+strings.Repeat("1", 64)+`"}`, 403, "forbidden")
 	call("tasks", "", 200, "upcoming")
 	if strings.Contains(call(history, "", 200, "unknown"), "progress") {
 		t.Fatal("log leaked")
