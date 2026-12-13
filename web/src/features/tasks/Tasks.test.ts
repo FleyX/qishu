@@ -201,6 +201,9 @@ it.each(["admin", "reader"])(
       await reload(
         response([{ ...row, name: "qishu-demo.timer", owner: "managed" }, row]),
       );
+      expect(
+        page.find('a[href="/tasks?control=qishu-demo.timer"]').exists(),
+      ).toBe(role === "admin");
       expect(page.find('a[href="/tasks?editor="]').exists()).toBe(
         role === "admin",
       );
@@ -245,7 +248,6 @@ it.each(["admin", "reader"])(
     }
   },
 );
-
 it.each([[], ["tester"]].map((users) => ({ users })))(
   "protects root recovery with accounts $users",
   async ({ users }) => {
@@ -313,3 +315,108 @@ it("translates the restore audit action", () => {
   for (const locale of ["zh-CN", "en"] as const)
     expect(i18n.global.te("restoreTask", locale)).toBe(true);
 });
+it("cancels deletion locally and clears control details on revocation", async () => {
+  const { page, fetch, router, close } = await setup(false, "admin");
+  try {
+    await flushPromises();
+    const actions: string[] = [];
+    fetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/csrf")
+        return Response.json({ data: { csrf: "test" } });
+      if (path !== "/api/tasks/editor")
+        return new Response(null, { status: 503 });
+      const body = JSON.parse(String(init?.body));
+      actions.push(body.action);
+      if (actions.length > 1)
+        return Response.json({ error: { code: "forbidden" } }, { status: 403 });
+      return Response.json({
+        data: {
+          code: "ok",
+          draft: { revision: "base" },
+          control: {
+            user: "tester",
+            enabled: false,
+            running: false,
+            invocation: "",
+            dependencies: [],
+          },
+        },
+      });
+    });
+    await router.push("/tasks?control=qishu-demo.timer");
+    await flushPromises();
+    async function click(k: string) {
+      await page
+        .findAll("button")
+        .find((b) => b.text() === i18n.global.t(k))!
+        .trigger("click");
+      await flushPromises();
+    }
+    await click("control_delete");
+    expect(page.text()).toContain(i18n.global.t("taskImpact_delete"));
+    await click("cancel");
+    expect(actions).toEqual(["inspect"]);
+    await click("control_enable");
+    await click("confirm");
+    expect(actions).toEqual(["inspect", "enable"]);
+    expect(page.text()).not.toContain("tester");
+    expect(page.text()).toContain(i18n.global.t("forbidden"));
+  } finally {
+    close();
+  }
+});
+
+it.each(["run", "enable"])(
+  "reauthenticates root %s only for the confirmed target",
+  async (action) => {
+    const { page, fetch, router, close } = await setup(false, "admin");
+    const name = "qishu-demo.timer";
+    try {
+      await flushPromises();
+      const requests: Record<string, unknown>[] = [];
+      fetch.mockImplementation(async (path: string, init?: RequestInit) => {
+        if (path === "/api/csrf")
+          return Response.json({ data: { csrf: "test" } });
+        if (path !== "/api/tasks/editor")
+          return new Response(null, { status: 503 });
+        requests.push(JSON.parse(String(init?.body)));
+        return Response.json({
+          data: {
+            code: "ok",
+            draft: { revision: "base" },
+            control: {
+              user: "root",
+              enabled: false,
+              running: false,
+              invocation: "",
+              dependencies: [],
+            },
+          },
+        });
+      });
+      await router.push("/tasks?control=" + name);
+      await flushPromises();
+      const button = (key: string) =>
+        page.findAll("button").find((b) => b.text() === i18n.global.t(key))!;
+      await button("control_" + action).trigger("click");
+      await page.get("input[type=password]").setValue("synthetic");
+      expect(button("confirm").attributes("disabled")).toBeDefined();
+      await page.get("input[type=text]").setValue(name);
+      await button("confirm").trigger("click");
+      await flushPromises();
+      expect(requests.map((q) => q.action)).toEqual([
+        "inspect",
+        action,
+        "inspect",
+      ]);
+      expect(requests[1]).toMatchObject({
+        confirmName: name,
+        password: "synthetic",
+        draft: { name, user: "" },
+      });
+      expect(requests[2]).not.toHaveProperty("password");
+    } finally {
+      close();
+    }
+  },
+);

@@ -42,6 +42,7 @@ type Result struct {
 	Zone           string   `json:"zone"`
 	Times          []string `json:"times"`
 	Draft          Draft    `json:"draft"`
+	Control        *Control `json:"control,omitempty"`
 }
 
 var (

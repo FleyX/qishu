@@ -259,6 +259,29 @@ export const i18n = createI18n({
       taskError: "定时器读取失败，请检查系统总线和 systemd 后重试。",
       noUpcoming: "暂无近期任务",
       noTasks: "暂无系统级定时器",
+      taskControl: "执行控制",
+      controlOn: "调度已启用",
+      controlOff: "调度已停用",
+      controlIdle: "当前无执行",
+      controlDeps: "额外关联单元",
+      controlNone: "未发现",
+      controlBlocked: "存在额外依赖，请先在主机核对。当前只读。",
+      control_enable: "启用调度",
+      control_disable: "停用调度",
+      control_run: "手动运行",
+      control_stop: "停止本次执行",
+      control_delete: "删除任务",
+      taskImpact_enable:
+        "启动定时器并开机启用。开机计划或补执行可能立即运行脚本。",
+      taskImpact_disable:
+        "停止定时器并取消开机启用。正在运行的脚本会继续执行。",
+      taskImpact_run: "立即按上述普通用户身份运行脚本一次，保留调度设置。",
+      taskImpact_stop:
+        "向上述执行的主进程发送终止信号。未完成的写入可能留下部分数据，原生服务可能标记为失败。未来计划保持不变。",
+      taskImpact_delete:
+        "停止调度，移除同名 .timer 和 .service 配置及启用链接。保留脚本、外部引用文件和历史，不恢复其他调度。",
+      controlStarted: "已核实服务启动，请在执行历史查看结果。",
+      controlDone: "已核实操作结果。",
       newTask: "新建计划任务",
       taskEditor: "编辑计划任务",
       editor_retain: "保留版本数（1–100，含现行脚本，保存后裁剪）",
@@ -274,11 +297,11 @@ export const i18n = createI18n({
         "涉及 root 权限，可控制整个系统。请核对脚本、身份和目标 {name}。",
       editor_target: "输入完整任务名确认",
       editor_password: "当前面板密码",
-      editor_restore: "恢复并启用",
+      editor_restore: "恢复版本",
       editor_cleanup: "任务已保存。旧脚本未全部清理，请核查权限及摘要。",
       restoreTask: "恢复任务脚本",
       editor_selectUser: "请选择运行身份",
-      saveTask: "保存并启用",
+      saveTask: "保存计划任务",
       editor_user: "运行用户",
       editor_groups:
         "脚本会继承所选用户的附加组权限。请先核对该用户可访问的资源。",
@@ -301,8 +324,9 @@ export const i18n = createI18n({
       editor_ref: "引用已有脚本（仅使用，不改写）",
       editor_path: "脚本路径",
       editor_shell: "Shell 脚本（/bin/sh，最多 32 KiB）",
-      editor_confirm: "确认按上述计划以 {user} 身份运行脚本并开机启用",
-      editor_saved: "已核实任务配置和运行身份，调度已启用。",
+      editor_confirm:
+        "确认以 {user} 身份运行脚本。新建时启用调度，编辑和恢复保留原启停状态。",
+      editor_saved: "已核实任务配置和运行身份。",
       editor_invalid:
         "名称须为 qishu- 加小写字母开头的英文小写字母、数字或下划线（最多 40 位），以 .timer 结尾。",
       editor_unavailable: "无法访问 Helper，请检查服务并重试。",
@@ -716,6 +740,32 @@ export const i18n = createI18n({
         "Could not read timers. Check the system bus and systemd, then retry.",
       noUpcoming: "No upcoming tasks",
       noTasks: "No system timers",
+      taskControl: "Execution controls",
+      controlOn: "Schedule enabled",
+      controlOff: "Schedule disabled",
+      controlIdle: "No current run",
+      controlDeps: "Additional associated units",
+      controlNone: "None detected",
+      controlBlocked:
+        "Review extra dependencies on the host. Controls are read-only.",
+      control_enable: "Enable schedule",
+      control_disable: "Disable schedule",
+      control_run: "Run now",
+      control_stop: "Stop this run",
+      control_delete: "Delete task",
+      taskImpact_enable:
+        "Start the timer and enable it at boot. Boot schedules or catch-up may run immediately.",
+      taskImpact_disable:
+        "Stop the timer and disable it at boot. Any running script will continue.",
+      taskImpact_run:
+        "Run once as the user above. Keep the schedule unchanged.",
+      taskImpact_stop:
+        "Send a termination signal to the main process of this run. Writes may be incomplete and systemd may report failure. Future schedules remain unchanged.",
+      taskImpact_delete:
+        "Stop scheduling and remove the matching .timer, .service and enablement link. Keep scripts, external files and history. Other schedules will stay unchanged.",
+      controlStarted:
+        "Service start verified. Check run history for the outcome.",
+      controlDone: "Operation verified.",
       newTask: "New scheduled task",
       taskEditor: "Edit scheduled task",
       editor_retain:
@@ -732,12 +782,12 @@ export const i18n = createI18n({
         "Root access allows full control of the system. Review the script, account and target {name}.",
       editor_target: "Type the full timer name to confirm",
       editor_password: "Current panel password",
-      editor_restore: "Restore and enable",
+      editor_restore: "Restore version",
       editor_cleanup:
         "Task saved. Some expired scripts remain. Check permissions and digests.",
       restoreTask: "Restore task script",
       editor_selectUser: "Select a run-as user",
-      saveTask: "Save and enable",
+      saveTask: "Save task",
       editor_user: "Run as",
       editor_groups:
         "The script inherits the user’s supplementary group permissions. Check which resources this user can access.",
@@ -761,8 +811,8 @@ export const i18n = createI18n({
       editor_path: "Script path",
       editor_shell: "Shell script (/bin/sh, up to 32 KiB)",
       editor_confirm:
-        "Run this script as {user} on this schedule and enable it at boot",
-      editor_saved: "Configuration and identity verified. Schedule enabled.",
+        "Run as {user}. New schedules start enabled. Editing and restoring keep the current schedule state.",
+      editor_saved: "Configuration and identity verified.",
       editor_invalid:
         "Use qishu- followed by up to 40 lowercase letters, digits or underscores starting with a letter, then .timer.",
       editor_unavailable: "Check the Helper service and retry.",

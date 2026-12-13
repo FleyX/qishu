@@ -590,7 +590,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "open" | "preview" | "compare" | "save";
+                        action: "open" | "preview" | "compare" | "save" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete";
                         version?: string;
                         confirmName?: string;
                         password?: string;
@@ -622,6 +622,13 @@ export interface paths {
                                 /** @enum {string} */
                                 code: "ok";
                                 cleanupPending?: boolean;
+                                control?: {
+                                    enabled: boolean;
+                                    running: boolean;
+                                    invocation: string;
+                                    dependencies: string[];
+                                    user: string;
+                                };
                                 draft: {
                                     name: string;
                                     user: string;

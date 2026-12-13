@@ -211,7 +211,7 @@ paths:
               type: object
               required: [action, draft, confirmed]
               properties:
-                action: { type: string, enum: [open, preview, compare, save] }
+                action: { type: string, enum: [open, preview, compare, save, inspect, enable, disable, run, stop, delete] }
                 version: { type: string }
                 confirmName: { type: string }
                 password: { type: string, writeOnly: true }
@@ -245,6 +245,15 @@ paths:
                     properties:
                       code: { type: string, enum: [ok] }
                       cleanupPending: { type: boolean }
+                      control:
+                        type: object
+                        required: [enabled, running, invocation, dependencies, user]
+                        properties:
+                          enabled: { type: boolean }
+                          running: { type: boolean }
+                          invocation: { type: string }
+                          dependencies: { type: array, items: { type: string } }
+                          user: { type: string }
                       draft: *draft
                       users: { type: array, items: { type: string } }
                       zone: { type: string }

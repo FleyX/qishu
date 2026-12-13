@@ -16,11 +16,12 @@ import (
 )
 
 type Run struct {
-	ID     string `json:"id"`
-	Start  int64  `json:"start,omitempty"`
-	End    int64  `json:"end,omitempty"`
-	Result string `json:"result"`
-	Exit   *int64 `json:"exit,omitempty"`
+	signalFailure bool
+	ID            string `json:"id"`
+	Start         int64  `json:"start,omitempty"`
+	End           int64  `json:"end,omitempty"`
+	Result        string `json:"result"`
+	Exit          *int64 `json:"exit,omitempty"`
 }
 type Line struct {
 	At   int64  `json:"at"`
@@ -87,9 +88,10 @@ func ReadEvidence(ctx context.Context, timer, id string) (Evidence, error) {
 	}
 	out.Service = service
 	runs := map[string]*Run{}
+	stops := map[string]bool{}
 	args := []string{"--system", "--no-pager", "--quiet", "-o", "json"}
 	if id == "" {
-		args = append(args, "-n", "4000", "--output-fields=_PID,UNIT,INVOCATION_ID,MESSAGE_ID,COMMAND,EXIT_CODE,EXIT_STATUS,JOB_TYPE,JOB_RESULT,UNIT_RESULT", "_PID=1", "UNIT="+service)
+		args = append(args, "-n", "4000", "--output-fields=_PID,UNIT,INVOCATION_ID,MESSAGE_ID,COMMAND,EXIT_CODE,EXIT_STATUS,JOB_TYPE,JOB_RESULT,UNIT_RESULT,_UID,_SYSTEMD_UNIT,_TRANSPORT,QISHU_STOP_SERVICE,QISHU_STOP_ID", "_PID=1", "UNIT="+service, "+", "_UID=0", "_SYSTEMD_UNIT=qishu-helper.service", "_TRANSPORT=journal", "QISHU_STOP_SERVICE="+service)
 	} else {
 		args = append(args, "-n", "200", "--output-fields=_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID,MESSAGE", "_SYSTEMD_UNIT="+service, "_SYSTEMD_INVOCATION_ID="+id)
 	}
@@ -103,6 +105,10 @@ func ReadEvidence(ctx context.Context, timer, id string) (Evidence, error) {
 			if m["_SYSTEMD_UNIT"] == service && m["_SYSTEMD_INVOCATION_ID"] == id {
 				out.Lines = append(out.Lines, Line{at / 1000, redact(field(m, "MESSAGE"))})
 			}
+			return
+		}
+		if key := stopID(service, m); key != "" {
+			stops[key] = true
 			return
 		}
 		if m["_PID"] != "1" || m["UNIT"] != service {
@@ -148,6 +154,7 @@ func ReadEvidence(ctx context.Context, timer, id string) (Evidence, error) {
 			}
 		}
 		for _, r := range runs {
+			r.applyStop(stops[r.ID])
 			if r.Start != 0 || r.End != 0 {
 				out.Runs = append(out.Runs, *r)
 			} else {
@@ -160,6 +167,20 @@ func ReadEvidence(ctx context.Context, timer, id string) (Evidence, error) {
 	}
 	return out, nil
 }
+func stopID(service string, m map[string]any) string {
+	id := field(m, "QISHU_STOP_ID")
+	if m["_UID"] == "0" && m["_SYSTEMD_UNIT"] == "qishu-helper.service" && m["_TRANSPORT"] == "journal" && m["QISHU_STOP_SERVICE"] == service && invocation.MatchString(id) {
+		return id
+	}
+	return ""
+}
+
+func (r *Run) applyStop(confirmed bool) {
+	if confirmed && r.Result == "failed" && r.Exit == nil && r.signalFailure {
+		r.Result = "stopped"
+	}
+}
+
 func field(m map[string]any, k string) string { s, _ := m[k].(string); return s }
 func (r *Run) event(m map[string]any, at int64) {
 	switch m["MESSAGE_ID"] {
@@ -178,6 +199,7 @@ func (r *Run) event(m map[string]any, at int64) {
 		}
 	case "d9b373ed55a64feb8242e02dbe79a49c":
 		if r.Result != "stopped" {
+			r.signalFailure = m["UNIT_RESULT"] == "signal"
 			r.Result = "failed"
 			r.End = at
 		}

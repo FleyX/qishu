@@ -9,7 +9,18 @@ import (
 	"time"
 )
 
+// 调度状态不写入单元元数据，但外部启停应使编辑和恢复的旧基线失效。
+func editRevision(d Draft, disabled bool) string {
+	if disabled {
+		return hash("disabled:" + d.Revision)
+	}
+	return d.Revision
+}
+
 func Edit(ctx context.Context, q Request) Result {
+	if q.Action == "inspect" || q.ControlChange() {
+		return control(ctx, q)
+	}
 	d := q.Draft
 	if q.Action == "preview" {
 		return preview(ctx, d)
@@ -40,9 +51,11 @@ func Edit(ctx context.Context, q Request) Result {
 			if issue != "" {
 				return Result{Code: issue}
 			}
-			if !verified(ctx, current, true) {
+			c, _ := inspect(ctx, current)
+			if c == nil || len(c.Dependencies) > 0 {
 				return Result{Code: "conflict"}
 			}
+			current.Revision = editRevision(current, !c.Enabled)
 			if q.Action == "compare" {
 				if d.Revision != current.Revision {
 					return Result{Code: "conflict"}
@@ -59,13 +72,19 @@ func Edit(ctx context.Context, q Request) Result {
 		return r
 	}
 	old := Draft{}
+	disabled := false
 	if d.Revision != "" {
 		var issue string
 		old, issue = readDraft(d.Name, users)
 		if issue != "" {
 			return Result{Code: issue}
 		}
-		if old.Revision != d.Revision || !verified(ctx, old, true) {
+		c, _ := inspect(ctx, old)
+		if c == nil || c.Running || len(c.Dependencies) > 0 {
+			return Result{Code: "conflict"}
+		}
+		disabled = !c.Enabled
+		if editRevision(old, disabled) != d.Revision {
 			return Result{Code: "conflict"}
 		}
 	} else {
@@ -109,9 +128,10 @@ func Edit(ctx context.Context, q Request) Result {
 		return Result{Code: "script"}
 	}
 	d.Revision = revision(d, users[d.User], ext+scriptIdentity(d))
-	r.Code = publish(ctx, &d, old, users)
+	r.Code = publish(ctx, &d, old, users, disabled)
 	if r.Code == "ok" {
 		r.Draft = d
+		r.Draft.Revision = editRevision(d, disabled)
 		for _, id := range expired {
 			if _, ok := selected(old, id); !ok || os.Remove(versionPath(old.Name, id)) != nil {
 				r.CleanupPending = true
@@ -122,7 +142,7 @@ func Edit(ctx context.Context, q Request) Result {
 }
 
 func show(ctx context.Context, n string) map[string]string {
-	out, ok := run(ctx, "systemctl", "show", "--all", "-p", "Job,MainPID,ControlPID,Id,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,UnitFileState,Unit,User,Group,Persistent,TimersCalendar,TimersMonotonic,ExecStart", n)
+	out, ok := run(ctx, "systemctl", "show", "--all", "-p", "InvocationID,ControlGroup,Result,ExecMainCode,ExecMainStatus,ExecMainStartTimestampMonotonic,RequiredBy,WantedBy,BoundBy,ConsistsOf,TriggeredBy,PropagatesStopTo,OnSuccess,OnFailure,Job,MainPID,ControlPID,Id,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,UnitFileState,Unit,User,Group,Persistent,TimersCalendar,TimersMonotonic,ExecStart", n)
 	p := map[string]string{}
 	if !ok {
 		return p
@@ -134,12 +154,15 @@ func show(ctx context.Context, n string) map[string]string {
 	return p
 }
 func verified(ctx context.Context, d Draft, active bool) bool {
+	return matches(ctx, d, active, show(ctx, d.Name), show(ctx, d.service()))
+}
+func matches(ctx context.Context, d Draft, active bool, timer, service map[string]string) bool {
 	users := accounts()
 	current, issue := readDraft(d.Name, users)
-	if issue != "" || current != d {
+	if ctx.Err() != nil || issue != "" || current != d {
 		return false
 	}
-	timer, service := show(ctx, d.Name), show(ctx, d.service())
+
 	for n, p := range map[string]map[string]string{d.Name: timer, d.service(): service} {
 		if p["Id"] != n || p["LoadState"] != "loaded" || p["FragmentPath"] != units+n || p["NeedDaemonReload"] != "no" || p["DropInPaths"] != "" {
 			return false
@@ -164,7 +187,7 @@ func idle(p map[string]string) bool {
 	return known && job == "" && (p["ActiveState"] == "inactive" || p["ActiveState"] == "failed") && p["MainPID"] == "0" && p["ControlPID"] == "0"
 }
 
-func publish(ctx context.Context, next *Draft, old Draft, users map[string]string) (result string) {
+func publish(ctx context.Context, next *Draft, old Draft, users map[string]string, disabled bool) (result string) {
 	d := *next
 	const wants = units + "timers.target.wants"
 	link := wants + "/" + d.Name
@@ -184,16 +207,18 @@ func publish(ctx context.Context, next *Draft, old Draft, users map[string]strin
 	}
 	previous := files{}
 	if old.Name != "" {
-		target, e := os.Readlink(link)
-		if e != nil || target != units+d.Name || !idle(show(ctx, d.service())) {
+		if disabled && !absent(link) || !disabled && !linked(d) || !idle(show(ctx, d.service())) {
 			return "conflict"
 		}
 		previous = old.render(users[old.User])
 	} else if !absent(link) {
 		return "conflict"
 	}
-	if old.Name != "" && !verified(ctx, old, true) {
-		return "conflict"
+	if old.Name != "" {
+		c, _ := inspect(ctx, old)
+		if c == nil || c.Enabled == disabled || c.Running || len(c.Dependencies) > 0 {
+			return "conflict"
+		}
 	}
 	var staged os.FileInfo
 	if d.Reference == "" {
@@ -265,8 +290,14 @@ func publish(ctx context.Context, next *Draft, old Draft, users map[string]strin
 			return
 		}
 		if old.Name != "" {
-			if !verified(ctx, old, false) || !ctl("start", old.Name) || !verified(ctx, old, true) {
+			if !verified(ctx, old, false) || !disabled && (!ctl("start", old.Name) || !verified(ctx, old, true)) {
 				return
+			}
+			if disabled {
+				c, _ := inspect(ctx, old)
+				if c == nil || c.Enabled {
+					return
+				}
 			}
 			if staged != nil && !idle(show(ctx, d.service())) {
 				return
@@ -300,6 +331,13 @@ func publish(ctx context.Context, next *Draft, old Draft, users map[string]strin
 	// 启用前先核对已加载的实际配置，拒绝隐式覆盖和额外配置。
 	if !ctl("daemon-reload") || !verified(ctx, d, false) {
 		return "failed"
+	}
+	if disabled {
+		c, _ := inspect(ctx, d)
+		if c == nil || c.Enabled || c.Running || len(c.Dependencies) > 0 {
+			return "failed"
+		}
+		return "ok"
 	}
 	if old.Name == "" {
 		if os.Symlink(units+d.Name, link) != nil {

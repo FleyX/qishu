@@ -5,6 +5,7 @@ import { useRoute } from "vue-router";
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
 import Editor from "./Editor.vue";
+import Control from "./Control.vue";
 import { useQueryClient, useQuery } from "@tanstack/vue-query";
 import { ApiError, request } from "../../api";
 import type { paths } from "../../openapi";
@@ -85,6 +86,11 @@ function next(task: Task) {
     :timer="route.query.timer"
     :key="route.query.timer"
   />
+  <Control
+    v-else-if="admin && typeof route?.query.control === 'string'"
+    :key="route.query.control"
+    :name="route.query.control"
+  />
   <Editor
     v-else-if="admin && typeof route?.query.editor === 'string'"
     :key="route.query.editor"
@@ -139,6 +145,14 @@ function next(task: Task) {
               >
               <template v-else>{{ item.name }}</template>
               <template v-if="route">
+                <RouterLink
+                  v-if="
+                    admin && data.mode === 'native' && item.owner === 'managed'
+                  "
+                  :to="{ query: { control: item.name } }"
+                >
+                  · {{ t("taskControl") }}</RouterLink
+                >
                 ·
                 <RouterLink
                   :to="{ query: { page: route.query.page, timer: item.name } }"
