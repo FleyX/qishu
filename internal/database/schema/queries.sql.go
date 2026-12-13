@@ -440,6 +440,22 @@ func (q *Queries) RevokeAll(ctx context.Context, accountID int64) error {
 	return err
 }
 
+const sampling = `-- name: Sampling :one
+SELECT active_seconds, idle_seconds FROM sampling_policy WHERE id = 1
+`
+
+type SamplingRow struct {
+	ActiveSeconds int64
+	IdleSeconds   int64
+}
+
+func (q *Queries) Sampling(ctx context.Context) (SamplingRow, error) {
+	row := q.db.QueryRowContext(ctx, sampling)
+	var i SamplingRow
+	err := row.Scan(&i.ActiveSeconds, &i.IdleSeconds)
+	return i, err
+}
+
 const scanStatus = `-- name: ScanStatus :one
 SELECT status FROM operations WHERE kind = 'scan' AND id = ?
 `
@@ -512,6 +528,21 @@ func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setSampling = `-- name: SetSampling :exec
+INSERT INTO sampling_policy (id, active_seconds, idle_seconds) VALUES (1, ?, ?)
+ON CONFLICT(id) DO UPDATE SET active_seconds = excluded.active_seconds, idle_seconds = excluded.idle_seconds
+`
+
+type SetSamplingParams struct {
+	ActiveSeconds int64
+	IdleSeconds   int64
+}
+
+func (q *Queries) SetSampling(ctx context.Context, arg SetSamplingParams) error {
+	_, err := q.db.ExecContext(ctx, setSampling, arg.ActiveSeconds, arg.IdleSeconds)
+	return err
 }
 
 const startScan = `-- name: StartScan :exec

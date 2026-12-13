@@ -124,6 +124,27 @@ paths:
         '429': *error
         default: *error
   /api/monitor:
+    post:
+      security: *session
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [previous, policy]
+              properties:
+                previous: &sampling
+                  type: object
+                  required: [activeSeconds, idleSeconds]
+                  properties:
+                    activeSeconds: { type: integer, minimum: 5, maximum: 30 }
+                    idleSeconds: { type: integer, minimum: 60, maximum: 600 }
+                policy: *sampling
+      responses:
+        '200': *ok
+        default: *error
     get:
       security: *session
       responses:
@@ -137,12 +158,24 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [mode, cores, points]
+                    required: [mode, cores, points, policy, sensors]
                     properties:
                       mode: { type: string, enum: [mock, native] }
                       host: { type: string }
                       kernel: { type: string }
                       uptime: { type: integer }
+                      policy: *sampling
+                      sensors:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, state]
+                          properties:
+                            name: { type: string }
+                            state: { type: string, enum: [ok, sleeping, unknown, failed] }
+                            celsius: { type: number }
+                            at: { type: integer }
+                            alarm: { type: boolean }
                       cores:
                         type: array
                         items:

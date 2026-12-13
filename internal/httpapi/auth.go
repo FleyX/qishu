@@ -62,11 +62,7 @@ func authError(w http.ResponseWriter, err error) {
 	}
 }
 
-func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
-	var live *monitor.Sampler
-	if scanner != nil {
-		live = monitor.New(scanner.Mode())
-	}
+func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s == nil {
@@ -119,6 +115,22 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 		}
 		source := addr.Addr().WithZone("").Unmap().String()
 		switch {
+		case r.URL.Path == "/api/monitor" && r.Method == "POST":
+			var m auth.SamplingChange
+			if !credentials(r, &m) {
+				authError(w, auth.Invalid)
+				return
+			}
+			if live == nil {
+				failure(w, 503, "unavailable")
+				return
+			}
+			if err = s.ChangeSampling(ctx, token, live, m); err != nil {
+				authError(w, err)
+				return
+			}
+			ok("status", "ok")
+			return
 		case r.URL.Path == "/api/navigation":
 			if r.Method == "GET" {
 				data, err := s.Navigation(ctx, token)
@@ -315,6 +327,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 	r.Get("/api/operations", handler)
 	r.Post("/api/operations/{id}/cancel", handler)
 	r.Get("/api/monitor", handler)
+	r.Post("/api/monitor", handler)
 	r.Get("/api/environment", handler)
 	r.Post("/api/environment", handler)
 	r.Get("/api/accounts", handler)

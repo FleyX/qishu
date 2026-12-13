@@ -31,16 +31,20 @@ type Point struct {
 	Load    []float64 `json:"load,omitempty"`
 }
 type Snapshot struct {
-	Mode   string  `json:"mode"`
-	Host   string  `json:"host,omitempty"`
-	Kernel string  `json:"kernel,omitempty"`
-	Uptime *int64  `json:"uptime,omitempty"`
-	Memory *Memory `json:"memory,omitempty"`
-	Cores  []Core  `json:"cores"`
-	Points []Point `json:"points"`
+	Policy  Policy   `json:"policy"`
+	Sensors []Sensor `json:"sensors"`
+	Mode    string   `json:"mode"`
+	Host    string   `json:"host,omitempty"`
+	Kernel  string   `json:"kernel,omitempty"`
+	Uptime  *int64   `json:"uptime,omitempty"`
+	Memory  *Memory  `json:"memory,omitempty"`
+	Cores   []Core   `json:"cores"`
+	Points  []Point  `json:"points"`
 }
 type ticks [8]uint64
 type Sampler struct {
+	policy   Policy
+	changed  chan struct{}
 	mu       sync.Mutex
 	proc     fs.FS
 	sys      fs.FS
@@ -51,7 +55,7 @@ type Sampler struct {
 }
 
 func New(mode string) *Sampler {
-	return &Sampler{mode: mode, proc: os.DirFS("/proc"), sys: os.DirFS("/sys")}
+	return &Sampler{policy: DefaultPolicy(), changed: make(chan struct{}, 1), mode: mode, proc: os.DirFS("/proc"), sys: systemFS{os.DirFS("/sys")}}
 }
 
 func (s *Sampler) Read(ctx context.Context) (Snapshot, error) {
@@ -64,18 +68,22 @@ func (s *Sampler) Read(ctx context.Context) (Snapshot, error) {
 }
 
 func (s *Sampler) sample(now int64) Snapshot {
+	return s.collect(now, s.policy.Active)
+}
+
+func (s *Sampler) collect(now, interval int64) Snapshot {
 	history := s.last.Points
 	var seconds float64
 	if n := len(history); n > 0 {
 		delta := now - history[n-1].At
 		// 合并多窗口请求。长时间无人查看后重新建立基线，避免跨缺口计算平均值。
-		if delta >= 0 && delta < 4000 {
+		if delta >= 0 && delta < s.policy.Active*1000 {
 			return s.last
 		}
 		if delta < 0 {
 			history = nil
 		}
-		if delta < 0 || delta > 10000 {
+		if delta < 0 || delta > interval*2000 {
 			s.previous = nil
 		} else {
 			seconds = float64(delta) / 1000
@@ -84,7 +92,7 @@ func (s *Sampler) sample(now int64) Snapshot {
 			history = history[1:]
 		}
 	}
-	v := Snapshot{Mode: s.mode, Cores: []Core{}}
+	v := Snapshot{Policy: s.policy, Sensors: []Sensor{}, Mode: s.mode, Cores: []Core{}}
 	p := Point{At: now}
 	switch s.mode {
 	case "native":
@@ -92,6 +100,7 @@ func (s *Sampler) sample(now int64) Snapshot {
 		p.Network = s.devices("class/net", seconds, baseline)
 		p.Disks = s.devices("block", seconds, baseline)
 		s.counters = baseline
+		v.Sensors = s.sensors(now, p.Disks)
 		read := func(name string) string {
 			b, err := fs.ReadFile(s.proc, name)
 			if err != nil {
@@ -127,6 +136,7 @@ func (s *Sampler) sample(now int64) Snapshot {
 		}
 		s.previous = next
 	case "mock":
+		v.Sensors = []Sensor{{Name: "CPU", State: "ok", Celsius: new(42.0), At: &now}, {Name: "sda", State: "sleeping", At: &now}}
 		p.Network = demoGroup("eth0", nil, seconds)
 		p.Disks = demoGroup("sda", new(uint64(1<<40)), seconds)
 		v.Host, v.Kernel, v.Uptime = "demo", "Linux demo", new(now/1000%86400)

@@ -112,3 +112,10 @@ UPDATE app_links SET name=?, icon=?, description=?, group_name=?, position=?, in
 
 -- name: DeleteLink :execrows
 DELETE FROM app_links WHERE id=?;
+
+-- name: Sampling :one
+SELECT active_seconds, idle_seconds FROM sampling_policy WHERE id = 1;
+
+-- name: SetSampling :exec
+INSERT INTO sampling_policy (id, active_seconds, idle_seconds) VALUES (1, ?, ?)
+ON CONFLICT(id) DO UPDATE SET active_seconds = excluded.active_seconds, idle_seconds = excluded.idle_seconds;

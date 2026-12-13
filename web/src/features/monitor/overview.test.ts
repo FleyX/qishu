@@ -4,14 +4,22 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
 import { i18n } from "../../i18n";
 import Overview from "./Overview.vue";
+import Sampling from "./Sampling.vue";
 
 it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   const client = new QueryClient();
   client.setQueryData(["session"], { username: "test", role: "reader" });
   const live = {
     mode: "native",
     host: "box",
+    policy: { activeSeconds: 5, idleSeconds: 60 },
+    sensors: [
+      { name: "cpu0", state: "ok", at: 900000, celsius: 0 },
+      { name: "sda", state: "sleeping", at: 900000 },
+      { name: "cpu1", state: "failed" },
+      { name: "cpu3", state: "ok", at: 900000, celsius: 99, alarm: true },
+    ],
     kernel: "6.test",
     uptime: 3601,
     cores: [{ name: "cpu2", usage: 0 }],
@@ -64,11 +72,12 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
       Response.json({
         data: {
           ...live,
+          policy: { activeSeconds: 10, idleSeconds: 120 },
           points: [
             first,
             {
               ...first,
-              at: 920000,
+              at: 925000,
               cpu: 50,
               network: { partial: false, devices: [] },
             },
@@ -113,6 +122,11 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
     expect(page.text()).toContain("需关注 SMB");
     expect(page.text()).toContain("数据不完整");
     expect(page.text()).toContain("25%");
+    expect(page.text()).toContain("0 °C");
+    expect(page.text()).toContain("运行时电源已挂起，磁盘温度未知");
+    expect(page.text()).toContain("电源状态上次采样");
+    expect(page.text()).toContain("cpu3 达到临界温度");
+    expect(page.text()).not.toContain("采样策略");
     expect(page.text()).toContain("5 MiB");
     expect(page.text()).toContain("1 GiB");
     const [net, disk] = page.findAll("select");
@@ -139,10 +153,17 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
     expect(page.text()).toContain("cpu2 · 0%");
     await tick();
     expect(page.text()).toContain(i18n.global.t("monitorError"));
+    vi.setSystemTime(Date.now() + 12000);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(page.text()).toContain("监控数据已过期");
     i18n.global.locale.value = "en";
     document.documentElement.classList.add("dark");
     await tick();
     expect(page.text()).toContain("Logical CPUs");
+    expect(page.text()).toContain(
+      "Runtime power suspended, disk temperature unknown",
+    );
+    expect(page.text()).toContain("Power state last sampled");
     expect(page.text()).toContain("Device offline");
     expect(
       page
@@ -155,6 +176,8 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
     expect(
       page.findAll("svg path")[1].attributes("d")?.match(/M/g),
     ).toHaveLength(2);
+    await tick();
+    expect(page.text()).toContain("box");
     await tick();
     expect(page.text()).not.toContain("box");
     expect(page.text()).toContain(
@@ -169,6 +192,45 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
     document.documentElement.classList.remove("dark");
     i18n.global.locale.value = "zh-CN";
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("edits sampling with a stable baseline and reports rejection", async () => {
+  const client = new QueryClient();
+  const policy = { activeSeconds: 5, idleSeconds: 60 };
+  const fetch = vi
+    .fn()
+    .mockImplementation(async (url: string) =>
+      url === "/api/csrf"
+        ? Response.json({ data: { csrf: "test" } })
+        : Response.json({ error: { code: "forbidden" } }, { status: 403 }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Sampling, {
+    attachTo: document.body,
+    props: { policy },
+    global: { plugins: [[VueQueryPlugin, { queryClient: client }], i18n] },
+  });
+  try {
+    await page.get("button").trigger("click");
+    const field = page.get("input");
+    field.element.focus();
+    expect(document.activeElement).toBe(field.element);
+    await field.setValue("12");
+    await field.trigger("change");
+    await page.setProps({ policy: { activeSeconds: 10, idleSeconds: 120 } });
+    await page.get("form").trigger("submit");
+    await flushPromises();
+    expect(fetch.mock.calls[1][0]).toBe("/api/monitor");
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
+      previous: policy,
+      policy: { activeSeconds: 12, idleSeconds: 60 },
+    });
+    expect(page.emitted("denied")).toEqual([[403]]);
+  } finally {
+    page.unmount();
+    client.clear();
     vi.unstubAllGlobals();
   }
 });

@@ -509,6 +509,18 @@ export interface paths {
                                 host?: string;
                                 kernel?: string;
                                 uptime?: number;
+                                policy: {
+                                    activeSeconds: number;
+                                    idleSeconds: number;
+                                };
+                                sensors: {
+                                    name: string;
+                                    /** @enum {string} */
+                                    state: "ok" | "sleeping" | "unknown" | "failed";
+                                    celsius?: number;
+                                    at?: number;
+                                    alarm?: boolean;
+                                }[];
                                 cores: {
                                     name: string;
                                     usage?: number;
@@ -611,7 +623,61 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    Origin: string;
+                    "X-CSRF-Token": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        previous: {
+                            activeSeconds: number;
+                            idleSeconds: number;
+                        };
+                        policy: {
+                            activeSeconds: number;
+                            idleSeconds: number;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                status: "ok";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy";
+                            };
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;

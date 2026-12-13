@@ -27,6 +27,7 @@ var (
 )
 
 type Service struct {
+	samplingMu   sync.Mutex
 	SwitchAccess func(config.Config, string) error
 	trial        *accessTrial
 	closed       bool

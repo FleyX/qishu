@@ -43,7 +43,7 @@ func TestStreamReauth(t *testing.T) {
 		t.Fatal(err)
 	}
 	scanner := environment.New("mock")
-	server := httptest.NewServer(Access(c, New(nil, s, scanner)))
+	server := httptest.NewServer(Access(c, New(nil, s, scanner, nil)))
 	defer server.Close()
 	client := server.Client()
 	client.Timeout = 4 * time.Second

@@ -14,6 +14,8 @@ it("shows live metrics and only the current user's favorites", async () => {
         data: {
           mode: "native",
           host: "test-box",
+          policy: { activeSeconds: 5, idleSeconds: 60 },
+          sensors: [],
           cores: [],
           points: [
             {

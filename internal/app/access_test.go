@@ -20,6 +20,7 @@ import (
 	"qishu/internal/config"
 	"qishu/internal/database"
 	"qishu/internal/modules/auth"
+	"qishu/internal/modules/monitor"
 )
 
 func TestAccessListener(t *testing.T) {
@@ -70,7 +71,7 @@ func testAccessListener(t *testing.T, timeout bool) {
 	roots.AddCert(cert.Leaf)
 	tc := &tls.Config{RootCAs: roots}
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, c, l, s) }()
+	go func() { done <- serve(ctx, c, l, s, monitor.New("mock")) }()
 	defer func() { cancel(); must(<-done) }()
 	origin := "https://" + addr
 	// 同一 HTTP/2 连接并发提交和订阅，验证取消旧订阅不打断提交。

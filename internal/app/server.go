@@ -16,6 +16,7 @@ import (
 	"qishu/internal/httpapi"
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/environment"
+	"qishu/internal/modules/monitor"
 	"qishu/web"
 	"sync"
 	"sync/atomic"
@@ -50,7 +51,7 @@ func Serve(ctx context.Context, c config.Config) error {
 	if err != nil {
 		return err
 	}
-	return serve(ctx, c, l, service)
+	return serve(ctx, c, l, service, monitor.New(c.Mode))
 }
 
 type endpoint struct {
@@ -82,15 +83,21 @@ func (e *endpoint) retire() {
 	}()
 }
 
-func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.Service) error {
+func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.Service, live *monitor.Sampler) error {
 	defer l.Close()
 	if service != nil {
+		if err := service.LoadSampling(ctx, live); err != nil {
+			return err
+		}
+		samplingCtx, stop := context.WithCancel(ctx)
+		defer stop()
+		go live.Run(samplingCtx)
 		if err := service.RecoverScans(ctx); err != nil {
 			return err
 		}
 		defer service.StopScans()
 	}
-	handler := httpapi.New(web.Assets(), service, environment.New(c.Mode))
+	handler := httpapi.New(web.Assets(), service, environment.New(c.Mode), live)
 	failed := make(chan error, 1)
 	var active *endpoint
 	var draining sync.WaitGroup

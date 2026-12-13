@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, onUnmounted } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import { request, ApiError } from "../../api";
 import type { paths } from "../../openapi";
+import Sampling from "./Sampling.vue";
 import Environment from "../environment/Environment.vue";
 type Live =
   paths["/api/monitor"]["get"]["responses"][200]["content"]["application/json"]["data"];
@@ -39,8 +40,23 @@ function validGroup(g: Group) {
 }
 function valid(v: Live) {
   const m = v.memory;
+  const { activeSeconds: a, idleSeconds: i } = v.policy;
   return (
     ["native", "mock"].includes(v.mode) &&
+    Number.isInteger(a) &&
+    a >= 5 &&
+    a <= 30 &&
+    Number.isInteger(i) &&
+    i >= 60 &&
+    i <= 600 &&
+    Array.isArray(v.sensors) &&
+    v.sensors.every(
+      (s) =>
+        typeof s.name === "string" &&
+        ["unknown", "failed", "sleeping", "ok"].includes(s.state) &&
+        (s.state !== "ok" || Number.isFinite(s.celsius)) &&
+        (!["ok", "sleeping"].includes(s.state) || Number.isSafeInteger(s.at)),
+    ) &&
     [v.host, v.kernel].every((s) => s === undefined || typeof s === "string") &&
     (v.uptime === undefined || metric(v.uptime)) &&
     (m === undefined ||
@@ -68,13 +84,19 @@ function valid(v: Live) {
   );
 }
 const denied = ref(false);
-const { data, error, isPending } = useQuery({
+const admin =
+  client.getQueryData<{ role: string }>(["session"])?.role === "admin";
+function deny(status: number) {
+  denied.value = true;
+  if (status === 401) client.setQueryData(["session"], null);
+}
+const { data, error, isPending, dataUpdatedAt } = useQuery<Live>({
   queryKey: ["monitor", client.getQueryData(["session"])],
   enabled: computed(() => !denied.value),
   gcTime: 0,
   retry: false,
   networkMode: "always",
-  refetchInterval: 5000,
+  refetchInterval: (q) => (q.state.data?.policy.activeSeconds ?? 5) * 1000,
   queryFn: async ({ signal }) => {
     try {
       const v = await request<Live>("monitor", {
@@ -88,14 +110,23 @@ const { data, error, isPending } = useQuery({
         e instanceof ApiError &&
         [401, 403].includes(e.status)
       ) {
-        denied.value = true;
-        if (e.status === 401) client.setQueryData(["session"], null);
+        deny(e.status);
       }
       throw e;
     }
   },
 });
 const latest = computed(() => data.value?.points.at(-1));
+const now = ref(Date.now());
+const clock = setInterval(() => {
+  now.value = Date.now();
+}, 1000);
+onUnmounted(() => clearInterval(clock));
+const expired = computed(
+  () =>
+    data.value &&
+    now.value - dataUpdatedAt.value > data.value.policy.activeSeconds * 2000,
+);
 const mem = computed(() => data.value?.memory);
 const uptime = computed(() => {
   const n = data.value?.uptime;
@@ -136,7 +167,9 @@ function plot(
     const x = 300 - (end - p.at) / 3000;
     const y = 90 - (88 * n) / max;
     path +=
-      (i && samples[i - 1] !== undefined && p.at - points[i - 1].at <= 10000
+      (i &&
+      samples[i - 1] !== undefined &&
+      p.at - points[i - 1].at <= (data.value?.policy.activeSeconds ?? 5) * 2000
         ? "L"
         : "M") +
       x +
@@ -222,10 +255,10 @@ const charts = computed(() => {
 <template>
   <Environment v-slot="{ snapshot, failed }">
     <p v-if="isPending" role="status">{{ t("fetching") }}</p>
-    <p v-else-if="error" role="alert">
+    <p v-else-if="error || denied" role="alert">
       {{
         t(
-          error instanceof ApiError && error.status === 403
+          denied && !(error instanceof ApiError && error.status === 401)
             ? "forbidden"
             : error instanceof ApiError && error.status === 401
               ? "unauthorized"
@@ -233,8 +266,11 @@ const charts = computed(() => {
         )
       }}
     </p>
-    <p v-else-if="!latest">{{ t("empty") }}</p>
-    <section v-else-if="data">
+    <p v-if="!isPending && !error && !denied && !latest">{{ t("empty") }}</p>
+    <section v-if="data && latest && !denied">
+      <p v-if="expired" role="alert">
+        {{ t("staleSample") }} · {{ t("lastSample") }} {{ time(latest.at) }}
+      </p>
       <div class="line">
         <strong
           >{{ t(data.mode) }} · {{ t("host") }}
@@ -261,6 +297,10 @@ const charts = computed(() => {
         <strong
           v-if="
             failed ||
+            expired ||
+            error ||
+            !data.sensors.length ||
+            data.sensors.some((s) => s.state !== 'ok') ||
             !snapshot?.resources.length ||
             snapshot.stale ||
             !data.host ||
@@ -279,6 +319,32 @@ const charts = computed(() => {
         >
           · {{ t("incompleteData") }}</strong
         >
+        <span v-if="!mem"> · {{ t("memory") }} {{ t("ioFailed") }}</span>
+        <span v-if="!latest.load"> · {{ t("load") }} {{ t("ioFailed") }}</span>
+        <span v-if="!data.cores.length"> · CPU {{ t("ioFailed") }}</span>
+        <template v-for="item in io" :key="item.key">
+          <span v-if="item.group?.partial">
+            · {{ t(item.title) }} {{ t("incompleteData") }}</span
+          >
+          <span
+            v-for="d in item.group?.devices.filter(
+              (d) =>
+                d.failed || (item.key === 'disks' && d.capacity === undefined),
+            )"
+            :key="d.id"
+          >
+            · {{ d.name }} {{ t("ioFailed") }}</span
+          >
+        </template>
+        <span
+          v-for="s in data.sensors.filter(
+            (s) => s.alarm || s.state === 'failed',
+          )"
+          :key="s.name"
+        >
+          · {{ t("attention") }} {{ s.name }}
+          {{ t(s.alarm ? "thermalAlarm" : "ioFailed") }}</span
+        >
         <span v-if="snapshot?.helper === false"> · {{ t("helperDown") }}</span>
         <template v-for="r in snapshot?.resources" :key="r.name">
           <span v-if="['partial', 'missing', 'unavailable'].includes(r.state)">
@@ -288,10 +354,32 @@ const charts = computed(() => {
           >
         </template>
       </p>
-      <p>
-        {{ t("liveWindow") }} · {{ time(latest.at - 900000) }} –
-        {{ time(latest.at) }}
-      </p>
+      <div class="line">
+        <strong>{{ t("temperature") }}</strong>
+        <span v-if="!data.sensors.length">{{ t("empty") }}</span>
+        <span v-for="s in data.sensors" :key="s.name"
+          >{{ s.name }} ·
+          {{
+            s.state === "ok"
+              ? value(s.celsius, " °C")
+              : t(s.state === "failed" ? "ioFailed" : s.state)
+          }}
+          <template v-if="s.at !== undefined">
+            · {{ t(s.state === "sleeping" ? "lastPowerSample" : "lastSample") }}
+            {{ time(s.at) }}</template
+          ></span
+        >
+      </div>
+      <div class="window">
+        {{
+          t("liveWindow", {
+            active: data.policy.activeSeconds,
+            idle: data.policy.idleSeconds,
+          })
+        }}
+        · {{ time(latest.at - 900000) }} – {{ time(latest.at) }}
+        <Sampling v-if="admin" :policy="data.policy" @denied="deny" />
+      </div>
       <div class="charts">
         <article v-for="chart in charts" :key="chart.key">
           <div class="line">
@@ -413,6 +501,9 @@ const charts = computed(() => {
   </Environment>
 </template>
 <style scoped>
+.window {
+  margin: 16px 0;
+}
 section {
   font-variant-numeric: tabular-nums;
 }

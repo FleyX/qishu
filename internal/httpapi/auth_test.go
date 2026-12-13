@@ -14,6 +14,7 @@ import (
 	"qishu/internal/database"
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/environment"
+	"qishu/internal/modules/monitor"
 )
 
 func TestAuthentication(t *testing.T) {
@@ -24,7 +25,7 @@ func TestAuthentication(t *testing.T) {
 	defer db.Close()
 	c := config.Config{Mode: "native", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 1}
 	s := auth.New(db, c)
-	h := Access(c, New(nil, s, environment.New("mock")))
+	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock")))
 	const host = "https://127.0.0.1"
 	var cookie *http.Cookie
 	var csrf string
@@ -123,7 +124,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	if err = s.Admin(ctx, "owner", "synthetic-secret", false); err != nil {
 		t.Fatal(err)
 	}
-	h := Access(c, New(nil, s, environment.New("mock")))
+	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock")))
 	const host = "https://127.0.0.1"
 	var token, csrf string
 	call := func(path, body string, status int, code string) string {
@@ -172,6 +173,17 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	login("owner", "synthetic-secret")
 	call("monitor", "", 200, "network")
+	const changeSampling = `{"previous":{"activeSeconds":5,"idleSeconds":60},"policy":{"activeSeconds":10,"idleSeconds":120}}`
+	call("monitor", changeSampling, 200, "ok")
+	call("monitor", changeSampling, 409, "settings_conflict")
+	call("monitor", `{"previous":{"activeSeconds":10,"idleSeconds":120},"policy":{"activeSeconds":0,"idleSeconds":60}}`, 400, "invalid_request")
+	restored := monitor.New("mock")
+	if err := auth.New(db, c).LoadSampling(ctx, restored); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := restored.Read(ctx); err != nil || v.Policy.Active != 10 || v.Policy.Idle != 120 {
+		t.Fatal(v.Policy, err)
+	}
 	call("environment", "", 200, `"helper":true`)
 	var settings struct{ Data config.Settings }
 	if json.Unmarshal([]byte(call("settings", "", 200, `"history":[]`)), &settings) != nil || !settings.Data.Writable {
@@ -204,6 +216,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", "", 200, "guest")
 	login("guest", "reader-secret")
 	call("monitor", "", 200, "disks")
+	call("monitor", `{"previous":{"activeSeconds":10,"idleSeconds":120},"policy":{"activeSeconds":5,"idleSeconds":60}}`, 403, "forbidden")
+	call("monitor", "", 200, `"activeSeconds":10`)
 	for _, key := range []string{"helper", "dependency", "installed"} {
 		if strings.Contains(call("environment", "", 200, "resources"), key) {
 			t.Fatal(key)

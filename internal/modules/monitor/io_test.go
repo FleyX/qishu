@@ -26,7 +26,7 @@ func TestDeviceSeries(t *testing.T) {
 		sys[base+"slaves"] = &fstest.MapFile{Mode: fs.ModeDir}
 	}
 	put("block/dm-0/slaves/sda", "")
-	s := Sampler{mode: "native", sys: sys, proc: fstest.MapFS{}}
+	s := Sampler{policy: DefaultPolicy(), mode: "native", sys: sys, proc: fstest.MapFS{}}
 	sample := func(at int64) Point {
 		p := s.sample(at).Points
 		return p[len(p)-1]

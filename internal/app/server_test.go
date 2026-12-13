@@ -14,6 +14,7 @@ import (
 	"qishu/internal/config"
 	"qishu/internal/database"
 	"qishu/internal/modules/auth"
+	"qishu/internal/modules/monitor"
 	"syscall"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func TestHTTPS(t *testing.T) {
 	roots.AddCert(cert.Leaf)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, config.Config{Mode: "native", DataDir: dir}, l, nil) }()
+	go func() { done <- serve(ctx, config.Config{Mode: "native", DataDir: dir}, l, nil, monitor.New("mock")) }()
 	defer func() {
 		cancel()
 		if err := <-done; err != nil {

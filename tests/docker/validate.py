@@ -104,6 +104,7 @@ dc("stop", "relay", "web")
 db = sqlite3.connect(":memory:")
 db.deserialize(offline("cat qishu.db"))
 db.executescript("""
+DROP TABLE sampling_policy;
 DROP TABLE favorites;
 DROP TABLE access_modes;
 DROP TABLE app_links;
