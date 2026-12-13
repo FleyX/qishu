@@ -429,6 +429,20 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 		case r.Method == "GET":
 			var data any
 			switch r.URL.Path {
+			case "/api/protection":
+				if _, err = s.Observe(ctx, token, false); err != nil {
+					break
+				}
+				if r.URL.RawQuery != "" {
+					err = auth.Invalid
+					break
+				}
+				var readErr error
+				data, readErr = s.TaskArchive.Overview(ctx, inventory, poolsRead, s.Protection)
+				if _, err = s.Observe(ctx, token, false); err == nil && readErr != nil {
+					failure(w, 503, "unavailable")
+					return
+				}
 			case "/api/tasks/history", "/api/tasks/logs":
 				admin := r.URL.Path == "/api/tasks/logs"
 				if _, err = s.Observe(ctx, token, admin); err != nil {
@@ -751,6 +765,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/zfs/snapshots", handler)
 	r.Get("/api/zfs/datasets", handler)
 	r.Get("/api/tasks", handler)
+	r.Get("/api/protection", handler)
 	r.Get("/api/tasks/history", handler)
 	r.Get("/api/tasks/logs", handler)
 	r.Post("/api/tasks/editor", handler)

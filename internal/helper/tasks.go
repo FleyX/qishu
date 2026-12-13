@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/tasks"
 )
 
@@ -27,6 +28,8 @@ func ReplicaFailures(ctx context.Context) ([]tasks.Evidence, error) {
 	err := readEvidence(ctx, replicaFrame, &out)
 	return out, err
 }
+
+const evidenceLimit = 1 << 20
 
 func readEvidence(ctx context.Context, frame string, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -49,11 +52,17 @@ func readEvidence(ctx context.Context, frame string, out any) error {
 	if err = c.CloseWrite(); err != nil {
 		return err
 	}
-	err = json.NewDecoder(io.LimitReader(c, 1<<20)).Decode(out)
+	err = json.NewDecoder(io.LimitReader(c, evidenceLimit)).Decode(out)
 	return err
 }
 
 func serveEvidence(c io.Writer, frame string) {
+	if frame == protectionFrame {
+		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		defer cancel()
+		json.NewEncoder(c).Encode(tasks.ReadProtection(ctx, remotes.CloudSchedule).Bounded(evidenceLimit))
+		return
+	}
 	if frame == replicaFrame {
 		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 		defer cancel()
@@ -71,4 +80,12 @@ func serveEvidence(c io.Writer, frame string) {
 	if out, err := tasks.ReadEvidence(ctx, fields[1], fields[2]); err == nil {
 		json.NewEncoder(c).Encode(out)
 	}
+}
+
+const protectionFrame = "task protection\n"
+
+func Protection(ctx context.Context) (tasks.ProtectionEvidence, error) {
+	var out tasks.ProtectionEvidence
+	err := readEvidence(ctx, protectionFrame, &out)
+	return out, err
 }

@@ -92,14 +92,22 @@ func external(path string) (string, bool) {
 	return hash(data), true
 }
 func readDraft(name string, users map[string]string) (Draft, string) {
+	return loadDraft(name, users, true, readFile)
+}
+
+func loadDraft(name string, users map[string]string, allowExternal bool, read func(string) (string, bool)) (Draft, string) {
 	var d Draft
-	t, ok := readFile(units + name)
+	t, ok := read(units + name)
 	if !ok {
 		return Draft{}, "timer_changed"
 	}
 	meta, _, _ := strings.Cut(strings.TrimPrefix(t, header+"# "), "\n")
 	if json.Unmarshal([]byte(meta), &d) != nil || d.Name != name || !d.validPolicy() {
 		return Draft{}, "timer_changed"
+	}
+	// 总览不读取外部引用，脚本可能位于休眠池。
+	if !allowExternal && (d.Reference != "" || d.Source != "") {
+		return Draft{}, "external"
 	}
 	if d.Source != "" && !importTarget(d.Source, name) {
 		return Draft{}, "timer_changed"
@@ -110,7 +118,7 @@ func readDraft(name string, users map[string]string) (Draft, string) {
 	if t != d.render(users[d.User])[units+name] {
 		return Draft{}, "timer_changed"
 	}
-	s, ok := readFile(units + d.service())
+	s, ok := read(units + d.service())
 	if !ok {
 		return Draft{}, "service_changed"
 	}
@@ -121,7 +129,7 @@ func readDraft(name string, users map[string]string) (Draft, string) {
 		if len(digest) != 64 || strings.Contains(digest, "/") {
 			return Draft{}, "service_changed"
 		}
-		d.Script, ok = readFile(scripts + "/" + name + "-" + digest + ".sh")
+		d.Script, ok = read(scripts + "/" + name + "-" + digest + ".sh")
 		if hash(d.Script) != digest {
 			ok = false
 		}
@@ -137,6 +145,9 @@ func readDraft(name string, users map[string]string) (Draft, string) {
 	}
 	if !validHistory(d) {
 		return Draft{}, "script_changed"
+	}
+	if !allowExternal {
+		return d, ""
 	}
 	d.Revision = revision(d, users[d.User], ext+scriptIdentity(d))
 	return d, ""

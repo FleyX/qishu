@@ -10,6 +10,7 @@ import zh from "element-plus/es/locale/lang/zh-cn";
 import en from "element-plus/es/locale/lang/en";
 import {
   Bell,
+  Lock,
   Upload,
   Fold,
   Expand,
@@ -68,7 +69,9 @@ const title = computed(() =>
                         ? "disks"
                         : route.path === "/tasks"
                           ? "tasks"
-                          : (page.value?.name ?? "home"),
+                          : route.path === "/protection"
+                            ? "protection"
+                            : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -135,6 +138,13 @@ watchEffect(() => {
             :aria-label="t('datasets')"
             ><ElIcon :size="18"><FolderOpened /></ElIcon
             ><span v-if="!collapsed">{{ t("datasets") }}</span></RouterLink
+          >
+          <RouterLink
+            to="/protection"
+            :title="t('protection')"
+            :aria-label="t('protection')"
+            ><ElIcon :size="18"><Lock /></ElIcon
+            ><span v-if="!collapsed">{{ t("protection") }}</span></RouterLink
           >
           <RouterLink
             to="/zfs/snapshots"

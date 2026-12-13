@@ -65,7 +65,20 @@ func (out Snapshots) Attribute(records map[string]string, owner func(string) (st
 
 type SnapshotReader func(context.Context, SnapshotPool, func() error) (Snapshots, error)
 
-func NewSnapshots(pools Reader) SnapshotReader {
+func NewSnapshots(pools Reader) SnapshotReader { return snapshotReader(pools, nil) }
+
+type PointIdentity struct {
+	PoolID, GUID, TXG string
+	Created           int64
+}
+
+func ProtectionPoints(ctx context.Context, pools Reader) (map[string]PointIdentity, Snapshots, error) {
+	points := map[string]PointIdentity{}
+	inv, err := snapshotReader(pools, points)(ctx, SnapshotPool{}, nil)
+	return points, inv, err
+}
+
+func snapshotReader(pools Reader, points map[string]PointIdentity) SnapshotReader {
 	gate := make(chan struct{}, 1)
 	return func(ctx context.Context, target SnapshotPool, authorize func() error) (Snapshots, error) {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -99,13 +112,20 @@ func NewSnapshots(pools Reader) SnapshotReader {
 			return false
 		}
 		return readSnapshots(inv, target, authorize, safe, func(p Pool) (string, error) {
-			raw, readErr := invoke(ctx, zfsTool, "list", "-Hpr", "-t", "filesystem,volume,snapshot", "-o", "name,type,guid,createtxg,creation,used", p.Name)
+			fields := "name,type,guid,createtxg,creation,used"
+			if points != nil {
+				fields += ",receive_resume_token,defer_destroy"
+			}
+			raw, readErr := invoke(ctx, zfsTool, "list", "-Hpr", "-t", "filesystem,volume,snapshot", "-o", fields, p.Name)
 			after, err := pools(ctx)
 			current = Inventory{}
 			if err == nil && after.Available {
 				current = after
 				for _, latest := range after.Items {
 					if latest.Name == p.Name && latest.guid == p.guid {
+						if points != nil && readErr == nil {
+							return collectPoints(p, string(raw), points)
+						}
 						return string(raw), readErr
 					}
 				}
@@ -208,4 +228,38 @@ func parseSnapshots(p Pool, raw string) ([]Snapshot, error) {
 		items[i].identity = SnapshotIdentity(p.guid, ids[s.Dataset], ids[s.Name], txgs[s.Name])
 	}
 	return items, nil
+}
+
+// 整池清单通过身份和层级校验后才发布，接收中断和延迟销毁不能作为可用副本。
+func collectPoints(p Pool, raw string, points map[string]PointIdentity) (string, error) {
+	rows := strings.Split(strings.TrimSuffix(raw, "\n"), "\n")
+	batch := map[string]PointIdentity{}
+	for i, line := range rows {
+		f := strings.Split(line, "\t")
+		if len(f) != 8 || !guid(f[3]) || f[1] == "snapshot" && f[7] != "off" && f[7] != "on" || f[1] != "snapshot" && f[6] != "-" {
+			return "", invalid
+		}
+		rows[i] = strings.Join(f[:6], "\t")
+		if f[1] == "snapshot" && f[7] == "on" {
+			continue
+		}
+		batch[f[0]] = PointIdentity{PoolID: p.guid, GUID: f[2], TXG: f[3]}
+	}
+	clean := strings.Join(rows, "\n")
+	items, err := parseSnapshots(p, clean)
+	if err != nil {
+		return "", err
+	}
+	for _, item := range items {
+		v, ok := batch[item.Name]
+		if !ok {
+			continue
+		}
+		v.Created = item.CreatedAt
+		batch[item.Name] = v
+	}
+	for name, v := range batch {
+		points[name] = v
+	}
+	return clean, nil
 }

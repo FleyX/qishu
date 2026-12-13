@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"qishu/internal/modules/tasks"
 	"strings"
 	"testing"
 )
@@ -326,5 +327,17 @@ with tempfile.TemporaryDirectory() as path:
 `
 	if b, e := exec.CommandContext(t.Context(), "python3", "-I", "-c", code).CombinedOutput(); e != nil {
 		t.Fatalf("%v %s", e, b)
+	}
+}
+
+func TestCloudScheduleIdentity(t *testing.T) {
+	j := job{Name: "test", Plan: Plan{Task: "qishu-example.timer", Calendar: "daily", Local: "/srv/qishu-sync/test", Direction: "upload", Path: "photos", Mode: "copy"}}
+	d := tasks.Draft{Name: j.Task, Script: scheduledScript(j)}
+	if !CloudSchedule(d) {
+		t.Fatal("missing cloud task")
+	}
+	d.Script += "changed"
+	if CloudSchedule(d) {
+		t.Fatal("changed template")
 	}
 }

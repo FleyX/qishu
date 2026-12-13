@@ -259,3 +259,12 @@ WHERE action IN ('snapshotCreated', 'externalSnapshotCreated') AND result = 'suc
 -- name: SnapshotReviewEvidence :many
 SELECT DISTINCT action, target FROM audit_events
 WHERE action IN ('snapshotVerified', 'snapshotCreated', 'externalSnapshotCreated') AND result = 'success';
+
+-- name: ProtectionRun :one
+WITH retained AS (
+    SELECT started, ended, result, invocation FROM task_runs
+    WHERE timer=? AND service=? AND max(started,ended)>=sqlc.arg(cutoff)
+)
+SELECT started, ended, result,
+       CAST(coalesce((SELECT max(ended) FROM retained WHERE result='success'),0) AS INTEGER) AS success
+FROM retained ORDER BY max(started,ended) DESC, invocation LIMIT 1;

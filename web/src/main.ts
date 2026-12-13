@@ -15,6 +15,10 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: "/protection",
+      component: () => import("./features/zfs/Protection.vue"),
+    },
+    {
       path: "/zfs/schedules",
       component: () => import("./features/zfs/Schedules.vue"),
     },

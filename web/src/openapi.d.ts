@@ -148,6 +148,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/protection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 避唤醒的保护清单和历史证据 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                partial: boolean;
+                                failed: string[];
+                                skipped: string[];
+                                cloud: {
+                                    timer: string;
+                                    kind: string;
+                                    active: string;
+                                    boot: string;
+                                    rules: string[];
+                                    result: string;
+                                    at: number;
+                                    success: number;
+                                    partial: boolean;
+                                    target: string;
+                                    /** @enum {string} */
+                                    match?: "unknown" | "missing" | "present";
+                                    manualFailure?: number;
+                                }[];
+                                rows: {
+                                    dataset: string;
+                                    state: string;
+                                    count: number;
+                                    latest: string;
+                                    created: number;
+                                    copies: string[];
+                                    plans: {
+                                        timer: string;
+                                        kind: string;
+                                        active: string;
+                                        boot: string;
+                                        rules: string[];
+                                        result: string;
+                                        at: number;
+                                        success: number;
+                                        partial: boolean;
+                                        target: string;
+                                        /** @enum {string} */
+                                        match?: "unknown" | "missing" | "present";
+                                        manualFailure?: number;
+                                    }[];
+                                    drills: {
+                                        point: string;
+                                        at: number;
+                                        end: number;
+                                        result: string;
+                                        readable: boolean;
+                                        integrity: string;
+                                        samples: number;
+                                        current: boolean;
+                                    }[];
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/zfs/replace": {
         parameters: {
             query?: never;

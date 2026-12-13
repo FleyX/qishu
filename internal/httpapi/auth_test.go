@@ -388,6 +388,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	if strings.Contains(call("zfs/datasets", "", 200, "demo/data/vol"), "mountpoint") {
 		t.Fatal("reader saw mountpoint")
 	}
+	call("protection?allowWake=true", "", 400, "invalid_request")
+	call("protection", "", 503, "unavailable")
 	call("zfs/snapshots", "", 200, "demo/data@sample")
 	call("zfs/snapshots?allowWake=true", "", 400, "invalid_request")
 	call("zfs/snapshots/restore", `{"action":"rollback","source":"tank/data@s"}`, 403, "forbidden")
@@ -487,6 +489,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/snapshots/restore", `{"action":"rollback","source":"tank/data@s"}`, 401, "unauthorized")
 	call("zfs/snapshots/restore", `{"action":"delete","source":"tank/data@s"}`, 401, "unauthorized")
 	call("zfs/snapshots/create", `{"dataset":"tank","name":"manual"}`, 401, "unauthorized")
+	call("protection", "", 401, "unauthorized")
 	call("zfs/snapshots", "", 401, "unauthorized")
 	call("zfs/datasets", "", 401, "unauthorized")
 	call("zfs/pools", "", 401, "unauthorized")

@@ -76,7 +76,7 @@ func TestRecovery(t *testing.T) {
 func TestRejectFrames(t *testing.T) {
 	e := temporary(t)
 	start(t, e)
-	for _, frame := range []string{"task a.service \n", "task a.timer --all\n", "task ../a.timer \n", "task a.timer \ntask b.timer \n", "exec id\n", "diagnose ../x\n", "diagnose /x\n", request + "x", request + request, strings.Repeat("a", 4096), ""} {
+	for _, frame := range []string{protectionFrame, "task protection wake\n", "task a.service \n", "task a.timer --all\n", "task ../a.timer \n", "task a.timer \ntask b.timer \n", "exec id\n", "diagnose ../x\n", "diagnose /x\n", request + "x", request + request, strings.Repeat("a", 4096), ""} {
 		c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: e.path, Net: "unix"})
 		if err != nil {
 			t.Fatal(err)

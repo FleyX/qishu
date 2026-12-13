@@ -32,6 +32,7 @@ type Service struct {
 	snapshotActions  map[string]snapshotAction
 	sender           channelSender
 	TaskArchive      tasks.Archive
+	Protection       func(context.Context) (tasks.ProtectionEvidence, error)
 	notificationDays int
 	samplingMu       sync.Mutex
 	SwitchAccess     func(config.Config, string) error

@@ -126,6 +126,9 @@ func (e endpoint) handle(c *net.UnixConn) {
 	case "poolEvents":
 		servePoolEvents(c)
 	case "task":
+		if string(body) == protectionFrame && (e.owner != 0 || !e.currentWeb()) {
+			return
+		}
 		serveEvidence(c, string(body))
 	case "disk":
 		e.serveDisk(c, body)

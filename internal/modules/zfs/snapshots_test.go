@@ -67,3 +67,18 @@ func TestSnapshotReadScope(t *testing.T) {
 		t.Fatal("failed read shown as empty")
 	}
 }
+
+func TestProtectionPointsAtomic(t *testing.T) {
+	p := Pool{Name: "a", guid: "8"}
+	root := "a\tfilesystem\t1\t1\t0\t0\t-\t-\n"
+	snap := "a@s\tsnapshot\t2\t2\t10\t0\t-\t"
+	points := map[string]PointIdentity{}
+	for _, bad := range []string{root + snap + "unknown", root + snap + "off\nbad", "a\tfilesystem\t1\t1\t0\t0\ttoken\t-"} {
+		if _, err := collectPoints(p, bad, points); err == nil || len(points) != 0 {
+			t.Fatal("partial pool")
+		}
+	}
+	if _, err := collectPoints(p, root+snap+"off\na@old\tsnapshot\t3\t3\t20\t0\t-\ton", points); err != nil || points["a@s"].Created != 10000 || points["a"].TXG != "1" || len(points) != 2 {
+		t.Fatal(points, err)
+	}
+}

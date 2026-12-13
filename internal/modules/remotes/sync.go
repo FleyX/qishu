@@ -209,3 +209,13 @@ func (m *Manager) syncPlan(ctx context.Context, q Request, item Item, items map[
 	}
 	return out, key
 }
+
+// 总览只识别完整的受管模板，不读取连接配置或探测本地目录。
+func CloudSchedule(d tasks.Draft) bool {
+	_, rest, _ := strings.Cut(d.Script, "\n")
+	_, encoded, _ := strings.Cut(rest, "'")
+	key, _, _ := strings.Cut(encoded, "'")
+	raw, e := base64.StdEncoding.DecodeString(key)
+	var j job
+	return e == nil && json.Unmarshal(raw, &j) == nil && j.Task == d.Name && scheduledScript(j) == d.Script
+}

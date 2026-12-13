@@ -73,6 +73,71 @@ paths:
                         maxItems: 5
                         items: *timer
         default: *error
+  /api/protection:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 避唤醒的保护清单和历史证据
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [partial, failed, skipped, cloud, rows]
+                    properties:
+                      partial: { type: boolean }
+                      failed: { type: array, items: { type: string } }
+                      skipped: { type: array, items: { type: string } }
+                      cloud: &overviewPlans
+                        type: array
+                        items:
+                          type: object
+                          required: [timer, kind, active, boot, rules, result, at, success, partial, target]
+                          properties:
+                            timer: { type: string }
+                            kind: { type: string }
+                            active: { type: string }
+                            boot: { type: string }
+                            rules: { type: array, items: { type: string } }
+                            result: { type: string }
+                            at: { type: integer }
+                            success: { type: integer }
+                            partial: { type: boolean }
+                            target: { type: string }
+                            match: { type: string, enum: [unknown, missing, present] }
+                            manualFailure: { type: integer }
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          required: [dataset, state, count, latest, created, copies, plans, drills]
+                          properties:
+                            dataset: { type: string }
+                            state: { type: string }
+                            count: { type: integer }
+                            latest: { type: string }
+                            created: { type: integer }
+                            copies: { type: array, items: { type: string } }
+                            plans: *overviewPlans
+                            drills:
+                              type: array
+                              items:
+                                type: object
+                                required: [point, at, end, result, readable, integrity, samples, current]
+                                properties:
+                                  point: { type: string }
+                                  at: { type: integer }
+                                  end: { type: integer }
+                                  result: { type: string }
+                                  readable: { type: boolean }
+                                  integrity: { type: string }
+                                  samples: { type: integer }
+                                  current: { type: boolean }
+        default: *error
   /api/zfs/replace:
     post:
       security: *session

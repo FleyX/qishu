@@ -154,6 +154,18 @@ func issueReplica(owner, spec, revision string) string {
 	return ticket
 }
 
+func (p Replication) unitTemplate() (string, string) {
+	destination := p.Target
+	if p.Direction == "push" {
+		destination = p.Peer + "|" + destination
+	}
+	prefix, body := "qishu-replica_", replicationBody
+	if p.Direction == "drill" {
+		prefix, body = "qishu-drill_", drillBody
+	}
+	return prefix + hash(destination)[:20], body
+}
+
 func replicate(ctx context.Context, q Request) Result {
 	if !q.ValidReplica() {
 		return Result{Code: "invalid"}
@@ -168,15 +180,7 @@ func replicate(ctx context.Context, q Request) Result {
 	if q.ReplicaChange() && (grant.ticket != d.Revision || grant.spec != spec) {
 		return Result{Code: "conflict"}
 	}
-	destination := p.Target
-	if p.Direction == "push" {
-		destination = p.Peer + "|" + destination
-	}
-	prefix, body := "qishu-replica_", replicationBody
-	if p.Direction == "drill" {
-		prefix, body = "qishu-drill_", drillBody
-	}
-	name := prefix + hash(destination)[:20]
+	name, body := p.unitTemplate()
 	review := q.Action == "reviewReplication" || q.Action == "reviewDrill"
 	r := Result{Code: "ok"}
 	if q.Action == "reviewReplication" {

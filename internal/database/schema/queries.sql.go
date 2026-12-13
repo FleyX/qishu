@@ -889,6 +889,41 @@ func (q *Queries) PendingFailures(ctx context.Context, arg PendingFailuresParams
 	return items, nil
 }
 
+const protectionRun = `-- name: ProtectionRun :one
+WITH retained AS (
+    SELECT started, ended, result, invocation FROM task_runs
+    WHERE timer=? AND service=? AND max(started,ended)>=?3
+)
+SELECT started, ended, result,
+       CAST(coalesce((SELECT max(ended) FROM retained WHERE result='success'),0) AS INTEGER) AS success
+FROM retained ORDER BY max(started,ended) DESC, invocation LIMIT 1
+`
+
+type ProtectionRunParams struct {
+	Timer   string
+	Service string
+	Cutoff  int64
+}
+
+type ProtectionRunRow struct {
+	Started int64
+	Ended   int64
+	Result  string
+	Success int64
+}
+
+func (q *Queries) ProtectionRun(ctx context.Context, arg ProtectionRunParams) (ProtectionRunRow, error) {
+	row := q.db.QueryRowContext(ctx, protectionRun, arg.Timer, arg.Service, arg.Cutoff)
+	var i ProtectionRunRow
+	err := row.Scan(
+		&i.Started,
+		&i.Ended,
+		&i.Result,
+		&i.Success,
+	)
+	return i, err
+}
+
 const prune = `-- name: Prune :exec
 DELETE FROM sessions WHERE created_at + lifetime_ns <= CAST(?1 AS INTEGER)
 OR last_seen + idle_ns <= CAST(?1 AS INTEGER)
