@@ -133,7 +133,12 @@ it("cancels without executing and submits only the selected one-time ticket", as
     ...disk,
     health: {
       power: "suspended",
-      last: { state: "bad", at: 1000, celsius: 0 },
+      last: {
+        state: "bad",
+        at: 1000,
+        celsius: 0,
+        test: { kind: "long", state: "running", progress: 0 },
+      },
     },
   };
   const fetch = vi.fn().mockResolvedValueOnce(snapshot([row]));
@@ -185,10 +190,45 @@ it("cancels without executing and submits only the selected one-time ticket", as
       ticket: "second",
     });
     expect(page.text()).toContain(i18n.global.t("check_changed"));
+    expect(page.text()).toContain("0%");
+    expect(page.text()).toContain(i18n.global.t("testState_running"));
+    for (const [key, test] of [
+      ["diskShort", "short"],
+      ["diskLong", "long"],
+    ] as const) {
+      fetch
+        .mockResolvedValueOnce(Response.json({ data: { csrf: "csrf" } }))
+        .mockResolvedValueOnce(
+          Response.json({ data: { code: "ready", ticket: test } }),
+        );
+      await button(key);
+      expect(page.get('[role="alert"]').text()).toContain(
+        i18n.global.t("test_" + test),
+      );
+      const count = fetch.mock.calls.length;
+      if (test === "short") {
+        await button("cancel");
+        expect(fetch).toHaveBeenCalledTimes(count);
+        continue;
+      }
+      fetch
+        .mockResolvedValueOnce(Response.json({ data: { csrf: "csrf" } }))
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValueOnce(snapshot([row]));
+      await button("diskAllow");
+      expect(JSON.parse(fetch.mock.calls[count + 1]![1].body)).toMatchObject({
+        confirmed: true,
+        ticket: test,
+        test,
+      });
+      expect(page.text()).toContain(i18n.global.t("check_unknown"));
+      expect(fetch).toHaveBeenCalledTimes(count + 3);
+    }
     fetch.mockResolvedValueOnce(snapshot([row]));
     await page.setProps({ admin: false });
     await flushPromises();
     expect(page.text()).not.toContain(i18n.global.t("diskCheck"));
+    expect(page.text()).not.toContain(i18n.global.t("diskLong"));
   } finally {
     page.unmount();
     client.clear();

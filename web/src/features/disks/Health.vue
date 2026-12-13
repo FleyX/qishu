@@ -20,6 +20,13 @@ const { t, locale } = useI18n();
         : health.last.celsius + " °C"
     }}
     <template v-if="health.last">
+      <template v-if="health.last.test">
+        · {{ t("testReport") }} · {{ t("test_" + health.last.test.kind) }} ·
+        {{ t("testState_" + health.last.test.state) }}
+        <template v-if="health.last.test.progress !== undefined"
+          >{{ health.last.test.progress }}%</template
+        >
+      </template>
       · {{ t("diskHistorical") }}
       {{ new Date(health.last.at).toLocaleString(locale) }}</template
     >

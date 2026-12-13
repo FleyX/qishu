@@ -258,6 +258,13 @@ paths:
                                     state: { type: string, enum: [good, bad, unknown] }
                                     at: { type: integer }
                                     celsius: { type: integer }
+                                    test:
+                                      type: object
+                                      required: [kind, state]
+                                      properties:
+                                        kind: { type: string, enum: [short, long, unknown] }
+                                        state: { type: string, enum: [running, passed, failed, unknown, unsupported] }
+                                        progress: { type: integer, minimum: 0, maximum: 100 }
                             nodes:
                               type: array
                               items:
@@ -282,6 +289,7 @@ paths:
               properties:
                 name: { type: string }
                 fingerprint: { type: string }
+                test: { type: string, enum: [short, long] }
                 confirmed: { type: boolean }
                 ticket: { type: string }
       responses:
@@ -297,7 +305,7 @@ paths:
                     type: object
                     required: [code, ticket]
                     properties:
-                      code: { type: string, enum: [ready, ok, changed, unavailable, failed, missing, unsupported, unknown] }
+                      code: { type: string, enum: [ready, ok, started, busy, changed, unavailable, failed, missing, unsupported, unknown] }
                       ticket: { type: string }
         default: *error
   /api/tasks/logs:

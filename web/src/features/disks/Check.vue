@@ -14,10 +14,14 @@ const client = useQueryClient();
 const ticket = ref(""),
   notice = ref(""),
   busy = ref(false);
+const selected = ref<"short" | "long">();
 const controls = ref<HTMLElement>();
 async function focusFirst() {
   await nextTick();
-  controls.value?.querySelector("button")?.focus();
+  const action = ticket.value ? "cancel" : (selected.value ?? "read");
+  controls.value
+    ?.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)
+    ?.focus();
 }
 function cancel() {
   if (!ticket.value) return;
@@ -28,10 +32,12 @@ let disposed = false;
 onBeforeUnmount(() => {
   disposed = true;
 });
-async function check() {
+async function check(test?: "short" | "long") {
   if (busy.value) return;
+  if (!ticket.value) selected.value = test;
   const body: Post["requestBody"]["content"]["application/json"] = {
     name: props.name,
+    test: selected.value,
     fingerprint: props.fingerprint,
   };
   if (ticket.value) {
@@ -69,14 +75,30 @@ async function check() {
 </script>
 <template>
   <div ref="controls" :aria-busy="busy" @keydown.esc="cancel">
-    <p role="alert" v-if="ticket">{{ t("diskImpact", { name }) }}</p>
+    <p role="alert" v-if="ticket">
+      {{
+        selected
+          ? t("testImpact", { name, kind: t("test_" + selected) })
+          : t("diskImpact", { name })
+      }}
+    </p>
     <template v-if="ticket">
-      <ElButton @click="cancel">{{ t("cancel") }}</ElButton>
-      <ElButton @click="check">{{ t("diskAllow") }}</ElButton></template
+      <ElButton data-action="cancel" @click="cancel">{{
+        t("cancel")
+      }}</ElButton>
+      <ElButton @click="check()">{{ t("diskAllow") }}</ElButton></template
     >
-    <ElButton v-else :loading="busy" @click="check">{{
-      t("diskCheck")
-    }}</ElButton>
+    <template v-else
+      ><ElButton data-action="read" :loading="busy" @click="check()">{{
+        t("diskCheck")
+      }}</ElButton>
+      <ElButton data-action="short" :disabled="busy" @click="check('short')">{{
+        t("diskShort")
+      }}</ElButton>
+      <ElButton data-action="long" :disabled="busy" @click="check('long')">{{
+        t("diskLong")
+      }}</ElButton></template
+    >
     <p role="status" v-if="notice">{{ name }} · {{ t(notice) }}</p>
   </div>
 </template>

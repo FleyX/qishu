@@ -79,7 +79,7 @@ func TestSMART(t *testing.T) {
 		{`{"smart_status":{"passed":true}}`, 2, "failed", ""},
 		{`{}`, 0, "failed", ""}, {"invalid", 0, "failed", ""},
 	} {
-		r := decodeSMART([]byte(tc.body), tc.exit)
+		r := selfCheck(target{kind: "sat"}, func(...string) ([]byte, int) { return []byte(tc.body), tc.exit }, nil)
 		if r.Code != tc.code || tc.state != "" && (r.Reading == nil || r.Reading.State != tc.state) || tc.state == "good" && *r.Reading.Celsius != 0 {
 			t.Fatal(r)
 		}
@@ -96,7 +96,7 @@ func TestSMARTOutput(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSMARTOutput$")
 	cmd.Env = []string{"QISHU_TEST_SMART_OUTPUT=overflow"}
-	if r := runSMART(ctx, cmd); r.Code != "unknown" || r.Reading != nil || ctx.Err() != nil || cmd.ProcessState == nil {
+	if r, status := runSMART(ctx, cmd); status != -1 || r != nil || ctx.Err() != nil || cmd.ProcessState == nil {
 		t.Fatal(r, ctx.Err())
 	}
 }

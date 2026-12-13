@@ -3,7 +3,6 @@ package disks
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json/v2"
 	"errors"
 	"io"
 	"io/fs"
@@ -23,9 +22,10 @@ type Health struct {
 	Last    *Reading `json:"last,omitempty"`
 }
 type Reading struct {
-	State   string `json:"state"`
-	Celsius *int   `json:"celsius,omitempty"`
-	At      int64  `json:"at"`
+	Test    *SelfTest `json:"test,omitempty"`
+	State   string    `json:"state"`
+	Celsius *int      `json:"celsius,omitempty"`
+	At      int64     `json:"at"`
 }
 
 // 运行时电源状态不能证明盘片是否停转。被动路径只读内核缓存。
@@ -44,6 +44,7 @@ func Power(sys fs.FS, name, seq string) string {
 }
 
 type Check struct {
+	Test        string `json:"test,omitempty"`
 	Name        string `json:"name"`
 	Fingerprint string `json:"fingerprint"`
 	Ticket      string `json:"ticket,omitempty"`
@@ -53,7 +54,7 @@ type Check struct {
 var digest = regexp.MustCompile("^[0-9a-f]{64}$")
 
 func (q Check) Valid() bool {
-	return physical.MatchString(q.Name) && len(q.Name) <= 32 && digest.MatchString(q.Fingerprint) && q.Confirmed == (q.Ticket != "")
+	return (q.Test == "" || q.Test == "short" || q.Test == "long") && physical.MatchString(q.Name) && len(q.Name) <= 32 && digest.MatchString(q.Fingerprint) && q.Confirmed == (q.Ticket != "")
 }
 
 type Result struct {
@@ -63,8 +64,8 @@ type Result struct {
 	Reading  *Reading `json:"reading,omitempty"`
 }
 type target struct {
-	name, id, seq, kind, dev string
-	tool                     unix.Stat_t
+	name, id, seq, kind, dev, test string
+	tool                           unix.Stat_t
 }
 
 const smartctl = "/usr/sbin/smartctl"
@@ -80,7 +81,7 @@ func resolve(ctx context.Context, q Check) (target, string) {
 		}
 		base := "sys/block/" + d.Name + "/"
 		f := os.DirFS("/")
-		t := target{name: d.Name, id: d.Fingerprint, seq: d.Sequence, dev: read(f, base+"dev")}
+		t := target{test: q.Test, name: d.Name, id: d.Fingerprint, seq: d.Sequence, dev: read(f, base+"dev")}
 		if !deviceNumber.MatchString(t.dev) || read(f, base+"diskseq") != t.seq {
 			return target{}, "changed"
 		}
@@ -128,7 +129,7 @@ func (g Grants) run(ctx context.Context, q Check, owner string, lookup func(cont
 	prior := g[q.Ticket]
 	if q.Confirmed {
 		delete(g, q.Ticket)
-		if prior.owner != owner || prior.disk.name != q.Name || prior.disk.id != q.Fingerprint {
+		if prior.disk.test != q.Test || prior.owner != owner || prior.disk.name != q.Name || prior.disk.id != q.Fingerprint {
 			return changed
 		}
 	}
@@ -180,50 +181,53 @@ func probeSMART(ctx context.Context, t target) Result {
 	if ctx.Err() != nil || err != nil || strconv.FormatUint(seq, 10) != t.seq {
 		return unknown
 	}
-	cmd := exec.CommandContext(ctx, smartctl, "-j", "-H", "-A", "-d", t.kind, "/proc/self/fd/3")
-	cmd.ExtraFiles = []*os.File{f}
-	cmd.Env = []string{"LC_ALL=C"}
-	return runSMART(ctx, cmd)
+	run := func(args ...string) ([]byte, int) {
+		args = append(args, "-d", t.kind, "/proc/self/fd/3")
+		cmd := exec.CommandContext(ctx, smartctl, args...)
+		cmd.ExtraFiles = []*os.File{f}
+		cmd.Env = []string{"LC_ALL=C"}
+		return runSMART(ctx, cmd)
+	}
+	return selfCheck(t, run, func() bool {
+		current, code := resolve(ctx, Check{Name: t.name, Fingerprint: t.id, Test: t.test})
+		return code == "" && current == t && ctx.Err() == nil
+	})
 }
 
 const smartLimit = 256 << 10
 
-func runSMART(ctx context.Context, cmd *exec.Cmd) Result {
-	unknown := Result{Code: "unknown"}
+func runSMART(ctx context.Context, cmd *exec.Cmd) ([]byte, int) {
 	stdout, err := cmd.StdoutPipe()
 	if err != nil || cmd.Start() != nil {
-		return unknown
+		return nil, -1
 	}
 	// 超限时不能等待管道写端自行退出，也不解析截断的健康结论。
 	b, err := io.ReadAll(io.LimitReader(stdout, smartLimit+1))
 	if err != nil || len(b) > smartLimit {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-		return unknown
+		return nil, -1
 	}
 	err = cmd.Wait()
 	if ctx.Err() != nil || cmd.ProcessState == nil || err != nil && !cmd.ProcessState.Exited() {
-		return unknown
+		return nil, -1
 	}
-	return decodeSMART(b, cmd.ProcessState.ExitCode())
+	return b, cmd.ProcessState.ExitCode()
 }
 
-func decodeSMART(b []byte, status int) Result {
-	var v struct {
-		SMART struct {
-			Passed *bool `json:"passed"`
-		} `json:"smart_status"`
-		Support struct {
-			Available *bool `json:"available"`
-		} `json:"smart_support"`
-		Temp struct {
-			Current *int `json:"current"`
-		} `json:"temperature"`
-	}
-	failed := Result{Code: "failed"}
-	if json.Unmarshal(b, &v) != nil || status < 0 || status&3 != 0 {
-		return failed
-	}
+type smartHealth struct {
+	SMART struct {
+		Passed *bool `json:"passed"`
+	} `json:"smart_status"`
+	Support struct {
+		Available *bool `json:"available"`
+	} `json:"smart_support"`
+	Temp struct {
+		Current *int `json:"current"`
+	} `json:"temperature"`
+}
+
+func (v smartHealth) reading(status int) Result {
 	if v.Support.Available != nil && !*v.Support.Available {
 		return Result{Code: "unsupported"}
 	}
@@ -231,12 +235,13 @@ func decodeSMART(b []byte, status int) Result {
 	switch {
 	case status&24 != 0 || v.SMART.Passed != nil && !*v.SMART.Passed:
 		r.State = "bad"
-	case status&4 != 0:
-		return failed
-	case v.SMART.Passed != nil:
+	case status&4 == 0 && v.SMART.Passed != nil:
 		r.State = "good"
-	case r.Celsius == nil:
-		return failed
+	case status&4 == 0 && r.Celsius == nil:
+		return Result{Code: "failed"}
+	}
+	if status&4 != 0 {
+		return Result{Code: "failed", Reading: r}
 	}
 	return Result{Code: "ok", Reading: r}
 }

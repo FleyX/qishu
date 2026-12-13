@@ -14,6 +14,12 @@ func (s *Service) DiskCheck(ctx context.Context, token string, q disks.Check) (o
 	e := event{"?", "diskPreview", "-"}
 	if q.Confirmed {
 		e.action = "diskCheck"
+		switch q.Test {
+		case "short":
+			e.action = "diskShort"
+		case "long":
+			e.action = "diskLong"
+		}
 	}
 	defer s.failed(ctx, &e, &err)
 	a, err := s.account(ctx, schema.New(s.db), token)
@@ -47,7 +53,7 @@ func (s *Service) DiskCheck(ctx context.Context, token string, q disks.Check) (o
 	if q.Confirmed {
 		result := "failed"
 		switch out.Code {
-		case "ok":
+		case "ok", "started":
 			result = "success"
 		case "unknown":
 			result = "unknown"

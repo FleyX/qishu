@@ -424,6 +424,13 @@ export interface paths {
                                             state: "good" | "bad" | "unknown";
                                             at: number;
                                             celsius?: number;
+                                            test?: {
+                                                /** @enum {string} */
+                                                kind: "short" | "long" | "unknown";
+                                                /** @enum {string} */
+                                                state: "running" | "passed" | "failed" | "unknown" | "unsupported";
+                                                progress?: number;
+                                            };
                                         };
                                     };
                                     nodes: {
@@ -483,6 +490,8 @@ export interface paths {
                     "application/json": {
                         name: string;
                         fingerprint: string;
+                        /** @enum {string} */
+                        test?: "short" | "long";
                         confirmed?: boolean;
                         ticket?: string;
                     };
@@ -498,7 +507,7 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "ready" | "ok" | "changed" | "unavailable" | "failed" | "missing" | "unsupported" | "unknown";
+                                code: "ready" | "ok" | "started" | "busy" | "changed" | "unavailable" | "failed" | "missing" | "unsupported" | "unknown";
                                 ticket: string;
                             };
                         };
@@ -1261,6 +1270,13 @@ export interface paths {
                                             state: "good" | "bad" | "unknown";
                                             at: number;
                                             celsius?: number;
+                                            test?: {
+                                                /** @enum {string} */
+                                                kind: "short" | "long" | "unknown";
+                                                /** @enum {string} */
+                                                state: "running" | "passed" | "failed" | "unknown" | "unsupported";
+                                                progress?: number;
+                                            };
                                         };
                                     };
                                 }[];

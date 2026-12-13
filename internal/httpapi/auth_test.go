@@ -196,6 +196,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/pools", "", 200, "demo")
 	checkDisk := `{"name":"sda","fingerprint":"` + strings.Repeat("a", 64) + `","confirmed":true,"ticket":"fake"}`
 	call("disks/check", checkDisk, 200, "unavailable")
+	call("disks/check", `{"test":"long",`+checkDisk[1:], 200, "unavailable")
+	call("disks/check", `{"test":"abort",`+checkDisk[1:], 400, "invalid_request")
 	call("disks/check", `{"confirmed":true}`, 400, "invalid_request")
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/../etc"}`, 400, "invalid_request")
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/data","confirmed":true}`, 400, "invalid_request")
@@ -355,6 +357,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/pools", "{}", 405, "method_not_allowed")
 	call("disks?admin=true", "", 400, "invalid_request")
 	call("disks/check", checkDisk, 403, "forbidden")
+	call("disks/check", `{"test":"long",`+checkDisk[1:], 403, "forbidden")
 	call("disks", "{}", 405, "method_not_allowed")
 	call("mounts", `{"action":"list"}`, 403, "forbidden")
 	call("mounts", `{"action":"unmount","device":"sdb","path":"/mnt/data","confirmed":true,"version":"`+strings.Repeat("1", 64)+`"}`, 403, "forbidden")
