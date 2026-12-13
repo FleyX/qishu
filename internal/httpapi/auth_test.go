@@ -164,11 +164,13 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		}
 		csrf = out.Data.CSRF
 	}
+	call("monitor", "", 401, "unauthorized")
 	call("environment", "", 401, "unauthorized")
 	call("audit", "", 401, "unauthorized")
 	call("settings", "", 401, "unauthorized")
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	login("owner", "synthetic-secret")
+	call("monitor", "", 200, "cores")
 	call("environment", "", 200, `"helper":true`)
 	var settings struct{ Data config.Settings }
 	if json.Unmarshal([]byte(call("settings", "", 200, `"history":[]`)), &settings) != nil || !settings.Data.Writable {
@@ -200,6 +202,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", `{"action":"create","username":"other","role":"admin","newPassword":"reader-secret","confirmed":true,"confirmUsername":"other","password":"reader-secret"}`, 401, "invalid_credentials")
 	call("accounts", "", 200, "guest")
 	login("guest", "reader-secret")
+	call("monitor", "", 200, "points")
 	for _, key := range []string{"helper", "dependency", "installed"} {
 		if strings.Contains(call("environment", "", 200, "resources"), key) {
 			t.Fatal(key)
@@ -217,6 +220,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	call("session", "", 200, "reader")
 	call("password", `{"password":"reader-secret","newPassword":"replacement"}`, 200, "ok")
+	call("monitor", "", 401, "unauthorized")
 	call("session", "", 401, "unauthorized")
 	login("guest", "replacement")
 	if err = s.Logout(ctx, token); err != nil {
@@ -231,4 +235,26 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("audit?before=1", "", 200, `"data":[]`)
 	call("audit?before=-1", "", 400, "invalid_request")
+	ownerToken, ownerCSRF := token, csrf
+	login("guest", "replacement")
+	guestToken := token
+	call("monitor", "", 200, "points")
+	token, csrf = ownerToken, ownerCSRF
+	accounts, err := s.Accounts(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var guestID int64
+	for _, account := range accounts {
+		if account.Username == "guest" {
+			guestID = account.ID
+		}
+	}
+	body, err := json.Marshal(auth.Mutation{Action: "switch", ID: guestID, Username: "guest", Role: "reader", Confirmed: true, ConfirmUsername: "guest", Password: "synthetic-secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("accounts", string(body), 200, "ok")
+	token = guestToken
+	call("monitor", "", 401, "unauthorized")
 }

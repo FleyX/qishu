@@ -71,6 +71,7 @@ const {
 });
 </script>
 <template>
+  <slot :snapshot="error ? undefined : data" :failed="!!error" />
   <p v-if="data && !error && !failure" role="status">
     {{ t(data.mode) }} · {{ data.system }} · {{ t(data.privilege) }} ·
     {{ new Date(data.scannedAt).toLocaleString(locale) }}

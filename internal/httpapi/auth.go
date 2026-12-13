@@ -14,6 +14,7 @@ import (
 	"qishu/internal/config"
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/environment"
+	"qishu/internal/modules/monitor"
 	"strconv"
 )
 
@@ -62,6 +63,10 @@ func authError(w http.ResponseWriter, err error) {
 }
 
 func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
+	var live *monitor.Sampler
+	if scanner != nil {
+		live = monitor.New(scanner.Mode())
+	}
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s == nil {
@@ -157,6 +162,14 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 		case r.Method == "GET":
 			var data any
 			switch r.URL.Path {
+			case "/api/monitor":
+				if _, err = s.Observe(ctx, token, false); err == nil {
+					if live == nil {
+						failure(w, 503, "unavailable")
+						return
+					}
+					data, err = live.Read(ctx)
+				}
 			case "/api/settings":
 				data, err = s.Settings(ctx, token)
 			case "/api/accounts":
@@ -278,6 +291,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 	r.Get("/api/events", handler)
 	r.Get("/api/operations", handler)
 	r.Post("/api/operations/{id}/cancel", handler)
+	r.Get("/api/monitor", handler)
 	r.Get("/api/environment", handler)
 	r.Post("/api/environment", handler)
 	r.Get("/api/accounts", handler)

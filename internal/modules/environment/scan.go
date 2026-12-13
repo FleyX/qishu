@@ -121,3 +121,6 @@ func Doctor(ctx context.Context, mode string, w io.Writer) error {
 	}
 	return nil
 }
+
+// Mode 返回构造时确定的数据来源。
+func (s *Scanner) Mode() string { return s.mode }

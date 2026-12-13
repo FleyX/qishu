@@ -41,7 +41,7 @@ const router = createRouter({
     },
     {
       path: "/",
-      component: () => import("./features/environment/Environment.vue"),
+      component: () => import("./features/monitor/Overview.vue"),
     },
     {
       path: "/settings",

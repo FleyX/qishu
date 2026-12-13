@@ -123,6 +123,57 @@ paths:
         '403': *error
         '429': *error
         default: *error
+  /api/monitor:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 实时概览，时间为 Unix 毫秒，容量为 KiB，使用率为百分数，缺省表示不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [mode, cores, points]
+                    properties:
+                      mode: { type: string, enum: [mock, native] }
+                      host: { type: string }
+                      kernel: { type: string }
+                      uptime: { type: integer }
+                      cores:
+                        type: array
+                        items:
+                          type: object
+                          required: [name]
+                          properties:
+                            name: { type: string }
+                            usage: { type: number }
+                      memory:
+                        type: object
+                        required: [total, available, cached, swapTotal, swapUsed]
+                        properties:
+                          total: { type: integer }
+                          available: { type: integer }
+                          cached: { type: integer }
+                          swapTotal: { type: integer }
+                          swapUsed: { type: integer }
+                      points:
+                        type: array
+                        items:
+                          type: object
+                          required: [at]
+                          properties:
+                            at: { type: integer }
+                            cpu: { type: number }
+                            used: { type: number }
+                            load: { type: array, items: { type: number }, minItems: 3, maxItems: 3 }
+        '401': *error
+        '403': *error
+        '503': *error
+        default: *error
   /api/environment:
     get:
       security: *session
