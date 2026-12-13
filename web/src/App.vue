@@ -15,6 +15,7 @@ import {
   House,
   Timer,
   Coin,
+  Connection,
   Grid,
   User,
   Document,
@@ -50,11 +51,13 @@ const title = computed(() =>
             ? "navigation"
             : route.path === "/notifications"
               ? "notifications"
-              : route.path === "/disks"
-                ? "disks"
-                : route.path === "/tasks"
-                  ? "tasks"
-                  : (page.value?.name ?? "home"),
+              : route.path === "/zfs/pools"
+                ? "pools"
+                : route.path === "/disks"
+                  ? "disks"
+                  : route.path === "/tasks"
+                    ? "tasks"
+                    : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -107,6 +110,13 @@ watchEffect(() => {
           <RouterLink to="/disks" :title="t('disks')" :aria-label="t('disks')"
             ><ElIcon :size="18"><Coin /></ElIcon
             ><span v-if="!collapsed">{{ t("disks") }}</span></RouterLink
+          >
+          <RouterLink
+            to="/zfs/pools"
+            :title="t('pools')"
+            :aria-label="t('pools')"
+            ><ElIcon :size="18"><Connection /></ElIcon
+            ><span v-if="!collapsed">{{ t("pools") }}</span></RouterLink
           >
           <RouterLink to="/tasks" :title="t('tasks')" :aria-label="t('tasks')"
             ><ElIcon :size="18"><Timer /></ElIcon

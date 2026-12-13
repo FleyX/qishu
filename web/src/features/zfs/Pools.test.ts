@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
+import { mount, flushPromises } from "@vue/test-utils";
+import { it, expect, vi } from "vitest";
+import { i18n } from "../../i18n";
+import Pools from "./Pools.vue";
+
+it("shows topology and distinguishes unavailable, empty and failed reads", async () => {
+  const snapshot = (available: boolean, items: unknown[] = []) =>
+    Response.json({ data: { mode: "native", available, items } });
+  const fetch = vi.fn().mockResolvedValueOnce(
+    snapshot(true, [
+      {
+        name: "tank",
+        state: "DEGRADED",
+        capacity: 1024,
+        allocated: 0,
+        nodes: Array.from({ length: 101 }, (_, i) => ({
+          position: "data.0." + i,
+          kind: "disk",
+          state: i ? "ONLINE" : "CANT_OPEN",
+          disk: i ? "sda" : undefined,
+          read: 0,
+          checksum: 2,
+        })),
+      },
+    ]),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const locale = i18n.global.locale.value;
+  const client = new QueryClient();
+  const page = mount(Pools, {
+    global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
+  });
+  async function refresh(response: Response) {
+    fetch.mockResolvedValueOnce(response);
+    await page.get("button").trigger("click");
+    await flushPromises();
+  }
+  try {
+    expect(page.text()).toContain(i18n.global.t("fetching"));
+    await flushPromises();
+    await page.get("summary").trigger("click");
+    expect(page.get("details").element.open).toBe(true);
+    expect(page.text()).toContain("0 B / 1 KiB");
+    expect(page.text()).toContain("未关联");
+    expect(page.text()).toContain("data.0.100");
+    expect(page.get('[role="region"]').attributes("tabindex")).toBe("0");
+    document.documentElement.classList.add("dark");
+    i18n.global.locale.value = "en";
+    await flushPromises();
+    expect(page.text()).toContain("Checksum errors");
+    await refresh(
+      Response.json({ error: { code: "forbidden" } }, { status: 403 }),
+    );
+    expect(page.text()).not.toContain("tank");
+    expect(page.text()).toContain(i18n.global.t("forbidden"));
+    await refresh(snapshot(false));
+    expect(page.text()).toContain(i18n.global.t("poolMissing"));
+    await refresh(snapshot(true));
+    expect(page.text()).toContain(i18n.global.t("poolEmpty"));
+    await refresh(new Response(null, { status: 503 }));
+    expect(page.text()).toContain(i18n.global.t("poolError"));
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+    document.documentElement.classList.remove("dark");
+    i18n.global.locale.value = locale;
+  }
+});

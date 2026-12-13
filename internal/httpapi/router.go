@@ -11,6 +11,7 @@ import (
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/tasks"
+	"qishu/internal/modules/zfs"
 	"strings"
 )
 
@@ -24,9 +25,9 @@ func failure(w http.ResponseWriter, status int, code string) {
 	respond(w, status, map[string]any{"error": map[string]string{"code": code}})
 }
 
-func New(assets fs.FS, service *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader) http.Handler {
+func New(assets fs.FS, service *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader, poolsRead zfs.Reader) http.Handler {
 	r := chi.NewRouter()
-	authRoutes(r, service, scanner, live, inventory, disksRead)
+	authRoutes(r, service, scanner, live, inventory, disksRead, poolsRead)
 	r.Get("/api/health", func(w http.ResponseWriter, _ *http.Request) {
 		respond(w, http.StatusOK, map[string]any{"data": map[string]string{"status": "ok"}})
 	})

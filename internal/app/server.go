@@ -20,6 +20,7 @@ import (
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/tasks"
+	"qishu/internal/modules/zfs"
 	"qishu/web"
 	"sync"
 	"sync/atomic"
@@ -120,7 +121,7 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		}
 		defer service.StopScans()
 	}
-	handler := httpapi.New(web.Assets(), service, environment.New(c.Mode), live, tasks.New(c.Mode), disks.New(c.Mode))
+	handler := httpapi.New(web.Assets(), service, environment.New(c.Mode), live, tasks.New(c.Mode), disks.New(c.Mode), zfs.New(c.Mode))
 	failed := make(chan error, 1)
 	var active *endpoint
 	var draining sync.WaitGroup

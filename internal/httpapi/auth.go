@@ -18,6 +18,7 @@ import (
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/tasks"
+	"qishu/internal/modules/zfs"
 	"strconv"
 )
 
@@ -68,7 +69,7 @@ func authError(w http.ResponseWriter, err error) {
 	}
 }
 
-func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader) {
+func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader, poolsRead zfs.Reader) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s == nil {
@@ -285,6 +286,24 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					}
 					return
 				}
+			case "/api/zfs/pools":
+				if _, err = s.Observe(ctx, token, false); err != nil {
+					break
+				}
+				if r.URL.RawQuery != "" {
+					err = auth.Invalid
+					break
+				}
+				if poolsRead == nil {
+					failure(w, 503, "unavailable")
+					return
+				}
+				var readErr error
+				data, readErr = poolsRead(ctx)
+				if _, err = s.Observe(ctx, token, false); err == nil && readErr != nil {
+					failure(w, 503, "unavailable")
+					return
+				}
 			case "/api/disks":
 				user, check := s.Observe(ctx, token, false)
 				if check != nil {
@@ -497,6 +516,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/operations", handler)
 	r.Post("/api/operations/{id}/cancel", handler)
 	r.Get("/api/disks", handler)
+	r.Get("/api/zfs/pools", handler)
 	r.Get("/api/tasks", handler)
 	r.Get("/api/tasks/history", handler)
 	r.Get("/api/tasks/logs", handler)

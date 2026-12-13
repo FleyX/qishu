@@ -71,6 +71,48 @@ paths:
                         maxItems: 5
                         items: *timer
         default: *error
+  /api/zfs/pools:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 已导入池及按原生顺序排列的脱敏拓扑，容量单位为字节
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [mode, available, items]
+                    properties:
+                      mode: { type: string, enum: [native, mock] }
+                      available: { type: boolean }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, state, nodes]
+                          properties:
+                            name: { type: string }
+                            state: { type: string }
+                            capacity: { type: integer }
+                            allocated: { type: integer }
+                            nodes:
+                              type: array
+                              items:
+                                type: object
+                                required: [position, kind, state]
+                                properties:
+                                  position: { type: string }
+                                  kind: { type: string }
+                                  state: { type: string }
+                                  disk: { type: string }
+                                  read: { type: integer }
+                                  write: { type: integer }
+                                  checksum: { type: integer }
+        default: *error
   /api/disks:
     get:
       security: *session
