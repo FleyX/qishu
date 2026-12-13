@@ -34,6 +34,7 @@ type Draft struct {
 	Revision   string `json:"revision"`
 }
 type Request struct {
+	Credential       *Credential       `json:"credential,omitempty"`
 	Replication      *Replication      `json:"replication,omitempty"`
 	Schedule         *SnapshotSchedule `json:"schedule,omitempty"`
 	Owner            string            `json:"owner,omitempty"`
@@ -46,22 +47,24 @@ type Request struct {
 	Confirmed        bool              `json:"confirmed"`
 }
 type Result struct {
-	ReplicaFailure int64             `json:"replicaFailure,omitempty"`
-	ReplicaBlocked bool              `json:"replicaBlocked,omitempty"`
-	DeletedCloud   bool              `json:"-"`
-	ScheduleID     string            `json:"scheduleId,omitempty"`
-	Schedule       *SnapshotSchedule `json:"schedule,omitempty"`
-	Replication    []ReplicationItem `json:"replication,omitempty"`
-	Scrub          *ScrubPlan        `json:"scrub,omitempty"`
-	Report         *ImportReport     `json:"report,omitempty"`
-	ReadOnly       string            `json:"readOnly,omitempty"`
-	CleanupPending bool              `json:"cleanupPending,omitempty"`
-	Code           string            `json:"code"`
-	Users          []string          `json:"users"`
-	Zone           string            `json:"zone"`
-	Times          []string          `json:"times"`
-	Draft          Draft             `json:"draft"`
-	Control        *Control          `json:"control,omitempty"`
+	CredentialState string            `json:"credentialState,omitempty"`
+	Authorization   string            `json:"authorization,omitempty"`
+	ReplicaFailure  int64             `json:"replicaFailure,omitempty"`
+	ReplicaBlocked  bool              `json:"replicaBlocked,omitempty"`
+	DeletedCloud    bool              `json:"-"`
+	ScheduleID      string            `json:"scheduleId,omitempty"`
+	Schedule        *SnapshotSchedule `json:"schedule,omitempty"`
+	Replication     []ReplicationItem `json:"replication,omitempty"`
+	Scrub           *ScrubPlan        `json:"scrub,omitempty"`
+	Report          *ImportReport     `json:"report,omitempty"`
+	ReadOnly        string            `json:"readOnly,omitempty"`
+	CleanupPending  bool              `json:"cleanupPending,omitempty"`
+	Code            string            `json:"code"`
+	Users           []string          `json:"users"`
+	Zone            string            `json:"zone"`
+	Times           []string          `json:"times"`
+	Draft           Draft             `json:"draft"`
+	Control         *Control          `json:"control,omitempty"`
 }
 
 var (

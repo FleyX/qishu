@@ -43,7 +43,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -133,7 +133,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -216,7 +216,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -335,7 +335,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -535,7 +535,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -679,7 +679,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -747,7 +747,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -812,7 +812,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -882,7 +882,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -953,7 +953,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1033,7 +1033,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1215,7 +1215,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1283,7 +1283,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1342,7 +1342,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1405,7 +1405,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1458,7 +1458,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1516,7 +1516,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1530,7 +1530,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1582,7 +1582,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1596,7 +1596,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1610,7 +1610,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1624,7 +1624,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1638,7 +1638,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1680,7 +1680,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1694,7 +1694,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1708,7 +1708,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1743,8 +1743,24 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule" | "previewReplication" | "reviewReplication" | "runReplication" | "scheduleReplication";
+                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule" | "previewReplication" | "reviewReplication" | "runReplication" | "scheduleReplication" | "previewCredential" | "applyCredential";
+                        credential?: {
+                            /** @enum {string} */
+                            operation: "create" | "public" | "activate" | "test" | "rotate" | "unlink";
+                            name: string;
+                            address?: string;
+                            port?: number;
+                            user?: string;
+                            hostKey?: string;
+                            fingerprint?: string;
+                            /** @enum {string} */
+                            direction?: "push" | "pull";
+                            dataset?: string;
+                        };
                         replication?: {
+                            peer?: string;
+                            /** @enum {string} */
+                            direction?: "push" | "pull";
                             source: string;
                             target: string;
                             recursive: boolean;
@@ -1808,6 +1824,10 @@ export interface paths {
                                  * @description 同名目标最近可见的手动复制失败时间（Unix 毫秒）
                                  */
                                 replicaFailure?: number;
+                                /** @enum {string} */
+                                credentialState?: "absent" | "incomplete" | "candidate" | "active" | "rotating";
+                                /** @description 仅含受限公钥授权行 */
+                                authorization?: string;
                                 replicaBlocked?: boolean;
                                 schedule?: {
                                     dataset: string;
@@ -1885,7 +1905,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                                 /** @description 仅导入切换失败且有可核验证据时返回 */
                                 report?: {
                                     /** @enum {string} */
@@ -1970,7 +1990,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1984,7 +2004,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -1998,7 +2018,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2012,7 +2032,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2026,7 +2046,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2153,7 +2173,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2167,7 +2187,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2181,7 +2201,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2195,7 +2215,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2255,7 +2275,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2336,7 +2356,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2408,7 +2428,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2422,7 +2442,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2436,7 +2456,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2450,7 +2470,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2493,7 +2513,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2507,7 +2527,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2568,7 +2588,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2629,7 +2649,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2643,7 +2663,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2657,7 +2677,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2706,7 +2726,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2720,7 +2740,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2734,7 +2754,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2791,7 +2811,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2805,7 +2825,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2819,7 +2839,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2879,7 +2899,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2893,7 +2913,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2907,7 +2927,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2921,7 +2941,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2935,7 +2955,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2949,7 +2969,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -2963,7 +2983,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3022,7 +3042,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3036,7 +3056,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3050,7 +3070,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3064,7 +3084,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3160,7 +3180,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3174,7 +3194,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3188,7 +3208,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3270,7 +3290,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3284,7 +3304,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3298,7 +3318,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3312,7 +3332,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3326,7 +3346,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3340,7 +3360,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3354,7 +3374,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3417,7 +3437,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3431,7 +3451,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3445,7 +3465,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3459,7 +3479,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3473,7 +3493,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3532,7 +3552,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3581,7 +3601,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3652,7 +3672,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3721,7 +3741,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3775,7 +3795,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3837,7 +3857,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3902,7 +3922,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -3970,7 +3990,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };
@@ -4034,7 +4054,7 @@ export interface paths {
                         "application/json": {
                             error: {
                                 /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
                             };
                         };
                     };

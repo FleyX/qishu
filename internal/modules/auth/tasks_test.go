@@ -132,3 +132,33 @@ func TestManualReplicaAlert(t *testing.T) {
 		t.Fatal(box, err)
 	}
 }
+
+func TestCredentialAuthorization(t *testing.T) {
+	s, now := fixture(t)
+	ctx := t.Context()
+	admin := signedIn(t, s, "test")
+	if err := s.Manage(ctx, admin, "loopback", Mutation{Action: "create", Role: "reader", Username: "other", NewPassword: "synthetic"}); err != nil {
+		t.Fatal(err)
+	}
+	m := TaskChange{Action: "previewCredential", Credential: &tasks.Credential{Name: "vault", Operation: "test"}}
+	check := func(token string, want error) {
+		t.Helper()
+		if _, err := s.TaskEditor(ctx, token, "loopback", m); err != want {
+			t.Fatalf("want %v got %v", want, err)
+		}
+	}
+	check(signedIn(t, s, "other"), Forbidden)
+	m.Replication = &tasks.Replication{Source: "a", Target: "b/copy"}
+	check(admin, Invalid)
+	m.Replication = nil
+	m.Credential.HostKey = "/etc/hosts"
+	check(admin, Invalid)
+	m.Credential.HostKey = ""
+	m.Action = "applyCredential"
+	check(admin, Invalid)
+	m.Confirmed = true
+	m.Draft.Revision = "ticket"
+	check(admin, nil)
+	*now = now.Add(8 * 24 * time.Hour)
+	check(admin, Unauthorized)
+}

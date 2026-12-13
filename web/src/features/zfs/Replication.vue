@@ -6,12 +6,15 @@ import "element-plus/theme-chalk/el-checkbox.css";
 import { useI18n } from "vue-i18n";
 import { request, ApiError } from "../../api";
 import { write, message } from "../auth/session";
+import ReplicationCredential from "./ReplicationCredential.vue";
 import type { paths } from "../../openapi";
 type Endpoint = paths["/api/tasks/editor"]["post"];
 type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
 const props = defineProps<{ admin: boolean }>();
 const { t } = useI18n();
 const form = reactive({
+  direction: "",
+  peer: "",
   source: "",
   target: "",
   recursive: false,
@@ -36,7 +39,8 @@ async function submit(kind: "preview" | "review" | "confirm") {
   const confirmed = kind === "confirm";
   const revision = result.value?.draft.revision ?? "";
   if (confirmed && !revision) return;
-  const { calendar, success, ...replication } = form;
+  const { calendar, success, direction, peer, ...datasets } = form;
+  const replication = direction ? { ...datasets, direction, peer } : datasets;
   const body = {
     action: confirmed
       ? calendar
@@ -111,6 +115,19 @@ async function submit(kind: "preview" | "review" | "confirm") {
           t("sc_recursive")
         }}</ElCheckbox>
       </div>
+      <label
+        >{{ t("repDirection") }}
+        <select v-model="form.direction" :disabled="busy || !!result">
+          <option value="">{{ t("repLocal") }}</option>
+          <option value="push">{{ t("repPush") }}</option>
+          <option value="pull">{{ t("repPull") }}</option>
+        </select>
+      </label>
+      <label v-if="form.direction"
+        >{{ t("repPeer") }}
+        <ElInput v-model="form.peer" :disabled="busy || !!result" />
+      </label>
+      <p v-if="form.direction">{{ t("repSSH") }}</p>
       <p v-if="busy" role="status">{{ t("repBusy") }}</p>
       <p v-if="failure">{{ failure }}</p>
       <p v-if="notice" role="status">{{ t(notice) }}</p>
@@ -166,6 +183,13 @@ async function submit(kind: "preview" | "review" | "confirm") {
           t("repPreview")
         }}</ElButton>
       </template>
+      <ReplicationCredential
+        v-if="form.direction && !result"
+        v-model:busy="busy"
+        :direction="form.direction"
+        :name="form.peer"
+        :dataset="form.direction === 'push' ? form.target : form.source"
+      />
     </template>
   </section>
 </template>
@@ -179,6 +203,12 @@ async function submit(kind: "preview" | "review" | "confirm") {
   gap: 1rem;
   margin: 1rem 0;
   align-items: end;
+}
+select {
+  color: var(--el-text-color-primary);
+  background: var(--el-bg-color);
+  padding: 0.4rem;
+  margin: 0.5rem;
 }
 table {
   width: 100%;

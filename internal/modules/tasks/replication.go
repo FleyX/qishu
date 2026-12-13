@@ -17,6 +17,8 @@ import (
 var replicationBody string
 
 type Replication struct {
+	Peer      string `json:"peer,omitempty"`
+	Direction string `json:"direction,omitempty"`
 	Source    string `json:"source"`
 	Target    string `json:"target"`
 	Recursive bool   `json:"recursive"`
@@ -49,13 +51,14 @@ func (c replicaConfig) encoded() string {
 	return base64.StdEncoding.EncodeToString(b)
 }
 
+var peerName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 var replicaName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.:-]*(/[A-Za-z0-9_][A-Za-z0-9_.:-]*)*$`)
 var hours = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
 func (p Replication) Valid() bool {
 	src, _, _ := strings.Cut(p.Source, "/")
 	dst, _, child := strings.Cut(p.Target, "/")
-	return child && src != dst && len(p.Source) <= 255 && len(p.Target) <= 255 &&
+	return (p.Peer == "" && p.Direction == "" || peerName.MatchString(p.Peer) && (p.Direction == "push" || p.Direction == "pull")) && child && src != dst && len(p.Source) <= 255 && len(p.Target) <= 255 &&
 		replicaName.MatchString(p.Source) && replicaName.MatchString(p.Target) &&
 		(p.Window == "" || hours.MatchString(p.Window) && p.Window[:5] != p.Window[6:])
 }
@@ -132,7 +135,11 @@ func replicate(ctx context.Context, q Request) Result {
 	if q.ReplicaChange() && (grant.ticket != d.Revision || grant.spec != spec) {
 		return Result{Code: "conflict"}
 	}
-	name := "qishu-replica_" + hash(p.Target)[:20]
+	destination := p.Target
+	if p.Direction == "push" {
+		destination = p.Peer + "|" + destination
+	}
+	name := "qishu-replica_" + hash(destination)[:20]
 	r := Result{Code: "ok"}
 	if q.Action == "reviewReplication" {
 		// 历史失败只属于目标名，不能替代当前恢复点身份核验。
@@ -190,7 +197,11 @@ func replicate(ctx context.Context, q Request) Result {
 		d.Name = name + ".timer"
 		d.User = "root"
 		d.Revision = ""
-		d.Script = replicaMarker + "local\nexec /usr/bin/python3 -I - run " + config.encoded() + " <<'PY'\n" + replicationBody + "PY\n"
+		mode := "local"
+		if p.Peer != "" {
+			mode = p.Direction
+		}
+		d.Script = replicaMarker + mode + "\nexec /usr/bin/python3 -I - run " + config.encoded() + " <<'PY'\n" + replicationBody + "PY\n"
 		saved := edit(ctx, Request{Action: "save", Confirmed: true, AuthorizedTarget: d.Name, Draft: d}, replicaEdit)
 		saved.Draft = Draft{Name: d.Name}
 		return saved

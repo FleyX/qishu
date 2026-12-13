@@ -440,3 +440,13 @@ runReplication 由 systemd-run 创建一次性服务。响应成功仅表示已�
 手动单元回收后，Helper 按固定帧 `task replica-failures` 查询系统日志中最近 3999 条 PID 1 单元失败事件，仅接收符合手动复制服务名、执行 ID 和时间戳约束的结束证据。归档在启动和每五分钟采集，timer 为空，沿用任务失败告警、保留期和执行去重。只读核对独立显示同名目标最近可见的手动失败时间 replicaFailure（Unix 毫秒），该历史可能属于旧目标。日志缺失、轮转或超出查询上限时无法推断成功。当前范围无法核实时返回 replicaBlocked，审计记为未知，不签发确认。返修版已合成验证 PID 1 事件筛选、失败入库和站内告警去重、窗口检查、无令牌失败恢复、权限和只读展示，尚未复验真实临时单元与双池。
 
 返修前在隔离 Debian 13.8、OpenZFS 2.3.9、无网络 KVM 来宾中，两个一次性池验证文件系统、子文件系统及 ZVOL 的递归全量与增量。克隆核对文件内容。分别中断全量和增量发送，依据接收令牌续传后克隆，逐字节比对 128 MiB、64 MiB 随机样本。目标额外快照触发失败且原快照与持有保留。来宾内直接调用任务模块创建手动服务及计划，验证面板未运行时执行、计时器启停、journal 记录、成功触发下游和失败不触发。未串联真实登录、独立 Helper、面板历史和告警投递，桌面浏览器 1280 × 800 使用合成响应核对中文浅色、英文深色、键盘预览与取消、只读用户无入口。未验证卸载演练、意外断电和物理休眠。
+
+## PROT-004 SSH 远程复制
+
+沿用 PROT-003 的四个操作、确认级别、逐项结果和 systemd 执行证据。replication 同时增加 peer（以小写字母开头，限小写字母、数字和下划线，最多 32 位）与 direction。两者均省略时本地复制。push 从本机 source 发送到对端 target，pull 从对端 source 发送到本机 target。沿用两池异名限制，池 GUID 也必须不同。只接受[系统预授权连接](security.md#prot-004-ssh-授权与恢复)，页面和请求均无需输入 SSH 私钥。仅在明确允许本次唤醒后连接和检查两端。手动确认绑定方向、连接、两端身份与实际范围，计划保留身份摘要、连接名和任务参数。推送按连接名和目标区分任务及状态，拉取与本地任务共用本机目标保护。主机、账户、授权范围或连接代次变化时原计划不能继续。只更换客户端密钥不改变连接代次。
+
+POST /api/tasks/editor 的 previewCredential 和 applyCredential 使用独立 credential 参数。operation 仅允许 create、public、activate、test、rotate、unlink。创建填写 name、address、port、user、hostKey、fingerprint、direction、dataset，其他操作仅传 operation、name。禁止文件路径、额外命令、脚本、调度或唤醒参数。预览返回 credentialState 与 draft.revision，确认时原样提交参数并携带该票据和 confirmed=true。创建、轮换或查看候选授权行仅返回公开的 authorization。主机密钥验证失败、认证拒绝和连接失败分别返回 editor_peer_identity、editor_peer_denied、editor_peer_unavailable，创建、轮换或激活在发布部分文件后失败时返回 editor_unknown。只读预览识别文件缺失或公私钥文件不成对时返回 incomplete，不签发确认票据。
+
+复制预览异常按冲突处理，只读核对返回 replicaBlocked，页面提示检查连接和权限。运行期身份验证或连接配置失败记录 replication_peer_failed，其他无法核实的失败沿用 replication_conflict_or_unknown。执行失败进入既有手动或计划任务告警，预览和只读核对不生成任务执行记录。SSH 每次原生操作独立连接，慢链路或大范围预览可能超时。当前不提供连接池或自动改用其他身份。
+
+回环 SSH 测试使用一次性 Ed25519 主机及客户端密钥，核对指纹拒绝、未授权、激活、轮换、主机校验失败与解除关联。合成双端测试经过对端参数校验，覆盖推拉递归全量、增量、中断、令牌替换、续传、身份漂移、持有及释放，组件测试覆盖方向、连接引用、密钥创建和取消。Chromium 合成响应验证 1280 × 720 与 1440 × 900 桌面中英深浅主题、键盘预览、取消及读取授权行。尚未在隔离 Debian 13 双机上验收原生 SSH 强制命令、ZFS 委托权限、真实断网、数据内容、定时启停与下游依赖、失败投递、卸载恢复、物理休眠、登录会话与独立 Helper 串联。

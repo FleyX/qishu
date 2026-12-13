@@ -2,6 +2,7 @@ import base64
 import fcntl
 import hashlib
 import json
+import ipaddress
 import os
 import re
 import secrets
@@ -32,9 +33,75 @@ def window(rule):
             raise RuntimeError('outside_window')
 
 
+CREDENTIALS = '/etc/qishu-replication'
+ssh = []
+remote_pool = ''
+peer_identity = ''
+namespace = ''
+
+
+def connect():
+    global ssh, remote_pool, peer_identity, namespace, credential_lock
+    name = config.get('peer')
+    if not name:
+        require(not config.get('direction'))
+        return
+    require(re.fullmatch('[a-z][a-z0-9_]{0,31}', name))
+    credential_lock = os.open(CREDENTIALS, os.O_DIRECTORY | os.O_NOFOLLOW)
+    fcntl.flock(credential_lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    folder = CREDENTIALS + '/' + name
+    for path in (CREDENTIALS, folder, folder + '/key', folder + '/key.pub', folder + '/hosts', folder + '/peer'):
+        info = os.lstat(path)
+        require(info.st_uid == 0 and (stat.S_ISDIR(info.st_mode) and
+                stat.S_IMODE(info.st_mode) == 0o700 if path in (CREDENTIALS, folder)
+                else stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
+                stat.S_IMODE(info.st_mode) == 0o600))
+    # 激活需依次发布私钥和公钥，残缺配对不能继续调度。
+    require(os.path.lexists(folder + '/next') == os.path.lexists(folder + '/next.pub'))
+    with open(folder + '/peer') as f:
+        peer = json.load(f)
+    direction = config['direction']
+    require(direction in ('push', 'pull'))
+    dataset = config['target' if direction == 'push' else 'source']
+    require(peer['direction'] == direction and peer['dataset'] == dataset)
+    require(peer['user'] != 'root' and re.fullmatch('[a-z][a-z0-9_-]{0,30}', peer['user']))
+    require(str(ipaddress.ip_address(peer['address'])) == peer['address'] and 0 < peer['port'] < 65536)
+    namespace = peer['namespace']
+    require(re.fullmatch('[a-f0-9]{24}', namespace))
+    remote_pool = dataset.split('/')[0]
+    with open(folder + '/hosts') as f:
+        peer_identity = digest([name, peer, f.read()])
+    ssh = ['/usr/bin/ssh', '-F', '/dev/null', '-T', '-oBatchMode=yes',
+           '-oIdentitiesOnly=yes', '-oIdentityAgent=none', '-oPreferredAuthentications=publickey',
+           '-oStrictHostKeyChecking=yes', '-oUpdateHostKeys=no', '-oHostKeyAlias=qishu-peer',
+           '-oGlobalKnownHostsFile=/dev/null', '-oUserKnownHostsFile=' + folder + '/hosts',
+           '-oHostKeyAlgorithms=ssh-ed25519', '-oConnectTimeout=5', '-oServerAliveInterval=10',
+           '-oServerAliveCountMax=2', '-i', folder + '/key', '-p', str(peer['port']),
+           '-l', peer['user'], peer['address']]
+    try:
+        require(command('probe') == 'qishu-v1')
+    except (ValueError, subprocess.SubprocessError):
+        raise RuntimeError('replication_peer_failed') from None
+
+
+def remote(*args):
+    return [*ssh, 'qishu-v1', base64.b64encode(json.dumps(args).encode()).decode()]
+
+
+def is_remote(name):
+    return remote_pool and name.split('/')[0].split('@')[0] == remote_pool
+
+
 def command(*args):
     window(config['window'])
-    return subprocess.check_output([ZFS, *args], stderr=subprocess.DEVNULL,
+    data = None
+    cmd = [ZFS, *args]
+    if args[0] == 'probe' or is_remote(args[-1]):
+        cmd = remote(*args)
+    elif args[:2] == ('send', '-nvt') and config.get('direction') == 'pull':
+        cmd = remote('send', '-nvt')
+        data = args[-1] + '\n'
+    return subprocess.check_output(cmd, input=data, stderr=subprocess.DEVNULL,
                                    timeout=30, text=True).strip()
 
 
@@ -45,8 +112,10 @@ def inventory(root, recursive):
     result = {}
     for row in rows.splitlines():
         name, guid, kind, token, encryption = row.split('\t')
-        require(name not in result and int(guid) > 0 and encryption == 'off' and
-                re.fullmatch(r'[A-Za-z][A-Za-z0-9_.:/-]*', name))
+        require((name == root or recursive and name.startswith(root + '/')) and
+                name not in result and guid.isdecimal() and int(guid) > 0 and
+                kind in ('filesystem', 'volume') and encryption == 'off' and
+                re.fullmatch(r'[A-Za-z][A-Za-z0-9_.:-]*(/[A-Za-z0-9_][A-Za-z0-9_.:-]*)*', name))
         result[name] = [guid, kind, token]
     require(root in result)
     return result
@@ -59,7 +128,8 @@ def snapshots(name):
     for line in raw.splitlines():
         full, guid, txg = line.split('\t')
         dataset, snap = full.split('@')
-        require(dataset == name and int(guid) > 0 and int(txg) > 0)
+        require(dataset == name and snap not in result and guid.isdecimal() and
+                int(guid) > 0 and int(txg) > 0)
         result[snap] = [guid, txg]
     return result
 
@@ -81,6 +151,8 @@ def protect(name):
 
 def pool_guid(name):
     window(config['window'])
+    if is_remote(name):
+        return command('pool', remote_pool)
     return subprocess.check_output(['/usr/sbin/zpool', 'get', '-Hp', '-o', 'value',
                                     'guid', name.split('/')[0]], timeout=10,
                                    text=True, stderr=subprocess.DEVNULL).strip()
@@ -98,11 +170,26 @@ def scan(state):
         pool_guid(name) for name in (src, dst)]]
     pools = identity[-1]
     require(int(pools[0]) > 0 and int(pools[1]) > 0 and pools[0] != pools[1])
-    anchor = digest(identity)
+    anchor = digest([identity, peer_identity, config["recursive"]] if ssh else identity)
     require(state.get('anchor', anchor) == anchor and config.get('anchor', anchor) == anchor)
     require(all(v[2] == '-' for v in sources.values()) and tree[parent][2] == '-')
     expected = {dst + name[len(src):] for name in sources}
     require(targets.keys() <= expected)
+    if 'active' in state:
+        # SSH 断线时可能无法即时读取令牌。仅恢复原批次且具备原生中断证据的项。
+        require(ssh and state.get('anchor') == anchor and state['active'] in sources and state['active'] in state['pending']['points'])
+        source = state['active']
+        target = config['target'] + source[len(config['source']):]
+        device, _, token = targets[target]
+        require(token != '-' and source not in state['pending']['done'])
+        # 首次全量没有已知接收数据集身份，丢失中断记录后不能据后来出现的同名目标续传。
+        previous = state['pending'].get('resume')
+        if previous:
+            require(previous == [source, device, digest(token)])
+        else:
+            require(state['base'][source]['dataset'] == device)
+        state['pending']['resume'] = [source, device, digest(token)]
+        del state['active']
     base = state.get('base', {})
     pending = state.get('pending', {})
     snaps = {name: snapshots(name) for name in sources}
@@ -179,10 +266,22 @@ def transfer(item, state):
     state['active'] = name
     save(state)
     window(config['window'])
-    with subprocess.Popen([ZFS, 'send', *args], stdout=subprocess.PIPE,
+    send = [ZFS, 'send', *args]
+    receive.append(target)
+    resume_input = False
+    if is_remote(name):
+        resume_input = args[0] == '-t'
+        send = remote('send', '-t') if resume_input else remote('send', *args)
+    if is_remote(target):
+        receive = remote(*receive[1:])
+    with subprocess.Popen(send, stdin=subprocess.PIPE if resume_input else subprocess.DEVNULL,
+                          stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL) as sender:
         window(config['window'])
-        with subprocess.Popen([*receive, target], stdin=sender.stdout,
+        if resume_input:
+            sender.stdin.write((token + '\n').encode())
+            sender.stdin.close()
+        with subprocess.Popen(receive, stdin=sender.stdout, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL) as receiver:
             sender.stdout.close()
             status = receiver.wait()
@@ -191,7 +290,10 @@ def transfer(item, state):
     if failed:
         current = inventory(target.rsplit('/', 1)[0], True).get(target)
         if not current or current[2] == '-':
-            require(item['mode'] in ('full', 'incremental') and item in scan(state)['items'])
+            # 两进程已退出，仅本次核对忽略执行中标记，核对失败时持久化状态保持不变。
+            finished = state.copy()
+            del finished['active']
+            require(item['mode'] in ('full', 'incremental') and item in scan(finished)['items'])
             state.pop('active')
             save(state)
             raise RuntimeError('interrupted')
@@ -248,6 +350,10 @@ def main():
     config = json.loads(base64.b64decode(sys.argv[2]))
     window(config['window'])
     os.umask(0o077)
+    try:
+        connect()
+    except (OSError, KeyError, ValueError):
+        raise RuntimeError('replication_peer_failed') from None
     if action == 'preview' and not os.path.lexists(ROOT):
         print(json.dumps(scan({})))
         return
@@ -256,7 +362,7 @@ def main():
     info = os.fstat(directory)
     require(info.st_uid == 0 and stat.S_IMODE(info.st_mode) == 0o700)
     fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    key = digest(config['target'])
+    key = digest([config['peer'], config['target']] if config.get('direction') == 'push' else config['target'])
     path = ROOT + '/' + key
     state = {}
     if os.path.lexists(path):
@@ -265,8 +371,7 @@ def main():
                 info.st_nlink == 1 and stat.S_IMODE(info.st_mode) == 0o600)
         with open(path) as f:
             state = json.load(f)
-    tag = 'qishu:' + (state['nonce'] if state else secrets.token_hex(24))
-    require('active' not in state)
+    tag = 'qishu:' + (state['nonce'] if state else namespace + secrets.token_hex(24))
     plan = scan(state)
     if action == 'preview':
         print(json.dumps(plan))

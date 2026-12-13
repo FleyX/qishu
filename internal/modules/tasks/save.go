@@ -48,6 +48,9 @@ func (source editSource) permits(old, next Draft) bool {
 }
 
 func edit(ctx context.Context, q Request, source editSource) Result {
+	if q.IsCredential() {
+		return credential(ctx, q, credentialBody)
+	}
 	if q.IsReplica() {
 		return replicate(ctx, q)
 	}

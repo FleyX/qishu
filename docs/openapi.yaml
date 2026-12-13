@@ -31,7 +31,7 @@ paths:
                     properties:
                       code: &errorCode
                         type: string
-                        enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable, confirmation_required, last_admin, account_conflict, settings_conflict, settings_readonly, settings_recovery, cannot_cancel, scan_busy, editor_invalid, editor_policy, editor_calendar, editor_expired, editor_identity, editor_reference, editor_script, editor_service_changed, editor_timer_changed, editor_script_changed, editor_conflict, editor_unsafe, editor_unknown, editor_removed, editor_restored, editor_unavailable]
+                        enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable, confirmation_required, last_admin, account_conflict, settings_conflict, settings_readonly, settings_recovery, cannot_cancel, scan_busy, editor_invalid, editor_policy, editor_calendar, editor_expired, editor_identity, editor_reference, editor_script, editor_service_changed, editor_timer_changed, editor_script_changed, editor_conflict, editor_unsafe, editor_unknown, editor_removed, editor_restored, editor_unavailable, editor_peer_identity, editor_peer_denied, editor_peer_unavailable]
   /api/tasks:
     get:
       security: &session [{ cookie: [] }]
@@ -932,11 +932,26 @@ paths:
               type: object
               required: [action, draft, confirmed]
               properties:
-                action: { type: string, enum: [open, preview, compare, save, previewImport, import, inspect, enable, disable, run, stop, delete, inspectScrub, previewScrub, startScrub, scheduleScrub, openSchedule, previewSchedule, saveSchedule, previewReplication, reviewReplication, runReplication, scheduleReplication] }
+                action: { type: string, enum: [open, preview, compare, save, previewImport, import, inspect, enable, disable, run, stop, delete, inspectScrub, previewScrub, startScrub, scheduleScrub, openSchedule, previewSchedule, saveSchedule, previewReplication, reviewReplication, runReplication, scheduleReplication, previewCredential, applyCredential] }
+                credential:
+                  type: object
+                  required: [operation, name]
+                  properties:
+                    operation: { type: string, enum: [create, public, activate, test, rotate, unlink] }
+                    name: { type: string }
+                    address: { type: string }
+                    port: { type: integer }
+                    user: { type: string }
+                    hostKey: { type: string }
+                    fingerprint: { type: string }
+                    direction: { type: string, enum: [push, pull] }
+                    dataset: { type: string }
                 replication:
                   type: object
                   required: [source, target, recursive, window]
                   properties:
+                    peer: { type: string, pattern: '^[a-z][a-z0-9_]{0,31}$' }
+                    direction: { type: string, enum: [push, pull] }
                     source: { type: string }
                     target: { type: string }
                     recursive: { type: boolean }
@@ -1002,6 +1017,8 @@ paths:
                       code: { type: string, enum: [ok] }
                       scheduleId: { type: string }
                       replicaFailure: { type: integer, format: int64, description: 同名目标最近可见的手动复制失败时间（Unix 毫秒） }
+                      credentialState: { type: string, enum: [absent, incomplete, candidate, active, rotating] }
+                      authorization: { type: string, description: 仅含受限公钥授权行 }
                       replicaBlocked: { type: boolean }
                       schedule: *snapshotSchedule
                       replication:

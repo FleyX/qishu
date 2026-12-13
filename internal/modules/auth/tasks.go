@@ -14,6 +14,7 @@ func (s *Service) ResetSchedule(token string) {
 }
 
 type TaskChange struct {
+	Credential  *tasks.Credential       `json:"credential"`
 	Schedule    *tasks.SnapshotSchedule `json:"schedule"`
 	Replication *tasks.Replication      `json:"replication"`
 	AllowWake   bool                    `json:"allowWake"`
@@ -27,7 +28,7 @@ type TaskChange struct {
 }
 
 func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskChange) (out tasks.Result, err error) {
-	q := tasks.Request{Schedule: m.Schedule, Replication: m.Replication, AllowWake: m.AllowWake, Pool: m.Pool, Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
+	q := tasks.Request{Credential: m.Credential, Schedule: m.Schedule, Replication: m.Replication, AllowWake: m.AllowWake, Pool: m.Pool, Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
 	e := event{"?", "taskEditor", "-"}
 	change := q.Action == "saveSchedule" || q.ReplicaChange() || q.ScrubChange() || q.Action == "save" || q.Action == "import" || q.ControlChange()
 	if q.IsReplica() {
@@ -51,7 +52,14 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		return out, err
 	}
 	e.actor = a.Username
-	if q.IsReplica() {
+	if q.IsCredential() {
+		q.Owner = digest("credential:" + token)
+		if !q.ValidCredential() || m.Password != "" || m.ConfirmName != "" {
+			return out, Invalid
+		}
+		e.target = q.Credential.Name
+		e.action = q.Action + "_" + q.Credential.Operation
+	} else if q.IsReplica() {
 		if q.Schedule != nil || q.Replication == nil || !q.Replication.Valid() || !q.AllowWake {
 			return out, Invalid
 		}
@@ -105,8 +113,11 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 			return out, Invalid
 		}
 		e.target = q.Replication.Source + " → " + q.Replication.Target
+		if q.Replication.Peer != "" {
+			e.target = q.Replication.Direction + " " + q.Replication.Peer + " " + e.target
+		}
 	}
-	if change || q.IsSchedule() || q.IsReplica() {
+	if change || q.IsCredential() || q.IsSchedule() || q.IsReplica() {
 		// 系统变更与 SQLite 无法共同提交，先持久化意图，断线后仍记录结果。
 		if err = s.record(ctx, schema.New(s.db), e, "pending"); err != nil {
 			return out, err
@@ -116,7 +127,7 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		return out, err
 	}
 	out = helper.Task(ctx, q)
-	if change || q.IsSchedule() || q.IsReplica() {
+	if change || q.IsCredential() || q.IsSchedule() || q.IsReplica() {
 		result := "failed"
 		if out.Code == "ok" {
 			result = "success"
