@@ -15,6 +15,7 @@ import (
 	"qishu/internal/config"
 	"qishu/internal/database"
 	"qishu/internal/modules/auth"
+	"qishu/internal/modules/disks"
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/tasks"
@@ -28,7 +29,7 @@ func TestAuthentication(t *testing.T) {
 	defer db.Close()
 	c := config.Config{Mode: "native", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 1}
 	s := auth.New(db, c)
-	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock"), tasks.New("mock")))
+	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock"), tasks.New("mock"), disks.New("mock")))
 	const host = "https://127.0.0.1"
 	var cookie *http.Cookie
 	var csrf string
@@ -138,7 +139,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	at := sample.Points[0].At
 	defer live.StartHistory(dir)()
 	readTimers := tasks.New("mock")
-	h := Access(c, New(nil, s, environment.New("mock"), live, func(ctx context.Context) (tasks.Inventory, error) { return readTimers(ctx) }))
+	readDisks := disks.New("mock")
+	h := Access(c, New(nil, s, environment.New("mock"), live, func(ctx context.Context) (tasks.Inventory, error) { return readTimers(ctx) }, func(ctx context.Context, admin bool) (disks.Inventory, error) { return readDisks(ctx, admin) }))
 	const host = "https://127.0.0.1"
 	var token, csrf string
 	call := func(path, body string, status int, code string) string {
@@ -187,6 +189,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("settings", "", 401, "unauthorized")
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	login("owner", "synthetic-secret")
+	call("disks", "", 200, "fingerprint")
 	call("monitor", "", 200, "network")
 	const changeSampling = `{"previous":{"retentionDays":365,"historyDisabled":false,"activeSeconds":5,"idleSeconds":60},"policy":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120}}`
 	call("monitor", changeSampling, 200, "ok")
@@ -325,6 +328,12 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call(history, "", 503, "unavailable")
 	evidence.Runs = []tasks.Run{{ID: strings.Repeat("1", 32), Start: time.Now().UnixMilli(), Result: "unknown"}}
 	evidence.Lines = []tasks.Line{{At: 1, Text: "progress"}}
+	if out := call("disks", "", 200, "Demo"); strings.Contains(out, "fingerprint") || strings.Contains(out, "identity") {
+		t.Fatal("disk identity leaked")
+	}
+	call("events?topic=disks", "", 400, "invalid_request")
+	call("disks?admin=true", "", 400, "invalid_request")
+	call("disks", "{}", 405, "method_not_allowed")
 	call("tasks", "", 200, "upcoming")
 	if strings.Contains(call(history, "", 200, "unknown"), "progress") {
 		t.Fatal("log leaked")
@@ -366,6 +375,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("accounts", string(body), 200, "ok")
 	token = guestToken
+	call("disks", "", 401, "unauthorized")
 	call("tasks", "", 401, "unauthorized")
 	call(logs, "", 401, "unauthorized")
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
@@ -379,6 +389,16 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		t.Fatal("revoked while reading logs")
 	}
 	revoke = false
+	login("owner", "synthetic-secret")
+	readDisks = func(ctx context.Context, admin bool) (disks.Inventory, error) {
+		if err := s.Logout(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+		return disks.New("mock")(ctx, admin)
+	}
+	if strings.Contains(call("disks", "", 401, "unauthorized"), "fingerprint") {
+		t.Fatal("revoked during disk read")
+	}
 	login("owner", "synthetic-secret")
 	readTimers = func(context.Context) (tasks.Inventory, error) {
 		return tasks.Inventory{}, fmt.Errorf("synthetic failure")

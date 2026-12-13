@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
+import { mount, flushPromises } from "@vue/test-utils";
+import { createMemoryHistory, createRouter } from "vue-router";
+import { it, expect, vi } from "vitest";
+import { i18n } from "../../i18n";
+import Disks from "./Disks.vue";
+const disk = {
+  name: "sda",
+  model: "Demo",
+  capacity: 1024 ** 4,
+  state: "online",
+  identity: "known",
+  fingerprint: "admin-digest",
+  nodes: [
+    { name: "sda", kind: "disk", targets: ["dm-0"], mounts: [] },
+    { name: "dm-0", kind: "logical", targets: [], mounts: [42] },
+  ],
+};
+const snapshot = (items: (typeof disk)[], partial = false) =>
+  Response.json({ data: { mode: "native", items, partial } });
+it("keeps disk relationships separate from admin identity and drops stale results", async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/disks", component: Disks }],
+  });
+  await router.push("/disks");
+  const client = new QueryClient();
+  const fetch = vi.fn().mockResolvedValueOnce(snapshot([disk]));
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Disks, {
+    props: { admin: true },
+    global: {
+      plugins: [router, i18n, [VueQueryPlugin, { queryClient: client }]],
+    },
+  });
+  const locale = i18n.global.locale.value;
+  async function reload(response: Response) {
+    fetch.mockResolvedValueOnce(response);
+    await client.invalidateQueries({ queryKey: ["disks"] });
+    await flushPromises();
+  }
+  try {
+    expect(page.text()).toContain(i18n.global.t("fetching"));
+    await flushPromises();
+    expect(page.get("summary").text()).toContain("1 TiB");
+    await page.get("summary").trigger("click");
+    expect(page.get("details").element.open).toBe(true);
+    expect(page.text()).toContain("admin-digest");
+    expect(page.text()).toContain("dm-0");
+    expect(page.text()).toContain("42");
+    expect(page.text()).toContain("未匹配到直接挂载");
+    i18n.global.locale.value = "en";
+    document.documentElement.classList.add("dark");
+    await reload(snapshot([{ ...disk, name: "sdb" }]));
+    expect(page.text()).toContain("Whole disk");
+    expect(page.text()).toContain("No direct mount matched");
+    expect(page.get("details").element.open).toBe(true);
+    expect(page.text()).not.toContain("Device removed");
+    for (const identity of ["missing", "conflict", "changed"]) {
+      await reload(
+        snapshot([{ ...disk, name: "sdb", identity, fingerprint: "" }]),
+      );
+      expect(page.text()).not.toContain("Device removed");
+      expect(page.text()).toContain("Device identity could not be verified");
+      expect(page.text()).not.toContain("admin-digest");
+      await reload(snapshot([{ ...disk, name: "sdb" }]));
+      expect(page.text()).not.toContain("Device removed");
+    }
+    await reload(
+      snapshot([{ ...disk, name: "sdb", fingerprint: "new-digest" }]),
+    );
+    expect(page.text()).toContain("Device removed or replaced");
+    expect(page.get("details").element.open).toBe(false);
+    await reload(snapshot([], true));
+    expect(page.text()).not.toContain("Device removed");
+    expect(page.text()).toContain("Device identity could not be verified");
+    await reload(snapshot([disk]));
+    await reload(snapshot([]));
+    expect(page.text()).toContain("Device removed");
+    expect(page.text()).toContain("No supported");
+    await reload(snapshot([], true));
+    expect(page.text()).not.toContain("No supported");
+    expect(page.text()).toContain("incomplete");
+    await reload(snapshot([disk]));
+    fetch.mockResolvedValueOnce(snapshot([disk]));
+    await page.setProps({ admin: false });
+    await flushPromises();
+    expect(page.text()).not.toContain("admin-digest");
+    await reload(
+      snapshot(
+        Array.from({ length: 51 }, (_, i) => ({
+          ...disk,
+          name: "disk" + i,
+          fingerprint: "",
+        })),
+      ),
+    );
+    expect(page.findAll("summary")).toHaveLength(50);
+    await router.push("/disks?page=2");
+    await flushPromises();
+    expect(page.get("summary").text()).toContain("disk50");
+    for (const status of [503, 403, 401]) {
+      await reload(new Response(null, { status }));
+      expect(page.find("summary").exists()).toBe(false);
+      expect(page.get('[role="alert"]').text()).toContain(
+        i18n.global.t(
+          status === 503
+            ? "diskError"
+            : status === 403
+              ? "forbidden"
+              : "unauthorized",
+        ),
+      );
+    }
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+    i18n.global.locale.value = locale;
+    document.documentElement.classList.remove("dark");
+  }
+});

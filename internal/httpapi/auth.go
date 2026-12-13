@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"qishu/internal/config"
 	"qishu/internal/modules/auth"
+	"qishu/internal/modules/disks"
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/tasks"
@@ -67,7 +68,7 @@ func authError(w http.ResponseWriter, err error) {
 	}
 }
 
-func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader) {
+func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s == nil {
@@ -284,6 +285,28 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					}
 					return
 				}
+			case "/api/disks":
+				user, check := s.Observe(ctx, token, false)
+				if check != nil {
+					err = check
+					break
+				}
+				if r.URL.RawQuery != "" {
+					err = auth.Invalid
+					break
+				}
+				if disksRead == nil {
+					failure(w, 503, "unavailable")
+					return
+				}
+				admin := user.Role == "admin"
+				var readErr error
+				data, readErr = disksRead(ctx, admin)
+				_, err = s.Observe(ctx, token, admin)
+				if err == nil && readErr != nil {
+					failure(w, 503, "unavailable")
+					return
+				}
 			case "/api/tasks":
 				if _, err = s.Observe(ctx, token, false); err == nil {
 					if inventory == nil {
@@ -473,6 +496,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/events", handler)
 	r.Get("/api/operations", handler)
 	r.Post("/api/operations/{id}/cancel", handler)
+	r.Get("/api/disks", handler)
 	r.Get("/api/tasks", handler)
 	r.Get("/api/tasks/history", handler)
 	r.Get("/api/tasks/logs", handler)

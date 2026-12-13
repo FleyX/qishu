@@ -71,6 +71,47 @@ paths:
                         maxItems: 5
                         items: *timer
         default: *error
+  /api/disks:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 只读物理磁盘与上层块设备，稳定标识摘要仅管理员可见
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [mode, partial, items]
+                    properties:
+                      mode: { type: string, enum: [native, mock] }
+                      partial: { type: boolean }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, state, nodes]
+                          properties:
+                            name: { type: string }
+                            model: { type: string }
+                            capacity: { type: integer, format: int64 }
+                            state: { type: string, enum: [online, offline, unknown, changed] }
+                            identity: { type: string, enum: [known, missing, conflict, changed] }
+                            fingerprint: { type: string }
+                            nodes:
+                              type: array
+                              items:
+                                type: object
+                                required: [name, kind, targets]
+                                properties:
+                                  name: { type: string }
+                                  kind: { type: string, enum: [disk, partition, logical] }
+                                  targets: { type: array, items: { type: string } }
+                                  mounts: { type: array, items: { type: integer } }
+        default: *error
   /api/tasks/logs:
     get:
       security: *session

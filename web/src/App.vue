@@ -14,6 +14,7 @@ import {
   Expand,
   House,
   Timer,
+  Coin,
   Grid,
   User,
   Document,
@@ -49,9 +50,11 @@ const title = computed(() =>
             ? "navigation"
             : route.path === "/notifications"
               ? "notifications"
-              : route.path === "/tasks"
-                ? "tasks"
-                : (page.value?.name ?? "home"),
+              : route.path === "/disks"
+                ? "disks"
+                : route.path === "/tasks"
+                  ? "tasks"
+                  : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -100,6 +103,10 @@ watchEffect(() => {
             :aria-label="t('navigation')"
             ><ElIcon :size="18"><Grid /></ElIcon
             ><span v-if="!collapsed">{{ t("navigation") }}</span></RouterLink
+          >
+          <RouterLink to="/disks" :title="t('disks')" :aria-label="t('disks')"
+            ><ElIcon :size="18"><Coin /></ElIcon
+            ><span v-if="!collapsed">{{ t("disks") }}</span></RouterLink
           >
           <RouterLink to="/tasks" :title="t('tasks')" :aria-label="t('tasks')"
             ><ElIcon :size="18"><Timer /></ElIcon
@@ -195,6 +202,16 @@ watchEffect(() => {
             v-slot="{ Component }"
             ><component :is="Component" :admin="user.role === 'admin'"
           /></RouterView>
+          <RouterView
+            v-else-if="route.path === '/disks'"
+            v-slot="{ Component }"
+          >
+            <component
+              :is="Component"
+              :key="user.username + user.role"
+              :admin="user.role === 'admin' && !disconnected"
+            />
+          </RouterView>
           <RouterView v-else />
         </template>
       </main>

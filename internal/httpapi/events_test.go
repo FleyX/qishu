@@ -43,7 +43,7 @@ func TestStreamReauth(t *testing.T) {
 		t.Fatal(err)
 	}
 	scanner := environment.New("mock")
-	server := httptest.NewServer(Access(c, New(nil, s, scanner, nil, nil)))
+	server := httptest.NewServer(Access(c, New(nil, s, scanner, nil, nil, nil)))
 	defer server.Close()
 	client := server.Client()
 	client.Timeout = 4 * time.Second
@@ -112,4 +112,36 @@ func TestStreamReauth(t *testing.T) {
 		t.Fatal(string(data), err)
 	}
 	open(401).Body.Close()
+
+	// 降权后原连接不能再收到管理员事件，重新登录只允许只读主题。
+	create := auth.Mutation{Action: "create", Username: "second", Role: "admin", NewPassword: "synthetic", Confirmed: true, Password: "synthetic", ConfirmUsername: "second"}
+	if err := s.Manage(ctx, other, "loopback", create); err != nil {
+		t.Fatal(err)
+	}
+	token, err = s.Login(ctx, "second", "synthetic", "loopback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, b = read()
+	defer res.Body.Close()
+	accounts, err := s.Accounts(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range accounts {
+		if a.Username == "second" {
+			if err := s.Manage(ctx, other, "loopback", auth.Mutation{Action: "switch", ID: a.ID, Role: a.Role, Username: a.Username, Confirmed: true}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if data, err := io.ReadAll(b); err != nil || len(data) != 0 {
+		t.Fatal(string(data), err)
+	}
+	open(401).Body.Close()
+	token, err = s.Login(ctx, "second", "synthetic", "loopback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	open(403).Body.Close()
 }
