@@ -10,6 +10,7 @@ import (
 	"qishu/internal/config"
 	"qishu/internal/database"
 	"qishu/internal/helper"
+	"qishu/internal/modules/environment"
 	"syscall"
 )
 
@@ -29,6 +30,12 @@ func run(args []string) error {
 		case "version":
 			fmt.Println("qishu dev")
 			return nil
+		case "doctor":
+			c, err := config.Load()
+			if err != nil {
+				return err
+			}
+			return environment.Doctor(context.Background(), c.Mode, os.Stdout)
 		case "db-check":
 			c, err := config.Load()
 			if err != nil {
@@ -56,5 +63,5 @@ func run(args []string) error {
 			return app.Serve(ctx, c)
 		}
 	}
-	return fmt.Errorf("usage: qishu serve|helper|db-check|version|admin-init USER|admin-reset USER")
+	return fmt.Errorf("usage: qishu serve|helper|doctor|db-check|version|admin-init USER|admin-reset USER")
 }

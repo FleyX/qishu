@@ -121,6 +121,49 @@ paths:
         '403': *error
         '429': *error
         default: *error
+  /api/environment:
+    get:
+      security: *session
+      responses: &environment
+        '200':
+          description: 首次读取采集，之后返回快照。仅管理员可见 helper 和依赖状态
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [mode, system, privilege, scannedAt, stale, resources]
+                    properties:
+                      mode: { type: string, enum: [mock, native] }
+                      system: { type: string }
+                      privilege: { type: string, enum: [ordinary] }
+                      helper: { type: boolean }
+                      scannedAt: { type: integer, format: int64 }
+                      stale: { type: boolean }
+                      resources:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, state, reason]
+                          properties:
+                            name: { type: string, enum: [zfs, smb, nfs, timers] }
+                            state: { type: string, enum: [manageable, partial, readonly, unavailable, missing] }
+                            reason: { type: string, enum: [observed, incomplete, unreadable, absent, simulated] }
+                            count: { type: integer, minimum: 0 }
+                            dependency: { type: string }
+                            installed: { type: boolean }
+        '401': *error
+        '403': *error
+        '503': *error
+        default: *error
+    post:
+      description: 面板管理员重新采集
+      security: *session
+      parameters: *write
+      responses: *environment
   /api/accounts:
     get:
       security: *session

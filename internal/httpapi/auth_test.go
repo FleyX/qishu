@@ -10,6 +10,7 @@ import (
 	"qishu/internal/config"
 	"qishu/internal/database"
 	"qishu/internal/modules/auth"
+	"qishu/internal/modules/environment"
 )
 
 func TestAuthentication(t *testing.T) {
@@ -20,7 +21,7 @@ func TestAuthentication(t *testing.T) {
 	defer db.Close()
 	c := config.Config{Mode: "native", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 1}
 	s := auth.New(db, c)
-	h := Access(c, New(nil, s))
+	h := Access(c, New(nil, s, environment.New("mock")))
 	const host = "https://127.0.0.1"
 	var cookie *http.Cookie
 	var csrf string
@@ -107,7 +108,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	if err = s.Admin(ctx, "owner", "synthetic-secret", false); err != nil {
 		t.Fatal(err)
 	}
-	h := Access(c, New(nil, s))
+	h := Access(c, New(nil, s, environment.New("mock")))
 	const host = "https://127.0.0.1"
 	var token, csrf string
 	call := func(path, body string, status int, code string) string {
@@ -125,7 +126,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		out := w.Body.String()
-		if w.Code != status || !strings.Contains(out, code) {
+		if !json.Valid(w.Body.Bytes()) || w.Code != status || !strings.Contains(out, code) {
 			t.Fatalf("%s: %d expected %d %s", path, w.Code, status, code)
 		}
 		for _, secret := range []string{token, "synthetic-secret", "reader-secret", "$2a$", csrf} {
@@ -148,8 +149,11 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		}
 		csrf = out.Data.CSRF
 	}
+	call("environment", "", 401, "unauthorized")
 	call("audit", "", 401, "unauthorized")
 	login("owner", "synthetic-secret")
+	call("environment", "", 200, `"helper":true`)
+	call("environment", "{}", 200, `"mode":"mock"`)
 	const create = `{"action":"create","username":"guest","role":"reader","newPassword":"reader-secret"}`
 	call("accounts", create, 200, "ok")
 	call("accounts", create, 409, "account_conflict")
@@ -159,6 +163,12 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", `{"action":"create","username":"other","role":"admin","newPassword":"reader-secret","confirmed":true,"confirmUsername":"other","password":"reader-secret"}`, 401, "invalid_credentials")
 	call("accounts", "", 200, "guest")
 	login("guest", "reader-secret")
+	for _, key := range []string{"helper", "dependency", "installed"} {
+		if strings.Contains(call("environment", "", 200, "resources"), key) {
+			t.Fatal(key)
+		}
+	}
+	call("environment", "{}", 403, "forbidden")
 	call("accounts", "", 403, "forbidden")
 	call("accounts", create, 403, "forbidden")
 	call("audit", "", 403, "forbidden")
@@ -171,7 +181,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	login("owner", "synthetic-secret")
 	audit := call("audit", "", 200, "createdAt")
-	for _, want := range []string{`"actor":"guest","action":"audit","target":"-","result":"denied"`, `"actor":"owner","action":"create_reader","target":"guest","result":"failed"`, `"action":"create_reader","target":"guest","result":"success"`} {
+	for _, want := range []string{`"actor":"guest","action":"rescan","target":"environment","result":"denied"`, `"actor":"owner","action":"rescan","target":"environment","result":"success"`, `"actor":"guest","action":"audit","target":"-","result":"denied"`, `"actor":"owner","action":"create_reader","target":"guest","result":"failed"`, `"action":"create_reader","target":"guest","result":"success"`} {
 		if !strings.Contains(audit, want) {
 			t.Fatal(want)
 		}

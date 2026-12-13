@@ -9,7 +9,7 @@ import { useI18n } from "vue-i18n";
 import { request } from "../../api";
 import type { paths } from "../../openapi";
 import { write, message } from "./session";
-import AdminList from "./AdminList.vue";
+import AdminList from "../../components/ResultList.vue";
 type API = paths["/api/accounts"];
 type Accounts =
   API["get"]["responses"][200]["content"]["application/json"]["data"];

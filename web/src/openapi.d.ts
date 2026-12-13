@@ -477,6 +477,222 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 首次读取采集，之后返回快照。仅管理员可见 helper 和依赖状态 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                mode: "mock" | "native";
+                                system: string;
+                                /** @enum {string} */
+                                privilege: "ordinary";
+                                helper?: boolean;
+                                /** Format: int64 */
+                                scannedAt: number;
+                                stale: boolean;
+                                resources: {
+                                    /** @enum {string} */
+                                    name: "zfs" | "smb" | "nfs" | "timers";
+                                    /** @enum {string} */
+                                    state: "manageable" | "partial" | "readonly" | "unavailable" | "missing";
+                                    /** @enum {string} */
+                                    reason: "observed" | "incomplete" | "unreadable" | "absent" | "simulated";
+                                    count?: number;
+                                    dependency?: string;
+                                    installed?: boolean;
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 面板管理员重新采集 */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    Origin: string;
+                    "X-CSRF-Token": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 首次读取采集，之后返回快照。仅管理员可见 helper 和依赖状态 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                mode: "mock" | "native";
+                                system: string;
+                                /** @enum {string} */
+                                privilege: "ordinary";
+                                helper?: boolean;
+                                /** Format: int64 */
+                                scannedAt: number;
+                                stale: boolean;
+                                resources: {
+                                    /** @enum {string} */
+                                    name: "zfs" | "smb" | "nfs" | "timers";
+                                    /** @enum {string} */
+                                    state: "manageable" | "partial" | "readonly" | "unavailable" | "missing";
+                                    /** @enum {string} */
+                                    reason: "observed" | "incomplete" | "unreadable" | "absent" | "simulated";
+                                    count?: number;
+                                    dependency?: string;
+                                    installed?: boolean;
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts": {
         parameters: {
             query?: never;

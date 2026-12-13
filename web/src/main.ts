@@ -15,6 +15,12 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: "/diagnostics",
+      name: "diagnostics",
+      component: () => import("./features/environment/Environment.vue"),
+      props: { diagnostics: true },
+    },
+    {
       path: "/accounts",
       name: "accounts",
       component: () => import("./features/auth/Accounts.vue"),
@@ -28,7 +34,10 @@ const router = createRouter({
       path: "/password",
       component: AuthForm,
     },
-    { path: "/", component: () => import("./Workspace.vue") },
+    {
+      path: "/",
+      component: () => import("./features/environment/Environment.vue"),
+    },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });

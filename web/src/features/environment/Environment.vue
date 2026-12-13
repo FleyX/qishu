@@ -1,0 +1,125 @@
+<script setup lang="ts">
+import { useQuery, useQueryClient, useMutation } from "@tanstack/vue-query";
+import { ElButton } from "element-plus";
+import { useI18n } from "vue-i18n";
+import { request } from "../../api";
+import type { paths } from "../../openapi";
+import { write } from "../auth/session";
+import ResultList from "../../components/ResultList.vue";
+defineProps<{ diagnostics?: boolean }>();
+type Snapshot =
+  paths["/api/environment"]["get"]["responses"][200]["content"]["application/json"]["data"];
+const { t, locale } = useI18n();
+const client = useQueryClient();
+const queryKey = ["environment", client.getQueryData(["session"])];
+async function read(init: RequestInit) {
+  const v = await request<Snapshot>("environment", init);
+  if (
+    !["mock", "native"].includes(v.mode) ||
+    typeof v.system !== "string" ||
+    v.privilege !== "ordinary" ||
+    typeof v.stale !== "boolean" ||
+    !Number.isSafeInteger(v.scannedAt) ||
+    (v.helper !== undefined && typeof v.helper !== "boolean") ||
+    !Array.isArray(v.resources) ||
+    v.resources.some(
+      (r) =>
+        !["zfs", "smb", "nfs", "timers"].includes(r.name) ||
+        ![
+          "manageable",
+          "partial",
+          "readonly",
+          "unavailable",
+          "missing",
+        ].includes(r.state) ||
+        ![
+          "observed",
+          "incomplete",
+          "unreadable",
+          "absent",
+          "simulated",
+        ].includes(r.reason) ||
+        (r.count !== undefined &&
+          (!Number.isSafeInteger(r.count) || r.count < 0)) ||
+        (r.dependency !== undefined && typeof r.dependency !== "string") ||
+        (r.installed !== undefined && typeof r.installed !== "boolean"),
+    )
+  )
+    throw new Error();
+  return v;
+}
+const { data, error, isPending, refetch, isFetching } = useQuery({
+  queryKey,
+  gcTime: 0,
+  retry: false,
+  queryFn: ({ signal }) => read({ signal }),
+});
+const {
+  mutate,
+  isPending: scanning,
+  error: failure,
+  reset,
+} = useMutation({
+  mutationFn: async () => read(await write({})),
+  onSuccess: (v) => client.setQueryData(queryKey, v),
+});
+</script>
+<template>
+  <p v-if="data && !error && !failure" role="status">
+    {{ t(data.mode) }} · {{ data.system }} · {{ t(data.privilege) }} ·
+    {{ new Date(data.scannedAt).toLocaleString(locale) }}
+    <strong v-if="data.stale">{{ t("expiredScan") }}</strong>
+    <span v-if="data.helper !== undefined">
+      · {{ t(data.helper ? "helperUp" : "helperDown") }}</span
+    >
+  </p>
+  <ResultList
+    :pending="isPending || scanning"
+    :refreshing="scanning || isFetching"
+    :error="failure || error"
+    :empty="!data?.resources.length"
+    @refresh="
+      reset();
+      refetch();
+    "
+  >
+    <template #actions
+      ><ElButton
+        v-if="diagnostics"
+        type="primary"
+        :loading="scanning"
+        :disabled="isFetching"
+        @click="mutate()"
+        >{{ t("rescan") }}</ElButton
+      ></template
+    >
+    <thead>
+      <tr>
+        <th v-for="key in ['resource', 'count', 'state', 'reason']" :key="key">
+          {{ t(key) }}
+        </th>
+        <th v-if="diagnostics">{{ t("dependency") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr v-for="row in data?.resources" :key="row.name">
+        <td>{{ t(row.name) }}</td>
+        <td>{{ row.count ?? t("unknown") }}</td>
+        <td>{{ t("scan_" + row.state) }}</td>
+        <td>{{ t(row.reason) }}</td>
+        <td v-if="diagnostics">
+          {{ row.dependency }} ·
+          {{
+            t(
+              row.installed === undefined
+                ? "unknown"
+                : row.installed
+                  ? "present"
+                  : "scan_missing",
+            )
+          }}
+        </td>
+      </tr>
+    </tbody>
+  </ResultList>
+</template>

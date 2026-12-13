@@ -22,6 +22,7 @@ const { user, failure, isPending, refetch, busy, notice, submit } =
   useSession();
 const route = useRoute();
 const adminPages = [
+  { name: "diagnostics", icon: Monitor },
   { name: "accounts", icon: User },
   { name: "audit", icon: Document },
 ];

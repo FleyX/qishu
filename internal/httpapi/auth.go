@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"qishu/internal/modules/auth"
+	"qishu/internal/modules/environment"
 	"strconv"
 )
 
@@ -49,7 +50,7 @@ func authError(w http.ResponseWriter, err error) {
 	}
 }
 
-func authRoutes(r chi.Router, s *auth.Service) {
+func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s == nil {
@@ -102,6 +103,27 @@ func authRoutes(r chi.Router, s *auth.Service) {
 		}
 		source := addr.Addr().WithZone("").Unmap().String()
 		switch {
+		case r.URL.Path == "/api/environment":
+			var data environment.Snapshot
+			if r.Method == "POST" {
+				err = s.Rescan(ctx, token, func(publish func() error) error {
+					var readErr error
+					data, readErr = scanner.Read(ctx, true, publish)
+					return readErr
+				})
+			} else {
+				var user auth.Identity
+				user, err = s.Current(ctx, token)
+				if err == nil {
+					data, err = scanner.Read(ctx, user.Role == "admin", nil)
+				}
+			}
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"data": data})
+			return
 		case r.Method == "GET":
 			var data any
 			switch r.URL.Path {
@@ -184,6 +206,8 @@ func authRoutes(r chi.Router, s *auth.Service) {
 		set("", -1)
 		ok("status", "ok")
 	}
+	r.Get("/api/environment", handler)
+	r.Post("/api/environment", handler)
 	r.Get("/api/accounts", handler)
 	r.Post("/api/accounts", handler)
 	r.Get("/api/audit", handler)

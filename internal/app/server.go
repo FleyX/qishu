@@ -11,6 +11,7 @@ import (
 	"qishu/internal/database"
 	"qishu/internal/httpapi"
 	"qishu/internal/modules/auth"
+	"qishu/internal/modules/environment"
 	"qishu/web"
 	"time"
 )
@@ -38,7 +39,7 @@ func Serve(ctx context.Context, c config.Config) error {
 
 func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.Service) error {
 	defer l.Close()
-	s := &http.Server{Addr: c.Listen, Handler: httpapi.Access(c, httpapi.New(web.Assets(), service)), ReadTimeout: 10 * time.Second, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
+	s := &http.Server{Addr: c.Listen, Handler: httpapi.Access(c, httpapi.New(web.Assets(), service, environment.New(c.Mode))), ReadTimeout: 10 * time.Second, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
 	if c.Mode == "native" && len(c.TrustedProxies) == 0 {
 		cert, err := certificate(c.DataDir, l.Addr().(*net.TCPAddr).IP)
 		if err != nil {

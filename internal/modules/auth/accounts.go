@@ -282,3 +282,29 @@ func (m Mutation) apply(ctx context.Context, q *schema.Queries, h string) error 
 	}
 	return q.RevokeAll(ctx, target.ID)
 }
+
+// Rescan 在采集前鉴权，发布前复核会话并记录结果，采集期间不持有数据库连接。
+func (s *Service) Rescan(ctx context.Context, token string, scan func(func() error) error) (err error) {
+	e := event{"?", "rescan", "environment"}
+	defer s.failed(ctx, &e, &err)
+	check := func() error {
+		a, err := s.Current(ctx, token)
+		if err != nil {
+			return err
+		}
+		e.actor = a.Username
+		if a.Role != "admin" {
+			return Forbidden
+		}
+		return nil
+	}
+	if err = check(); err != nil {
+		return err
+	}
+	return scan(func() error {
+		if err := check(); err != nil {
+			return err
+		}
+		return s.record(ctx, schema.New(s.db), e, "success")
+	})
+}

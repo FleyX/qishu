@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
-import { message } from "./session";
-defineProps<{ pending: boolean; error: unknown; empty: boolean }>();
+import { message } from "../features/auth/session";
+defineProps<{
+  pending: boolean;
+  error: unknown;
+  empty: boolean;
+  refreshing?: boolean;
+}>();
 defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 </script>
 <template>
   <div class="actions">
     <slot name="actions" />
-    <ElButton @click="$emit('refresh')">{{ t("refresh") }}</ElButton>
+    <ElButton :disabled="refreshing" @click="$emit('refresh')">{{
+      t("refresh")
+    }}</ElButton>
   </div>
   <p v-if="pending" role="status">{{ t("fetching") }}</p>
   <p v-else-if="error" role="alert">{{ t(message(error)) }}</p>

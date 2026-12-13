@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import type { paths } from "../../openapi";
 import { request } from "../../api";
-import AdminList from "./AdminList.vue";
+import AdminList from "../../components/ResultList.vue";
 type Events =
   paths["/api/audit"]["get"]["responses"][200]["content"]["application/json"]["data"];
 const { t, locale, te } = useI18n();

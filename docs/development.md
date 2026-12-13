@@ -17,7 +17,7 @@
 
 ## 启动配置
 
-默认普通账户运行 mock，不读取系统配置，也不使用私密目录。QISHU_MODE=native 时默认读取 /etc/qishu/config.json。可用 QISHU_CONFIG 显式指定文件，两个模式都检查指定的文件。最终模式为 native 时状态目录默认 /var/lib/qishu，可用 QISHU_DATA_DIR 指定，mock 也检查显式指定的目录。仅 native 模式探测 Helper，尚无系统采集。指定状态目录后启用[数据库持久化](database.md)。
+默认普通账户运行 mock，不读取系统配置，也不使用私密目录。QISHU_MODE=native 时默认读取 /etc/qishu/config.json。可用 QISHU_CONFIG 显式指定文件，两个模式都检查指定的文件。最终模式为 native 时状态目录默认 /var/lib/qishu，可用 QISHU_DATA_DIR 指定，mock 也检查显式指定的目录。仅 native 模式探测 Helper 并读取系统摘要。指定状态目录后启用[数据库持久化](database.md)。
 
 配置文件为不超过 64 KiB 的 JSON 对象。mode 取 mock 或 native，listen 使用无区域标识的 IP 和非零端口。mock 默认 127.0.0.1:7380，仅限回环 HTTP，Vite 代理指向该地址。native 默认 [::]:7380，双栈系统接受 IPv4 和 IPv6。地址未就绪时从 250 ms 开始加倍退避，最多尝试 6 次，端口占用直接报错。文件校验通过后，非空 QISHU_MODE 和 QISHU_LISTEN 覆盖对应字段。未知键、重复键和无效值会阻止启动。请保留原件，另备有效文件后重新指定路径。
 
@@ -89,3 +89,20 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags embedded -o bin/qishu-arm64
 ## 后续测试
 
 解析器覆盖未知参数、损坏配置、冲突与回滚失败。验证只读角色不能触发变更或读取秘密。模拟正常、空、降级、任务失败及大规模资源。真实写入只在隔离 Debian 虚拟机进行，演练失败恢复及停用面板后业务连续性。按风险选择测试，不设全局覆盖率门槛。
+
+## 环境扫描
+
+CORE-008、CORE-009。以 Web 普通账户沿用启动环境运行 `./bin/qishu doctor`，逐项查看依赖路径、受影响能力和可读计数。默认 mock 仅演示，native 仅在隔离测试机验证。命令独立采集，不打开数据库。退出成功表示诊断完成，仍需核对各项状态。
+
+登录后概览首次读取生成进程内快照。刷新只读取快照，按读取时刻判断是否已满五分钟。管理员打开 /diagnostics 重新扫描，在 /audit 核对结果。成功表示已发布快照，允许单项失败。扫描中并发请求返回 503，稍后刷新。Helper 状态为采样时的端点诊断，停启后重扫复核，不影响普通账户读取。只读用户看不到端点、工具路径和安装检查详情，不能重扫。
+
+| 摘要 | 原生范围 | 固定工具 |
+|---|---|---|
+| ZFS | /proc/spl/kstat/zfs 下统计子目录 | /usr/sbin/zpool |
+| SMB | /etc/samba/smb.conf 非 global 节数 | /usr/sbin/smbd |
+| NFS | /etc/exports 中以绝对路径开头的导出行 | /usr/sbin/exportfs |
+| systemd | /etc/systemd/system 直属普通 .timer 文件 | /usr/bin/systemctl |
+
+仅检查工具文件及执行位，不执行程序。未安装表示固定位置缺失，仍可展示已读计数。可读项最多只读，可管理和部分可管理仅在模拟环境演示。无法确认时显示未知，不以零填补。主文件最多读取 8 MiB，不展开引用、解析续行或核验生效状态。统计不包含额外配置目录、发行版定时器和运行时任务。固定路径拒绝符号链接及跨挂载读取，不访问设备、池内容或共享目标，不安装、导入、接管或更改系统资源。配置和系统目录应位于常在线系统盘。
+
+隔离测试中切换中英文与主题，用 Tab 和回车操作刷新、重扫。以只读用户刷新诊断页核对拒绝。运行 `go test ./internal/modules/environment` 验证合成目录与过期快照。容器内用 Web 身份执行 doctor，对照概览，停启 Helper 后分别重扫，核对普通项不变。

@@ -1,6 +1,6 @@
 # 前端规范
 
-web/src/main.ts 安装 Vue Router、Pinia、Vue Query 与 Vue I18n。App.vue 负责桌面外壳，Workspace.vue 为刻意留空的概览。新增模块按 features/<领域> 组织页面、查询和局部组件。两个模块真正复用时再提取到 components。使用 script setup 和严格 TypeScript。
+web/src/main.ts 安装 Vue Router、Pinia、Vue Query 与 Vue I18n。App.vue 负责桌面外壳，features/environment/Environment.vue 复用概览与管理员诊断视图。新增模块按 features/<领域> 组织页面、查询和局部组件。两个模块真正复用时再提取到 components。使用 script setup 和严格 TypeScript。
 
 - 页面拥有独立 URL，详情可直接刷新。筛选、排序和分页在适用时进入路由查询参数。仅注册可用菜单，当前未知地址回到概览。
 - api.ts 的 request 接收相对 API 路径，例如 request('health')。统一解包 data 并抛出 ApiError。业务请求与返回值使用 [契约生成类型](../web/src/openapi.d.ts)。调用端区分断网（offline，状态 0）、权限不足（403）和资源缺失（404），不能把异常显示成空列表。

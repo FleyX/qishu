@@ -127,3 +127,43 @@ it("checks access before rendering a refreshed password page and submits keyboar
     vi.unstubAllGlobals();
   }
 });
+
+it("denies a reader refreshing diagnostics before loading scan details", async () => {
+  i18n.global.locale.value = "zh-CN";
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(
+      Response.json({ data: { username: "guest", role: "reader" } }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/", component: { template: "<div/>" } },
+      {
+        path: "/diagnostics",
+        name: "diagnostics",
+        component: { template: "<table/>" },
+      },
+    ],
+  });
+  await router.push("/diagnostics");
+  const page = mount(App, {
+    global: { plugins: [router, i18n, VueQueryPlugin] },
+  });
+  try {
+    await flushPromises();
+    expect(page.get('[role="alert"]').text()).toContain("仅面板管理员");
+    expect(page.find('a[href="/diagnostics"]').exists()).toBe(false);
+    expect(page.find("table").exists()).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});
