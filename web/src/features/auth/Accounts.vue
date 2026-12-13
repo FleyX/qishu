@@ -22,6 +22,7 @@ const { data, error, isPending, refetch } = useQuery({
   queryKey: ["accounts"],
   retry: false,
   gcTime: 0,
+  refetchOnReconnect: false,
   queryFn: async ({ signal }) => {
     const rows = await request<Accounts>("accounts", { signal });
     if (

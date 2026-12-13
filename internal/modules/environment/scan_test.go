@@ -57,14 +57,14 @@ func TestSnapshot(t *testing.T) {
 		t.Fatal(first, err)
 	}
 	s.last.ScannedAt = time.Now().Add(-time.Hour).UnixMilli()
-	if _, err = s.Read(ctx, true, func() error { return os.ErrPermission }); err == nil {
+	if _, err = s.Read(ctx, true, &Rescan{func() error { return nil }, func(Snapshot) error { return os.ErrPermission }}); err == nil {
 		t.Fatal("audit")
 	}
 	old, err := s.Read(ctx, true, nil)
 	if err != nil || !old.Stale || old.Helper == nil || old.Resources[0].Dependency == "" {
 		t.Fatal(old, err)
 	}
-	fresh, err := s.Read(ctx, true, func() error { return nil })
+	fresh, err := s.Read(ctx, true, &Rescan{func() error { return nil }, func(Snapshot) error { return nil }})
 	if err != nil || fresh.Stale || fresh.ScannedAt <= old.ScannedAt {
 		t.Fatal(fresh, err)
 	}

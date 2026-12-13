@@ -34,6 +34,10 @@ func authError(w http.ResponseWriter, err error) {
 		failure(w, 409, "settings_conflict")
 	case config.Recovery:
 		failure(w, 503, "settings_recovery")
+	case auth.CannotCancel:
+		failure(w, 409, "cannot_cancel")
+	case auth.ScanBusy:
+		failure(w, 409, "scan_busy")
 	case auth.Forbidden:
 		failure(w, 403, "forbidden")
 	case auth.LastAdmin:
@@ -110,21 +114,40 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 		}
 		source := addr.Addr().WithZone("").Unmap().String()
 		switch {
-		case r.URL.Path == "/api/environment":
-			var data environment.Snapshot
-			if r.Method == "POST" {
-				err = s.Rescan(ctx, token, func(publish func() error) error {
-					var readErr error
-					data, readErr = scanner.Read(ctx, true, publish)
-					return readErr
-				})
-			} else {
-				var user auth.Identity
-				user, err = s.Current(ctx, token)
-				if err == nil {
-					data, err = scanner.Read(ctx, user.Role == "admin", nil)
-				}
+		case r.URL.Path == "/api/events":
+			events(w, r, s, token)
+			return
+		case r.URL.Path == "/api/operations":
+			data, err := s.Operations(ctx, token, r.URL.Query().Get("before"))
+			if err != nil {
+				authError(w, err)
+				return
 			}
+			respond(w, 200, map[string]any{"data": data})
+			return
+		case chi.URLParam(r, "id") != "":
+			if err = s.CancelScan(ctx, token, chi.URLParam(r, "id")); err != nil {
+				authError(w, err)
+				return
+			}
+			ok("status", "ok")
+			return
+		case r.URL.Path == "/api/environment":
+			if r.Method == "POST" {
+				id, err := s.Submit(ctx, token, scanner.Read)
+				if err != nil {
+					authError(w, err)
+					return
+				}
+				respond(w, 202, map[string]any{"data": map[string]string{"id": id}})
+				return
+			}
+			user, err := s.Observe(ctx, token, false)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			data, err := scanner.Read(ctx, user.Role == "admin", nil)
 			if err != nil {
 				authError(w, err)
 				return
@@ -150,7 +173,11 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 				}
 				data, err = s.Audit(ctx, token, before)
 			default:
-				data, err = s.Current(ctx, token)
+				if r.URL.Query().Get("observe") == "true" {
+					data, err = s.Observe(ctx, token, false)
+				} else {
+					data, err = s.Current(ctx, token)
+				}
 			}
 			if err != nil {
 				authError(w, err)
@@ -228,6 +255,9 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 		set("", -1)
 		ok("status", "ok")
 	}
+	r.Get("/api/events", handler)
+	r.Get("/api/operations", handler)
+	r.Post("/api/operations/{id}/cancel", handler)
 	r.Get("/api/environment", handler)
 	r.Post("/api/environment", handler)
 	r.Get("/api/accounts", handler)

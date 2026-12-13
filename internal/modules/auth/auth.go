@@ -27,6 +27,7 @@ var (
 )
 
 type Service struct {
+	scans    scanState
 	db       *sql.DB
 	policy   config.Config
 	now      func() time.Time

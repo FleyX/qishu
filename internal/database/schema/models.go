@@ -20,3 +20,12 @@ type AuditEvent struct {
 	Result    string
 	CreatedAt int64
 }
+
+type Operation struct {
+	ID        string
+	Kind      string
+	Status    string
+	Progress  int64
+	Result    string
+	UpdatedAt int64
+}

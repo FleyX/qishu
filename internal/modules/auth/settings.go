@@ -20,7 +20,7 @@ type SettingsChange struct {
 func (s *Service) Settings(ctx context.Context, token string) (out config.Settings, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err = s.adminRead(ctx, token, "settings", func(*schema.Queries) error {
+	err = s.adminTx(ctx, token, event{"?", "settings", "-"}, true, func(*schema.Queries) error {
 		out, err = s.policy.Settings()
 		return err
 	})

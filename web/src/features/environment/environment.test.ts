@@ -29,6 +29,9 @@ it("distinguishes stale, empty and denied scans", async () => {
     .mockResolvedValueOnce(Response.json({ data }))
     .mockResolvedValueOnce(Response.json({ data: { csrf: "test" } }))
     .mockResolvedValueOnce(
+      Response.json({ data: { id: "scan-id" } }, { status: 202 }),
+    )
+    .mockResolvedValueOnce(
       Response.json({ data: { ...data, resources: [], stale: false } }),
     )
     .mockResolvedValueOnce(
@@ -36,7 +39,7 @@ it("distinguishes stale, empty and denied scans", async () => {
     );
   vi.stubGlobal("fetch", fetch);
   const page = mount(Environment, {
-    global: { plugins: [VueQueryPlugin, i18n] },
+    global: { stubs: { RouterLink: true }, plugins: [VueQueryPlugin, i18n] },
   });
   try {
     expect(page.text()).toContain("正在加载");
@@ -57,6 +60,9 @@ it("distinguishes stale, empty and denied scans", async () => {
         headers: expect.objectContaining({ "X-CSRF-Token": "test" }),
       }),
     );
+    expect(page.text()).toContain("scan-id");
+    await page.findAll("button")[1].trigger("click");
+    await flushPromises();
     expect(page.text()).toContain(i18n.global.t("empty"));
     await page.findAll("button")[1].trigger("click");
     await flushPromises();

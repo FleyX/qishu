@@ -40,13 +40,18 @@ type Scanner struct {
 
 func New(mode string) *Scanner { return &Scanner{mode: mode} }
 
+type Rescan struct {
+	Collected func() error
+	Publish   func(Snapshot) error
+}
+
 // 重扫在审计成功后才替换快照。普通读取不会刷新过期结果。
-func (s *Scanner) Read(ctx context.Context, admin bool, publish func() error) (Snapshot, error) {
+func (s *Scanner) Read(ctx context.Context, admin bool, scan *Rescan) (Snapshot, error) {
 	if !s.mu.TryLock() {
 		return Snapshot{}, errors.New("扫描中")
 	}
 	defer s.mu.Unlock()
-	if s.last.ScannedAt == 0 || publish != nil {
+	if s.last.ScannedAt == 0 || scan != nil {
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		v := Snapshot{Mode: s.mode, Privilege: "ordinary"}
@@ -54,22 +59,26 @@ func (s *Scanner) Read(ctx context.Context, admin bool, publish func() error) (S
 		case "native":
 			v.System = runtime.GOOS + "/" + runtime.GOARCH
 			v.Resources = inspect(ctx, "/")
-			v.Helper = new(helper.Available(ctx))
 		case "mock":
 			v.System = "Linux/amd64"
-			v.Helper = new(true)
 			for i, p := range probes {
 				v.Resources = append(v.Resources, Resource{p.name, []string{"manageable", "partial", "readonly", "readonly"}[i], "simulated", new(i), "/" + p.bin, new(true)})
 			}
 		default:
 			return Snapshot{}, errors.New("未知模式")
 		}
+		if scan != nil {
+			if err := scan.Collected(); err != nil {
+				return Snapshot{}, err
+			}
+		}
+		v.Helper = new(s.mode == "mock" || helper.Available(ctx))
 		if err := ctx.Err(); err != nil {
 			return Snapshot{}, err
 		}
 		v.ScannedAt = time.Now().UnixMilli()
-		if publish != nil {
-			if err := publish(); err != nil {
+		if scan != nil {
+			if err := scan.Publish(v); err != nil {
 				return Snapshot{}, err
 			}
 		}

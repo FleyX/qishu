@@ -32,6 +32,7 @@ const client = useQueryClient();
 const { data, error, isPending, isFetching, refetch } = useQuery({
   queryKey: ["settings"],
   gcTime: 0,
+  refetchOnReconnect: false,
   retry: false,
   queryFn: async ({ signal }) => {
     const s = await request<Settings>("settings", { signal });

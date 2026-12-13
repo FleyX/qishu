@@ -56,12 +56,18 @@ const { data, error, isPending, refetch, isFetching } = useQuery({
 });
 const {
   mutate,
+  data: submitted,
   isPending: scanning,
   error: failure,
   reset,
 } = useMutation({
-  mutationFn: async () => read(await write({})),
-  onSuccess: (v) => client.setQueryData(queryKey, v),
+  mutationFn: async () => {
+    type Accepted =
+      paths["/api/environment"]["post"]["responses"][202]["content"]["application/json"]["data"];
+    const v = await request<Accepted>("environment", await write({}));
+    if (typeof v?.id !== "string" || !v.id) throw new Error();
+    return v.id;
+  },
 });
 </script>
 <template>
@@ -72,6 +78,10 @@ const {
     <span v-if="data.helper !== undefined">
       · {{ t(data.helper ? "helperUp" : "helperDown") }}</span
     >
+  </p>
+  <p v-if="submitted" role="status">
+    {{ t("scanId") }} · {{ submitted }} ·
+    <RouterLink to="/operations">{{ t("operations") }}</RouterLink>
   </p>
   <ResultList
     :pending="isPending || scanning"

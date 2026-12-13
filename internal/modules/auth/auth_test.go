@@ -41,6 +41,9 @@ func TestSessions(t *testing.T) {
 	revoked := func(tokens ...string) {
 		t.Helper()
 		for _, v := range tokens {
+			if _, err := s.Observe(ctx, v, false); err != Unauthorized {
+				t.Fatal("subscription survived", err)
+			}
 			if _, err := s.Current(ctx, v); err != Unauthorized {
 				t.Fatal("session survived", err)
 			}

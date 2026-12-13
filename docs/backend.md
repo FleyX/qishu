@@ -8,10 +8,10 @@
 - 新业务接口先定义 [OpenAPI 契约](openapi.yaml)。在 web 下执行 `pnpm exec openapi-typescript ../docs/openapi.yaml -o src/openapi.d.ts`，make lint 用 --check 拒绝过期类型。
 - GET /api/session 查询本人，POST 登录，DELETE 退出。POST /api/password 校验当前密码并撤销本人全部会话。写操作须带同源 Origin 和 GET /api/csrf 返回的 X-CSRF-Token 值，登录后重新获取。400 参数无效，401 凭据错误或会话失效，403 拒绝访问，429 限流，503 状态不可用。
 - 会话返回 username 和 role（admin 或 reader）。仅面板管理员可 GET /api/accounts、POST /api/accounts 和 GET /api/audit。创建指定角色、账户名与 newPassword。其他操作带列表中的 id、username 和原 role，switch 将原角色切到另一角色。风险字段见[面板账户与审计](security.md#面板账户与审计)。确认不足返回 400 confirmation_required，密码错误为 401 invalid_credentials，目标不存在为 404 not_found，重名或基线失配为 409 account_conflict，最后管理员保护为 409 last_admin。审计按 ID 降序，每次最多 50 条，before 指定上页末条 ID，时间为 Unix 毫秒。
-- GET /api/environment 返回[环境快照](development.md#环境扫描)，scannedAt 为 Unix 毫秒，缺少 count 表示未知。POST 同路径由管理员同步重扫，复核会话并写入审计后才发布。
 - 管理员 GET /api/settings 返回策略、基线、可写状态与倒序历史。POST 携带 revision 和 confirmed，均传 policy，恢复须匹配预览策略和原 revision，禁止覆盖，另传 restore、confirmVersion 和 password。冲突返回 409 settings_conflict，明确覆盖另传最新基线 overwrite。只读返回 409 settings_readonly，无法核实结果返回 503 settings_recovery，需[本机核对](development.md#面板设置与恢复)。
-- REST 负责查询和提交，长操作返回操作 ID，客户端可查询进度与最终结果。
-- 计划复用 SSE 承载监控、日志、进度和通知。按权限订阅，限制慢消费者缓存，断线后补取快照，不能仅凭事件缺失判断成功。
+- GET /api/environment 返回[环境快照](development.md#环境扫描)，scannedAt 为 Unix 毫秒，缺少 count 表示未知。POST 同路径由管理员提交，202 返回 data.id，并发重扫返回 409 scan_busy。发布前复核会话，完成记录与成功审计同事务写入。
+- 管理员 GET /api/operations 按提交逆序查询最近 50 条扫描，before 传上一页末条 ID。POST /api/operations/{id}/cancel 请求停止，200 表示接受，404 表示记录不存在，409 cannot_cancel 表示已在取消或不再运行。见[后台操作](development.md#后台操作)。
+- GET /api/events?topic=environment&topic=operations 建立 SSE，连接和版本变化时 data 仅为主题名。重连重新鉴权并按主题补取 REST 快照，离开页面后再进入时重新查询。只读用户仅允许 environment，混入未授权主题整体拒绝。每连接只保留两个版本号，按秒合并变化，15 秒心跳，单次写入限 3 秒。代理需关闭事件流缓冲。
 - 每项操作传播 context，设置超时并关闭资源。HTTP 断开与取消独立长任务分别处理。结构化 slog 记录操作 ID、目标和结果，遵守脱敏规则。
 
 ## 系统与存储

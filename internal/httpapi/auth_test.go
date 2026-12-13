@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"qishu/internal/config"
 	"qishu/internal/database"
@@ -168,7 +169,6 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("settings", "", 401, "unauthorized")
 	login("owner", "synthetic-secret")
 	call("environment", "", 200, `"helper":true`)
-	call("environment", "{}", 200, `"mode":"mock"`)
 	var settings struct{ Data config.Settings }
 	if json.Unmarshal([]byte(call("settings", "", 200, `"history":[]`)), &settings) != nil || !settings.Data.Writable {
 		t.Fatal("settings")
@@ -178,6 +178,18 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("settings", change, 409, "settings_conflict")
 	call("settings", `{"listen":"127.0.0.1:8000"}`, 400, "invalid_request")
 	call("settings", "", 200, `"idleSeconds":60`)
+	var submitted struct{ Data struct{ ID string } }
+	if err = json.Unmarshal([]byte(call("environment", "{}", 202, `"id":`)), &submitted); err != nil || submitted.Data.ID == "" {
+		t.Fatal(err)
+	}
+	for i := 0; !strings.Contains(call("operations", "", 200, "progress"), `"done"`); i++ {
+		if i > 100 {
+			t.Fatal("scan")
+		}
+		time.Sleep(time.Millisecond * 10)
+	}
+	call("operations/"+submitted.Data.ID+"/cancel", "{}", 409, "cannot_cancel")
+	call("operations/unknown/cancel", "{}", 404, "not_found")
 	const create = `{"action":"create","username":"guest","role":"reader","newPassword":"reader-secret"}`
 	call("accounts", create, 200, "ok")
 	call("accounts", create, 409, "account_conflict")
@@ -193,6 +205,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		}
 	}
 	call("environment", "{}", 403, "forbidden")
+	call("operations", "", 403, "forbidden")
+	call("operations/unknown/cancel", "{}", 403, "forbidden")
+	call("events?topic=operations&topic=environment", "", 403, "forbidden")
 	call("accounts", "", 403, "forbidden")
 	call("accounts", create, 403, "forbidden")
 	call("audit", "", 403, "forbidden")
@@ -207,7 +222,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	login("owner", "synthetic-secret")
 	audit := call("audit", "", 200, "createdAt")
-	for _, want := range []string{`"actor":"guest","action":"rescan","target":"environment","result":"denied"`, `"actor":"owner","action":"rescan","target":"environment","result":"success"`, `"actor":"guest","action":"audit","target":"-","result":"denied"`, `"actor":"owner","action":"create_reader","target":"guest","result":"failed"`, `"action":"create_reader","target":"guest","result":"success"`} {
+	for _, want := range []string{`"actor":"guest","action":"submit_scan","target":"environment","result":"denied"`, `"actor":"owner","action":"rescan","target":"environment","result":"success"`, `"actor":"guest","action":"audit","target":"-","result":"denied"`, `"actor":"owner","action":"create_reader","target":"guest","result":"failed"`, `"action":"create_reader","target":"guest","result":"success"`} {
 		if !strings.Contains(audit, want) {
 			t.Fatal(want)
 		}

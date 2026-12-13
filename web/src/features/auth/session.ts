@@ -20,6 +20,8 @@ export function message(e: unknown) {
     [
       "invalid_request",
       "confirmation_required",
+      "cannot_cancel",
+      "scan_busy",
       "account_conflict",
       "last_admin",
       "invalid_credentials",
@@ -41,6 +43,7 @@ export function useSession() {
   const { data, error, isPending, refetch } = useQuery({
     queryKey,
     retry: false,
+    refetchOnReconnect: false,
     queryFn: async ({ signal }) => {
       try {
         const user = await request<User>("session", { signal });

@@ -70,8 +70,7 @@ func (s *Service) Reject(ctx context.Context, token string, reason error) {
 	s.failed(ctx, &e, &reason)
 }
 
-func (s *Service) adminRead(ctx context.Context, token, action string, read func(*schema.Queries) error) (err error) {
-	e := event{"?", action, "-"}
+func (s *Service) adminTx(ctx context.Context, token string, e event, touch bool, apply func(*schema.Queries) error) (err error) {
 	defer s.failed(ctx, &e, &err)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -87,18 +86,25 @@ func (s *Service) adminRead(ctx context.Context, token, action string, read func
 	if a.Role != "admin" {
 		return Forbidden
 	}
-	if err = read(q); err != nil {
+	if err = apply(q); err != nil {
 		return err
 	}
-	if err = q.Touch(ctx, schema.TouchParams{Digest: digest(token), LastSeen: s.now().UnixNano()}); err != nil {
-		return err
+	if e.target != "-" {
+		if err = s.record(ctx, q, e, "success"); err != nil {
+			return err
+		}
+	}
+	if touch {
+		if err = q.Touch(ctx, schema.TouchParams{Digest: digest(token), LastSeen: s.now().UnixNano()}); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
 
 func (s *Service) Accounts(ctx context.Context, token string) ([]Account, error) {
 	out := []Account{}
-	err := s.adminRead(ctx, token, "accounts", func(q *schema.Queries) error {
+	err := s.adminTx(ctx, token, event{"?", "accounts", "-"}, true, func(q *schema.Queries) error {
 		rows, err := q.ListAccounts(ctx)
 		for _, r := range rows {
 			out = append(out, Account{Identity{r.Username, r.Role}, r.ID, r.Disabled != 0})
@@ -113,7 +119,7 @@ func (s *Service) Audit(ctx context.Context, token string, before int64) ([]Even
 		before = math.MaxInt64
 	}
 	out := []Event{}
-	err := s.adminRead(ctx, token, "audit", func(q *schema.Queries) error {
+	err := s.adminTx(ctx, token, event{"?", "audit", "-"}, true, func(q *schema.Queries) error {
 		rows, err := q.ListAudit(ctx, before)
 		for _, r := range rows {
 			out = append(out, Event(r))
@@ -281,30 +287,4 @@ func (m Mutation) apply(ctx context.Context, q *schema.Queries, h string) error 
 		return err
 	}
 	return q.RevokeAll(ctx, target.ID)
-}
-
-// Rescan 在采集前鉴权，发布前复核会话并记录结果，采集期间不持有数据库连接。
-func (s *Service) Rescan(ctx context.Context, token string, scan func(func() error) error) (err error) {
-	e := event{"?", "rescan", "environment"}
-	defer s.failed(ctx, &e, &err)
-	check := func() error {
-		a, err := s.Current(ctx, token)
-		if err != nil {
-			return err
-		}
-		e.actor = a.Username
-		if a.Role != "admin" {
-			return Forbidden
-		}
-		return nil
-	}
-	if err = check(); err != nil {
-		return err
-	}
-	return scan(func() error {
-		if err := check(); err != nil {
-			return err
-		}
-		return s.record(ctx, schema.New(s.db), e, "success")
-	})
 }

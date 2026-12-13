@@ -21,6 +21,11 @@ const router = createRouter({
       props: { diagnostics: true },
     },
     {
+      path: "/operations",
+      name: "operations",
+      component: () => import("./features/environment/Operations.vue"),
+    },
+    {
       path: "/accounts",
       name: "accounts",
       component: () => import("./features/auth/Accounts.vue"),

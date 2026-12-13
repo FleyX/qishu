@@ -6,11 +6,14 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"qishu/internal/config"
+	"qishu/internal/database"
+	"qishu/internal/modules/auth"
 	"syscall"
 	"testing"
 	"time"
@@ -155,5 +158,111 @@ func TestPendingSettingsBlockServeBeforeDatabase(t *testing.T) {
 	}
 	if _, err = os.Stat(filepath.Join(dir, "qishu.db")); !os.IsNotExist(err) {
 		t.Fatal("database touched")
+	}
+}
+
+func TestServeOnlineReset(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := config.Config{Listen: l.Addr().String(), DataDir: t.TempDir(), Mode: "mock", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5}
+	db, err := database.Open(ctx, c.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := auth.New(db, c)
+	if err = s.Admin(ctx, "owner", "synthetic", false); err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.Login(ctx, "owner", "synthetic", "loopback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	l.Close()
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, c) }()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	client := http.Client{Timeout: 8 * time.Second}
+	url := "http://" + c.Listen + "/api/events?topic=operations"
+	open := func() (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.AddCookie(&http.Cookie{Name: "qishu", Value: token})
+		return client.Do(req)
+	}
+	res, err := open()
+	for i := 0; err != nil && i < 200; i++ {
+		time.Sleep(10 * time.Millisecond)
+		res, err = open()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatal(res.Status)
+	}
+	other := c
+	other.Listen = "127.0.0.1:0"
+	bounded, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+	if err = Serve(bounded, other); err != errWebLock {
+		t.Fatalf("second Serve: %v", err)
+	}
+	// 与 admin-reset 一样，独立检查并打开库，不能复用 Web 的连接。
+	if _, err = database.Check(ctx, c.DataDir); err != nil {
+		t.Fatal(err)
+	}
+	cli, err := database.Open(ctx, c.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cli.Close()
+	if err = auth.New(cli, c).Admin(ctx, "owner", "replacement", true); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := io.ReadAll(res.Body); err != nil || string(data) != "data: operations\n\n" {
+		t.Fatal(string(data), err)
+	}
+	denied, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer denied.Body.Close()
+	if denied.StatusCode != 401 {
+		t.Fatal(denied.Status)
+	}
+}
+
+func TestWebLockRejectsLinks(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "web.lock")
+	target := filepath.Join(dir, "other")
+	if err := os.WriteFile(target, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []func(string, string) error{os.Symlink, os.Link} {
+		if err := link(target, path); err != nil {
+			t.Fatal(err)
+		}
+		if f, err := lockWeb(dir); err == nil {
+			f.Close()
+			t.Fatal("accepted link")
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

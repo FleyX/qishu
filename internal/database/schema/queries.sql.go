@@ -209,6 +209,42 @@ func (q *Queries) ListAudit(ctx context.Context, id int64) ([]AuditEvent, error)
 	return items, nil
 }
 
+const listScans = `-- name: ListScans :many
+SELECT id, kind, status, progress, result, updated_at FROM operations WHERE kind = 'scan'
+AND (CAST(?1 AS TEXT) = '' OR rowid < (SELECT rowid FROM operations WHERE id = ?1))
+ORDER BY rowid DESC LIMIT 50
+`
+
+func (q *Queries) ListScans(ctx context.Context, cursor string) ([]Operation, error) {
+	rows, err := q.db.QueryContext(ctx, listScans, cursor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Operation
+	for rows.Next() {
+		var i Operation
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Status,
+			&i.Progress,
+			&i.Result,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prune = `-- name: Prune :exec
 DELETE FROM sessions WHERE created_at + lifetime_ns <= CAST(?1 AS INTEGER)
 OR last_seen + idle_ns <= CAST(?1 AS INTEGER)
@@ -251,6 +287,18 @@ func (q *Queries) RecordVersion(ctx context.Context, version int64) error {
 	return err
 }
 
+const recoverOperations = `-- name: RecoverOperations :exec
+UPDATE operations SET
+status = CASE WHEN progress IN (0, 50) AND result = 'pending' THEN 'interrupted' ELSE 'unknown' END,
+result = CASE WHEN progress IN (0, 50) AND result = 'pending' THEN 'interrupted' ELSE 'unknown' END, updated_at = ?
+WHERE kind = 'scan' AND status IN ('running', 'cancelling')
+`
+
+func (q *Queries) RecoverOperations(ctx context.Context, updatedAt int64) error {
+	_, err := q.db.ExecContext(ctx, recoverOperations, updatedAt)
+	return err
+}
+
 const revoke = `-- name: Revoke :exec
 DELETE FROM sessions WHERE digest = ?
 `
@@ -267,6 +315,17 @@ DELETE FROM sessions WHERE account_id = ?
 func (q *Queries) RevokeAll(ctx context.Context, accountID int64) error {
 	_, err := q.db.ExecContext(ctx, revokeAll, accountID)
 	return err
+}
+
+const scanStatus = `-- name: ScanStatus :one
+SELECT status FROM operations WHERE kind = 'scan' AND id = ?
+`
+
+func (q *Queries) ScanStatus(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRowContext(ctx, scanStatus, id)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const sessionAccount = `-- name: SessionAccount :one
@@ -317,6 +376,20 @@ func (q *Queries) SetPassword(ctx context.Context, arg SetPasswordParams) (int64
 	return result.RowsAffected()
 }
 
+const startScan = `-- name: StartScan :exec
+INSERT INTO operations (id, kind, status, progress, result, updated_at) VALUES (?, 'scan', 'running', 0, 'pending', ?)
+`
+
+type StartScanParams struct {
+	ID        string
+	UpdatedAt int64
+}
+
+func (q *Queries) StartScan(ctx context.Context, arg StartScanParams) error {
+	_, err := q.db.ExecContext(ctx, startScan, arg.ID, arg.UpdatedAt)
+	return err
+}
+
 const tightenSessions = `-- name: TightenSessions :exec
 UPDATE sessions SET idle_ns = min(idle_ns, CAST(?1 AS INTEGER)), lifetime_ns = min(lifetime_ns, CAST(?2 AS INTEGER))
 WHERE idle_ns > CAST(?1 AS INTEGER) OR lifetime_ns > CAST(?2 AS INTEGER)
@@ -359,6 +432,35 @@ type UpdateAccountParams struct {
 func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) error {
 	_, err := q.db.ExecContext(ctx, updateAccount, arg.Role, arg.Disabled, arg.ID)
 	return err
+}
+
+const updateScan = `-- name: UpdateScan :execrows
+UPDATE operations SET status = ?1, progress = max(progress, CAST(?2 AS INTEGER)), result = ?3, updated_at = ?4
+WHERE id = ?5 AND kind = 'scan' AND status = ?6
+`
+
+type UpdateScanParams struct {
+	Status    string
+	Progress  int64
+	Result    string
+	UpdatedAt int64
+	ID        string
+	Previous  string
+}
+
+func (q *Queries) UpdateScan(ctx context.Context, arg UpdateScanParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateScan,
+		arg.Status,
+		arg.Progress,
+		arg.Result,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.Previous,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const versions = `-- name: Versions :many

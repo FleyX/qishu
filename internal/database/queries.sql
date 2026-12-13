@@ -62,3 +62,24 @@ INSERT INTO audit_events(actor, action, target, result, created_at) VALUES (?, ?
 
 -- name: ListAudit :many
 SELECT * FROM audit_events WHERE id < ? ORDER BY id DESC LIMIT 50;
+
+-- name: StartScan :exec
+INSERT INTO operations (id, kind, status, progress, result, updated_at) VALUES (?, 'scan', 'running', 0, 'pending', ?);
+
+-- name: UpdateScan :execrows
+UPDATE operations SET status = sqlc.arg(status), progress = max(progress, CAST(sqlc.arg(progress) AS INTEGER)), result = sqlc.arg(result), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id) AND kind = 'scan' AND status = sqlc.arg(previous);
+
+-- name: ScanStatus :one
+SELECT status FROM operations WHERE kind = 'scan' AND id = ?;
+
+-- name: ListScans :many
+SELECT * FROM operations WHERE kind = 'scan'
+AND (CAST(sqlc.arg(cursor) AS TEXT) = '' OR rowid < (SELECT rowid FROM operations WHERE id = sqlc.arg(cursor)))
+ORDER BY rowid DESC LIMIT 50;
+
+-- name: RecoverOperations :exec
+UPDATE operations SET
+status = CASE WHEN progress IN (0, 50) AND result = 'pending' THEN 'interrupted' ELSE 'unknown' END,
+result = CASE WHEN progress IN (0, 50) AND result = 'pending' THEN 'interrupted' ELSE 'unknown' END, updated_at = ?
+WHERE kind = 'scan' AND status IN ('running', 'cancelling');

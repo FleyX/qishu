@@ -97,6 +97,9 @@ func TestAccountRevocation(t *testing.T) {
 		}
 		manage(m, nil)
 		for _, token := range []string{a, b} {
+			if _, err := s.Observe(ctx, token, false); err != Unauthorized {
+				t.Fatal("subscription survived", err)
+			}
 			if _, err := s.Current(ctx, token); err != Unauthorized {
 				t.Fatal(err)
 			}

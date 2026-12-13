@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEvents } from "./features/environment/events";
 import AuthForm from "./features/auth/AuthForm.vue";
 import { useSession } from "./features/auth/session";
 import { useRoute } from "vue-router";
@@ -15,6 +16,7 @@ import {
   Document,
   Setting,
   Monitor,
+  List,
   Moon,
   Sunny,
 } from "@element-plus/icons-vue";
@@ -22,8 +24,10 @@ const { t, locale } = useI18n();
 const { user, failure, isPending, refetch, busy, notice, submit } =
   useSession();
 const route = useRoute();
+const disconnected = useEvents(user);
 const adminPages = [
   { name: "diagnostics", icon: Monitor },
+  { name: "operations", icon: List },
   { name: "accounts", icon: User },
   { name: "audit", icon: Document },
   { name: "settings", icon: Setting },
@@ -129,13 +133,14 @@ watchEffect(() => {
           </template>
         </div>
       </header>
-      <main>
+      <main :key="user ? user.username + '/' + user.role : ''">
         <p v-if="isPending" role="status">{{ t("loading") }}</p>
         <div v-else-if="failure" role="alert">
           {{ t(failure) }}
           <ElButton @click="refetch()">{{ t("retry") }}</ElButton>
         </div>
         <template v-else>
+          <p v-if="user && disconnected" role="alert">{{ t("streamLost") }}</p>
           <p v-if="notice" role="alert">{{ t(notice) }}</p>
           <AuthForm
             v-if="!user"
@@ -156,7 +161,7 @@ watchEffect(() => {
           <p v-else-if="page && user.role !== 'admin'" role="alert">
             {{ t("adminOnly") }}
           </p>
-          <RouterView v-else :key="user.username" />
+          <RouterView v-else />
         </template>
       </main>
     </div>

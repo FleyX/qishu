@@ -17,6 +17,7 @@ const { data, error, isPending, refetch } = useQuery({
   queryKey: ["audit", before],
   retry: false,
   gcTime: 0,
+  refetchOnReconnect: false,
   queryFn: async ({ signal }) => {
     const rows = await request<Events>(
       before.value

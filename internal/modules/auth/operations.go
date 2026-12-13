@@ -1,0 +1,212 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"qishu/internal/database/schema"
+	"qishu/internal/modules/environment"
+)
+
+var (
+	CannotCancel = errors.New("操作已停止或正在取消")
+	ScanBusy     = errors.New("已有环境扫描")
+)
+
+type Operation struct {
+	ID        string `json:"id"`
+	Status    string `json:"status"`
+	Progress  int64  `json:"progress"`
+	Result    string `json:"result"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
+// 提交、取消和发布共用同一把锁，采集期间释放锁与数据库连接。
+type scanState struct {
+	mu        sync.Mutex
+	id        string
+	stop      context.CancelFunc
+	done      chan struct{}
+	closed    bool
+	revision  atomic.Uint64
+	published atomic.Uint64
+}
+
+func (s *Service) Revisions() (uint64, uint64) {
+	return s.scans.revision.Load(), s.scans.published.Load()
+}
+
+func (s *Service) RecoverScans(ctx context.Context) error {
+	return schema.New(s.db).RecoverOperations(ctx, s.now().UnixMilli())
+}
+
+func (s *Service) StopScans() {
+	st := &s.scans
+	st.mu.Lock()
+	st.closed = true
+	done := st.done
+	if st.stop != nil {
+		st.stop()
+	}
+	st.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+
+// 自动补取与订阅只核验，不更新空闲时间。
+func (s *Service) Observe(ctx context.Context, token string, admin bool) (Identity, error) {
+	// 等待数据库连接的时间也计入会话期限。
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return Identity{}, err
+	}
+	defer conn.Close()
+	a, err := schema.New(conn).SessionAccount(ctx, schema.SessionAccountParams{Digest: digest(token), NowNs: s.now().UnixNano()})
+	if errors.Is(err, sql.ErrNoRows) {
+		return Identity{}, Unauthorized
+	}
+	if err != nil {
+		return Identity{}, err
+	}
+	if admin && a.Role != "admin" {
+		return Identity{}, Forbidden
+	}
+	return Identity{a.Username, a.Role}, nil
+}
+
+func (s *Service) Operations(ctx context.Context, token, before string) (out []Operation, err error) {
+	out = []Operation{}
+	err = s.adminTx(ctx, token, event{"?", "operations", "-"}, false, func(q *schema.Queries) error {
+		rows, err := q.ListScans(ctx, before)
+		for _, r := range rows {
+			result := r.Result
+			switch result {
+			case "ok":
+				result = "published"
+			case "pending", "published", "degraded", "stopped", "scan_failed", "interrupted", "unknown":
+			default:
+				result = "unknown"
+			}
+			out = append(out, Operation{r.ID, r.Status, r.Progress, result, r.UpdatedAt})
+		}
+		return err
+	})
+	return out, err
+}
+
+type Scan func(context.Context, bool, *environment.Rescan) (environment.Snapshot, error)
+
+func (s *Service) Submit(ctx context.Context, token string, scan Scan) (string, error) {
+	st := &s.scans
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	id := rand.Text()
+	err := s.adminTx(ctx, token, event{"?", "submit_scan", "environment"}, true, func(q *schema.Queries) error {
+		if st.closed || st.stop != nil {
+			return ScanBusy
+		}
+		return q.StartScan(ctx, schema.StartScanParams{ID: id, UpdatedAt: s.now().UnixMilli()})
+	})
+	if err != nil {
+		return "", err
+	}
+	work, stop := context.WithTimeout(context.Background(), 6*time.Second)
+	st.id, st.stop, st.done = id, stop, make(chan struct{})
+	st.revision.Add(1)
+	go s.runScan(work, token, id, scan)
+	return id, nil
+}
+
+func (s *Service) transition(ctx context.Context, q *schema.Queries, id, previous, status, result string, progress int64) error {
+	n, err := q.UpdateScan(ctx, schema.UpdateScanParams{ID: id, Previous: previous, Status: status, Result: result, Progress: progress, UpdatedAt: s.now().UnixMilli()})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return CannotCancel
+	}
+	return nil
+}
+
+func (s *Service) CancelScan(ctx context.Context, token, id string) error {
+	st := &s.scans
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	err := s.adminTx(ctx, token, event{"?", "cancel_scan", "environment"}, true, func(q *schema.Queries) error {
+		status, err := q.ScanStatus(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return Missing
+		}
+		if err != nil {
+			return err
+		}
+		if st.id != id || status != "running" {
+			return CannotCancel
+		}
+		return s.transition(ctx, q, id, "running", "cancelling", "pending", 0)
+	})
+	if err == nil {
+		st.stop()
+		st.revision.Add(1)
+	}
+	return err
+}
+
+func (s *Service) runScan(ctx context.Context, token, id string, scan Scan) {
+	st := &s.scans
+	_, err := scan(ctx, true, &environment.Rescan{
+		Collected: func() error {
+			if err := s.transition(ctx, schema.New(s.db), id, "running", "running", "pending", 50); err != nil {
+				return err
+			}
+			st.revision.Add(1)
+			return nil
+		},
+		Publish: func(v environment.Snapshot) error {
+			st.mu.Lock()
+			defer st.mu.Unlock()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			result := "published"
+			for _, r := range v.Resources {
+				if r.Count == nil || r.State == "unavailable" || v.Helper != nil && !*v.Helper {
+					result = "degraded"
+				}
+			}
+			return s.adminTx(ctx, token, event{"?", "rescan", "environment"}, false, func(q *schema.Queries) error {
+				return s.transition(ctx, q, id, "running", "done", result, 100)
+			})
+		}})
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	defer close(st.done)
+	st.stop()
+	st.stop = nil
+	st.id = ""
+	if err != nil {
+		finish, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		q := schema.New(s.db)
+		previous, status, result := "running", "failed", "scan_failed"
+		if st.closed {
+			status, result = "interrupted", "interrupted"
+		}
+		if current, _ := q.ScanStatus(finish, id); current == "cancelling" {
+			previous, status, result = current, "cancelled", "stopped"
+		}
+		if err = s.transition(finish, q, id, previous, status, result, 0); err != nil {
+			slog.Error("scan state unavailable", "id", id)
+		}
+	} else {
+		st.published.Add(1)
+	}
+	st.revision.Add(1)
+}
