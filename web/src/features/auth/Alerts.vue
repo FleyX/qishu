@@ -10,7 +10,15 @@ import type { paths } from "../../openapi";
 type Policy =
   paths["/api/alerts"]["post"]["requestBody"]["content"]["application/json"];
 const { t } = useI18n();
-const kinds = ["cpu", "memory", "load", "temperature", "task", "collection"];
+const kinds = [
+  "cpu",
+  "memory",
+  "load",
+  "temperature",
+  "task",
+  "collection",
+  "smart",
+];
 const levels = ["info", "warning", "critical"];
 const channels = ["inbox", "webhook", "smtp"] as const;
 const draft = ref<Policy>(),
@@ -80,7 +88,7 @@ async function save() {
             </option>
           </select></label
         >
-        <template v-if="k !== 'task' && k !== 'collection'">
+        <template v-if="k !== 'task' && k !== 'collection' && k !== 'smart'">
           <label
             >{{ t("alertThreshold") }}
             <input
@@ -101,6 +109,7 @@ async function save() {
               required
           /></label>
         </template>
+        <span v-if="k === 'smart'">{{ t("smartAlertHint") }}</span>
       </div>
       <ElCheckbox v-model="draft.recovery">{{ t("alertRecovery") }}</ElCheckbox>
     </fieldset>

@@ -147,6 +147,7 @@ it("shows alert suppression and clears the policy on permission loss", async () 
                   "temperature",
                   "task",
                   "collection",
+                  "smart",
                 ].map((k) => [k, rule]),
               ),
               routes: { info: route, warning: route, critical: route },
@@ -193,7 +194,12 @@ it("shows alert suppression and clears the policy on permission loss", async () 
   expect(page.text()).toContain("[warning] load");
   expect(page.text()).toContain("等待结果");
   expect(page.text()).toContain("未知");
-  expect(page.findAll("select")).toHaveLength(6);
+  expect(page.findAll("select")).toHaveLength(7);
+  const smart = page
+    .findAll(".rule")
+    .find((r) => r.text().includes("SMART 健康异常"))!;
+  expect(smart.find('input[type="number"]').exists()).toBe(false);
+  expect(smart.text()).toContain("不会自动唤醒磁盘");
   denied = true;
   await page
     .findAll("button")

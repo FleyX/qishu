@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"log/slog"
 	"qishu/internal/database/schema"
 	"qishu/internal/helper"
 	"qishu/internal/modules/disks"
@@ -41,6 +42,7 @@ func (s *Service) DiskCheck(ctx context.Context, token string, q disks.Check) (o
 	if _, err = s.Observe(ctx, token, true); err != nil {
 		return out, err
 	}
+	started := s.now().UnixMilli()
 	out = helper.Disk(ctx, q, fmt.Sprintf("%x", sha256.Sum256([]byte("disk:"+token))))
 	if q.Confirmed {
 		result := "failed"
@@ -52,6 +54,8 @@ func (s *Service) DiskCheck(ctx context.Context, token string, q disks.Check) (o
 		}
 		if s.record(context.WithoutCancel(ctx), schema.New(s.db), e, result) != nil {
 			out = disks.Result{Code: "unknown"}
+		} else if err := s.smartAlert(context.WithoutCancel(ctx), q, out, started); err != nil {
+			slog.Error("SMART alert evaluation failed")
 		}
 	}
 	if _, err = s.Observe(ctx, token, true); err != nil {

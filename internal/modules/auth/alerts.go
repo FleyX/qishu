@@ -39,6 +39,7 @@ type AlertPolicy struct {
 type storedAlerts struct {
 	Policy AlertPolicy
 	Since  int64
+	SMART  map[string]smartIncident `json:",omitempty"`
 }
 
 func defaultAlerts() AlertPolicy {
@@ -46,7 +47,7 @@ func defaultAlerts() AlertPolicy {
 	for _, level := range []string{"info", "warning", "critical"} {
 		p.Routes[level] = Route{Inbox: true}
 	}
-	for k, v := range map[string]float64{"cpu": 90, "memory": 90, "load": 8, "temperature": 85, "collection": 0, "task": 0} {
+	for k, v := range map[string]float64{"cpu": 90, "memory": 90, "load": 8, "temperature": 85, "collection": 0, "task": 0, "smart": 0} {
 		r := AlertRule{Threshold: v, Level: "warning"}
 		if v > 0 {
 			r.Seconds = 60
@@ -99,7 +100,14 @@ func readAlerts(ctx context.Context, q *schema.Queries) (storedAlerts, error) {
 	if err != nil {
 		return a, err
 	}
-	if json.Unmarshal([]byte(raw), &a) != nil || !a.Policy.valid() {
+	if json.Unmarshal([]byte(raw), &a) != nil {
+		return a, Invalid
+	}
+	// 升级前保存的六条规则仍有效，新增规则默认关闭。
+	if _, ok := a.Policy.Rules["smart"]; !ok && a.Policy.Rules != nil {
+		a.Policy.Rules["smart"] = defaultAlerts().Rules["smart"]
+	}
+	if !a.Policy.valid() {
 		return a, Invalid
 	}
 	return a, nil
@@ -130,12 +138,18 @@ func (s *Service) ChangeAlerts(ctx context.Context, token string, p AlertPolicy)
 		}
 		p.Revision++
 		a.Policy = p
-		b, err := json.Marshal(a)
-		if err != nil {
-			return err
+		if !p.Rules["smart"].Enabled {
+			a.SMART = nil
 		}
-		return q.SaveAlertPolicy(ctx, string(b))
+		return a.save(ctx, q)
 	})
+}
+func (a storedAlerts) save(ctx context.Context, q *schema.Queries) error {
+	b, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	return q.SaveAlertPolicy(ctx, string(b))
 }
 func (p AlertPolicy) quiet(now time.Time, level string) bool {
 	if p.Start == "" || level == "critical" && p.Bypass {
