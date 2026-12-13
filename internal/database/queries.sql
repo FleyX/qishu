@@ -255,3 +255,7 @@ ORDER BY id DESC LIMIT 1;
 -- name: SnapshotEvidence :many
 SELECT DISTINCT action, target FROM audit_events
 WHERE action IN ('snapshotCreated', 'externalSnapshotCreated') AND result = 'success';
+
+-- name: SnapshotReviewEvidence :many
+SELECT DISTINCT action, target FROM audit_events
+WHERE action IN ('snapshotVerified', 'snapshotCreated', 'externalSnapshotCreated') AND result = 'success';

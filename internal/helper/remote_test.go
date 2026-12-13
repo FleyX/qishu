@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/tasks"
+	"qishu/internal/modules/zfs"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,9 @@ func TestRemoteFrame(t *testing.T) {
 	f.Request = &tasks.Request{}
 	check(false)
 	f.Request = nil
+	f.Snapshot = &zfs.SnapshotFrame{Owner: hash, SnapshotPlan: zfs.SnapshotPlan{SnapshotSpec: zfs.SnapshotSpec{Dataset: "tank", Name: "manual"}}}
+	check(false)
+	f.Snapshot = nil
 	f.Deadline = now.Add(-time.Second)
 	check(false)
 }

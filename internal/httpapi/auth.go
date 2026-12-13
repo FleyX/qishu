@@ -273,6 +273,19 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			respond(w, 200, map[string]any{"data": out})
 			return
+		case r.URL.Path == "/api/zfs/snapshots/create":
+			var q auth.SnapshotChange
+			if r.URL.RawQuery != "" || !decodeBody(r, &q, 256<<10) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.CreateSnapshot(ctx, token, q)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
+			return
 		case r.URL.Path == "/api/zfs/delete":
 			var q auth.DatasetChange
 			if r.URL.RawQuery != "" || !decodeBody(r, &q, 256<<10) {
@@ -706,6 +719,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/zfs/properties", handler)
 	r.Post("/api/remotes", handler)
 	r.Post("/api/zfs/volumes", handler)
+	r.Post("/api/zfs/snapshots/create", handler)
 	r.Post("/api/zfs/delete", handler)
 	r.Post("/api/mounts", handler)
 	r.Get("/api/zfs/snapshots", handler)

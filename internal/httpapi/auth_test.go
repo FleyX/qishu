@@ -221,6 +221,10 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/properties", `{"action":"edit","name":"tank/docs","values":{"mountpoint":"/etc"}}`, 400, "invalid_request")
 	call("zfs/properties", `{"action":"edit","name":"tank/docs","values":{"sync":"disabled"},"confirmed":true}`, 400, "invalid_request")
 	call("zfs/datasets", "", 200, "/srv/demo")
+	call("zfs/snapshots/create", `{"dataset":"tank","name":"manual","recursive":true}`, 200, "unavailable")
+	call("zfs/snapshots/create", `{"dataset":"tank","name":"manual","confirmed":true}`, 400, "invalid_request")
+	call("zfs/snapshots/create", `{"dataset":"tank","name":"bad@name"}`, 400, "invalid_request")
+	call("zfs/snapshots/create", `{"dataset":"tank","name":"manual","password":"secret"}`, 400, "invalid_request")
 	call("zfs/delete", `{"name":"tank"}`, 400, "invalid_request")
 	call("zfs/delete", `{"name":"tank/a","review":{"tank/a":"1"}}`, 400, "invalid_request")
 	call("zfs/delete", `{"review":"forged"}`, 400, "invalid_request")
@@ -378,6 +382,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("zfs/snapshots", "", 200, "demo/data@sample")
 	call("zfs/snapshots?allowWake=true", "", 400, "invalid_request")
+	call("zfs/snapshots/create", `{"dataset":"tank","name":"manual"}`, 403, "forbidden")
 	call("zfs/snapshots", `{"pool":"demo","ticket":"fake","allowWake":true}`, 403, "forbidden")
 	call("zfs/snapshots", `{"action":"create"}`, 400, "invalid_request")
 	call("zfs/datasets?admin=true", "", 400, "invalid_request")
@@ -462,12 +467,10 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	call("accounts", string(body), 200, "ok")
-	token = guestToken
-	previousCSRF := csrf
-	csrf = guestCSRF
+	token, csrf = guestToken, guestCSRF
 	call("remotes", `{"action":"list"}`, 401, "unauthorized")
-	csrf = previousCSRF
 	call("disks", "", 401, "unauthorized")
+	call("zfs/snapshots/create", `{"dataset":"tank","name":"manual"}`, 401, "unauthorized")
 	call("zfs/snapshots", "", 401, "unauthorized")
 	call("zfs/datasets", "", 401, "unauthorized")
 	call("zfs/pools", "", 401, "unauthorized")

@@ -141,7 +141,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	}
 	// 多类操作共享一帧，先排除混合请求，避免按分支顺序静默忽略其余操作。
 	count := 0
-	for _, present := range []bool{f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
+	for _, present := range []bool{f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
 		if present {
 			count++
 		}
@@ -158,6 +158,8 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 		return f, f.Dataset.Change.Valid() && len(f.Dataset.Owner) == 64
 	case f.Volume != nil:
 		return f, f.Volume.Query.Valid() && len(f.Volume.Owner) == 64
+	case f.Snapshot != nil:
+		return f, f.Snapshot.Valid()
 	case f.Delete != nil:
 		return f, f.Delete.Valid()
 	case f.Mount != nil:
@@ -167,6 +169,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	}
 }
 
+var snapshotGrants zfs.SnapshotGrants
 var deleteGrants zfs.DeleteGrants
 var remoteManager = remotes.Native()
 var volumes zfs.VolumeManager
@@ -196,6 +199,8 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 		result = runDevice(ctx, diskSlot, func() zfs.Report { return datasetTickets.apply(ctx, *d, zfs.Properties) }, zfs.Report{Code: "unavailable"}, zfs.Report{Code: "unknown"})
 	} else if v := frame.Volume; v != nil {
 		result = runDevice(ctx, diskSlot, func() zfs.VolumeResult { return volumes.Change(ctx, v.Owner, v.Query) }, zfs.VolumeResult{Code: "unavailable"}, zfs.VolumeResult{Code: "unknown"})
+	} else if frame.Snapshot != nil {
+		result = runDevice(ctx, diskSlot, func() zfs.SnapshotResult { return snapshotGrants.Run(ctx, *frame.Snapshot) }, zfs.SnapshotResult{Code: "unavailable"}, zfs.SnapshotResult{Code: "unknown"})
 	} else if frame.Delete != nil {
 		result = runDevice(ctx, diskSlot, func() zfs.DeleteResult { return deleteGrants.Run(ctx, *frame.Delete) }, zfs.DeleteResult{Code: "unavailable"}, zfs.DeleteResult{Code: "unknown"})
 	} else if frame.Mount != nil {

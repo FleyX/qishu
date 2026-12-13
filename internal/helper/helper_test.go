@@ -273,3 +273,15 @@ func TestDeleteDatasetFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateSnapshotFrame(t *testing.T) {
+	now := time.Now()
+	prefix := `{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `","snapshot":{"dataset":"tank","name":"manual"`
+	owner := `,"owner":"` + strings.Repeat("a", 64) + `"`
+	for _, suffix := range []string{owner + "}}", "}}", owner + `,"confirmed":true}}`, owner + `,"command":"destroy"}}`, owner + `},"mount":{"action":"list"}}`} {
+		_, ok := decodeEditor([]byte(prefix+suffix), now)
+		if ok != (suffix == owner+"}}") {
+			t.Fatal(suffix)
+		}
+	}
+}

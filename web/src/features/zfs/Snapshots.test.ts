@@ -93,3 +93,55 @@ it("distinguishes incomplete reads and consumes wake permission only on confirma
     document.documentElement.classList.remove("dark");
   }
 });
+
+it("allows only read-only recovery for admins after a failed inventory fetch", async () => {
+  const client = new QueryClient();
+  sessionStorage.setItem("zfs.snapshot.review", "sealed");
+  const failed = () =>
+    Response.json({ error: { code: "unavailable" } }, { status: 503 });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(failed())
+    .mockResolvedValueOnce(failed())
+    .mockResolvedValueOnce(Response.json({ data: { csrf: "token" } }))
+    .mockResolvedValueOnce(
+      Response.json({
+        data: {
+          code: "unavailable",
+          name: "manual",
+          items: [{ dataset: "tank", kind: "filesystem", state: "unknown" }],
+        },
+      }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Snapshots, {
+    props: { admin: false },
+    global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
+  });
+  try {
+    await flushPromises();
+    expect(page.text()).not.toContain(i18n.global.t("sc_review"));
+    await page.setProps({ admin: true });
+    await flushPromises();
+    expect(page.text()).toContain(i18n.global.t("snapshotError"));
+    expect(page.text()).not.toContain(i18n.global.t("sc_create"));
+    const review = page
+      .findAll("button")
+      .find((b) => b.text() === i18n.global.t("sc_review"));
+    await review!.trigger("click");
+    await flushPromises();
+    expect(JSON.parse(fetch.mock.calls[3]![1].body)).toEqual({
+      review: true,
+      receipt: "sealed",
+    });
+    expect(page.text()).toContain("tank@manual");
+    expect(page.find(".el-dialog__footer .el-button--primary").exists()).toBe(
+      false,
+    );
+  } finally {
+    page.unmount();
+    client.clear();
+    sessionStorage.clear();
+    vi.unstubAllGlobals();
+  }
+});

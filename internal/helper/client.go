@@ -91,6 +91,7 @@ type taskFrame struct {
 	Replacement *replacementFrame   `json:"replacement,omitempty"`
 	Volume      *volumeFrame        `json:"volume,omitempty"`
 	Dataset     *datasetFrame       `json:"dataset,omitempty"`
+	Snapshot    *zfs.SnapshotFrame  `json:"snapshot,omitempty"`
 	Delete      *zfs.DeleteFrame    `json:"delete,omitempty"`
 	Mount       *disks.MountRequest `json:"mount,omitempty"`
 	Request     *tasks.Request      `json:"request"`
@@ -138,4 +139,8 @@ func exchange[T any](ctx context.Context, frame taskFrame, unavailable T, change
 
 func DeleteDataset(ctx context.Context, q zfs.DeleteFrame) zfs.DeleteResult {
 	return exchange(ctx, taskFrame{Delete: &q}, zfs.DeleteResult{Code: "unavailable"}, q.Confirmed, func(r *zfs.DeleteResult) *string { return &r.Code })
+}
+
+func CreateSnapshot(ctx context.Context, q zfs.SnapshotFrame) zfs.SnapshotResult {
+	return exchange(ctx, taskFrame{Snapshot: &q}, zfs.SnapshotResult{Code: "unavailable"}, q.Confirmed, func(r *zfs.SnapshotResult) *string { return &r.Code })
 }

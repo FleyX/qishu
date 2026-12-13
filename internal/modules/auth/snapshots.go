@@ -24,6 +24,9 @@ func (s *Service) snapshotAccess(token string, q *SnapshotWake, skipped []zfs.Sn
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now, session := s.now(), digest(token)
+	if q == nil {
+		delete(s.snapshotActions, session)
+	}
 	for k, v := range s.snapshotTickets {
 		if !now.Before(v.until) || q == nil && v.session == session {
 			delete(s.snapshotTickets, k)
@@ -73,6 +76,10 @@ func (s *Service) Snapshots(ctx context.Context, token string, q *SnapshotWake, 
 		if err = s.record(ctx, db, e, "pending"); err != nil {
 			return out, err
 		}
+	}
+	if admin && q == nil {
+		// 列表读取本身可能失败，开始刷新时就撤销旧授权。
+		_, _ = s.snapshotAccess(token, nil, nil)
 	}
 	out, err = read(ctx, target, func() error { _, err := s.Observe(ctx, token, true); return err })
 	if err != nil {

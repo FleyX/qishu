@@ -377,6 +377,53 @@ paths:
                             state: { type: string }
         default:
           description: 认证或参数错误
+  /api/zfs/snapshots/create:
+    post:
+      security: *session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                dataset: { type: string }
+                name: { type: string }
+                recursive: { type: boolean }
+                confirmed: { type: boolean }
+                review: { type: boolean }
+                receipt: { type: string }
+                wake: { type: string }
+      responses:
+        '200':
+          description: 预览与单次确认，或按原清单只读核对
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code, name, dataset]
+                    properties:
+                      code: { type: string }
+                      name: { type: string }
+                      dataset: { type: string }
+                      receipt: { type: string }
+                      wake: { type: string }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [dataset, kind, id, state]
+                          properties:
+                            dataset: { type: string }
+                            kind: { type: string }
+                            id: { type: string }
+                            state: { type: string }
+        default: *error
   /api/zfs/snapshots:
     get:
       security: *session

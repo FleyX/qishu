@@ -8,6 +8,7 @@ import { useI18n } from "vue-i18n";
 import { request } from "../../api";
 import { message, write } from "../auth/session";
 import type { paths } from "../../openapi";
+import CreateSnapshot from "./CreateSnapshot.vue";
 import { useCapacity } from "./capacity";
 type Route = paths["/api/zfs/snapshots"];
 type Inventory =
@@ -138,6 +139,15 @@ async function wake() {
       >
         {{ t("snapshotEmpty") }}
       </p>
+    </template>
+    <CreateSnapshot
+      v-if="admin && !busy && !isFetching && (error || data?.mode === 'native')"
+      :review-only="!!error || !data?.available"
+      :key="dataset"
+      :dataset="dataset"
+      @refresh="refetch()"
+    />
+    <template v-if="!error && data && !isFetching">
       <details v-for="s in rows" :key="s.name">
         <summary>
           {{ s.name }} · {{ new Date(s.createdAt).toLocaleString(locale) }} ·
