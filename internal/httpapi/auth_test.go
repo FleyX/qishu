@@ -30,7 +30,7 @@ func TestAuthentication(t *testing.T) {
 	defer db.Close()
 	c := config.Config{Mode: "native", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 1}
 	s := auth.New(db, c)
-	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock"), tasks.New("mock"), disks.New("mock"), zfs.New("mock"), zfs.NewDatasets("mock", nil)))
+	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock"), tasks.New("mock"), disks.New("mock"), zfs.New("mock"), zfs.NewDatasets("mock", nil), zfs.NewMonitor("mock", nil, nil)))
 	const host = "https://127.0.0.1"
 	var cookie *http.Cookie
 	var csrf string
@@ -141,9 +141,10 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	defer live.StartHistory(dir)()
 	readTimers := tasks.New("mock")
 	readDisks := disks.New("mock")
+	readMonitor := zfs.NewMonitor("mock", nil, nil)
 	readPools := zfs.New("mock")
 	readDatasets := zfs.NewDatasets("mock", nil)
-	h := Access(c, New(nil, s, environment.New("mock"), live, func(ctx context.Context) (tasks.Inventory, error) { return readTimers(ctx) }, func(ctx context.Context, admin bool) (disks.Inventory, error) { return readDisks(ctx, admin) }, func(ctx context.Context) (zfs.Inventory, error) { return readPools(ctx) }, func(ctx context.Context, admin bool) (zfs.Datasets, error) { return readDatasets(ctx, admin) }))
+	h := Access(c, New(nil, s, environment.New("mock"), live, func(ctx context.Context) (tasks.Inventory, error) { return readTimers(ctx) }, func(ctx context.Context, admin bool) (disks.Inventory, error) { return readDisks(ctx, admin) }, func(ctx context.Context) (zfs.Inventory, error) { return readPools(ctx) }, func(ctx context.Context, admin bool) (zfs.Datasets, error) { return readDatasets(ctx, admin) }, func(ctx context.Context) zfs.Monitoring { return readMonitor(ctx) }))
 	const host = "https://127.0.0.1"
 	var token, csrf string
 	call := func(path, body string, status int, code string) string {
@@ -184,6 +185,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		}
 		csrf = out.Data.CSRF
 	}
+	call("zfs/monitor", "", 401, "unauthorized")
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
 	call("navigation", "", 401, "unauthorized")
@@ -194,6 +196,10 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	login("owner", "synthetic-secret")
 	call("disks", "", 200, "fingerprint")
 	call("zfs/pools", "", 200, "demo")
+	call("zfs/monitor", "", 200, "unavailable")
+	call("events?topic=zfsMonitor", "", 400, "invalid_request")
+	call("zfs/monitor?pool=test", "", 400, "invalid_request")
+	call("zfs/monitor", "{}", 405, "method_not_allowed")
 	checkDisk := `{"name":"sda","fingerprint":"` + strings.Repeat("a", 64) + `","confirmed":true,"ticket":"fake"}`
 	call("disks/check", checkDisk, 200, "unavailable")
 	call("disks/check", `{"test":"long",`+checkDisk[1:], 200, "unavailable")
@@ -353,6 +359,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/datasets?admin=true", "", 400, "invalid_request")
 	call("zfs/datasets", "{}", 405, "method_not_allowed")
 	call("zfs/pools", "", 200, "demo")
+	call("zfs/monitor", "", 403, "forbidden")
+	call("events?topic=zfsMonitor", "", 400, "invalid_request")
 	call("events?topic=zfs", "", 400, "invalid_request")
 	call("events?topic=datasets", "", 400, "invalid_request")
 	call("zfs/pools?admin=true", "", 400, "invalid_request")
@@ -437,6 +445,16 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	if strings.Contains(call("zfs/datasets", "", 401, "unauthorized"), "demo") {
 		t.Fatal("revoked during dataset read")
+	}
+	login("owner", "synthetic-secret")
+	readMonitor = func(ctx context.Context) zfs.Monitoring {
+		if err := s.Logout(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+		return zfs.Monitoring{ARC: zfs.ARC{State: "private"}}
+	}
+	if strings.Contains(call("zfs/monitor", "", 401, "unauthorized"), "private") {
+		t.Fatal("revoked during monitor read")
 	}
 	login("owner", "synthetic-secret")
 	readPools = func(ctx context.Context) (zfs.Inventory, error) {

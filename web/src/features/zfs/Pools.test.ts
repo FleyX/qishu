@@ -69,3 +69,68 @@ it("shows topology and distinguishes unavailable, empty and failed reads", async
     i18n.global.locale.value = locale;
   }
 });
+
+it("loads monitoring only on demand and removes evidence on loss of admin access", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ data: { mode: "native", available: true, items: [] } }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  const client = new QueryClient();
+  const page = mount(Pools, {
+    props: { admin: true },
+    global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
+  });
+  const snapshot = (arc: object, state: string, items: unknown[] = []) =>
+    Response.json({ data: { arc, events: { state, items } } });
+  const reload = async (r: Response) => {
+    fetch.mockResolvedValueOnce(r);
+    await page.get("details button").trigger("click");
+    await flushPromises();
+  };
+  try {
+    await flushPromises();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fetch.mockResolvedValueOnce(
+      snapshot({ state: "partial", size: 0, hits: 0, misses: 0 }, "ok"),
+    );
+    page.get("details").element.open = true;
+    await page.get("details").trigger("toggle");
+    await flushPromises();
+    expect(page.text()).toContain("0 B");
+    expect(page.text()).toContain(i18n.global.t("eventsEmpty"));
+    expect(page.text()).not.toContain("NaN");
+    expect(page.text()).toContain(i18n.global.t("unknown"));
+    await reload(snapshot({ state: "unavailable" }, "failed"));
+    expect(page.text()).toContain(i18n.global.t("sourceUnavailable"));
+    expect(page.text()).toContain(i18n.global.t("sourceFailed"));
+    expect(page.text()).not.toContain(i18n.global.t("eventsEmpty"));
+    await reload(
+      Response.json({ error: { code: "forbidden" } }, { status: 403 }),
+    );
+    expect(page.text()).toContain(i18n.global.t("forbidden"));
+    await reload(
+      snapshot(
+        { state: "ok", hits: 3, misses: 1, size: 512, target: 1024 },
+        "partial",
+        Array.from({ length: 200 }, (_, i) => ({
+          at: 1730000000000 + i,
+          class: "ereport.fs.zfs.io",
+          pool: "tank",
+          position: "data.0." + i,
+        })),
+      ),
+    );
+    expect(page.text()).toContain("75%");
+    expect(page.text()).toContain("tank / data.0.199");
+    expect(page.get('[role="region"]').attributes("tabindex")).toBe("0");
+    await page.setProps({ admin: false });
+    expect(page.text()).not.toContain("tank");
+    expect(page.find("details").exists()).toBe(false);
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});

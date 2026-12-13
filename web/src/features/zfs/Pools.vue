@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import Monitoring from "./Monitoring.vue";
 import Scrub from "./Scrub.vue";
 defineProps<{ admin?: boolean }>();
 
@@ -127,6 +128,7 @@ const failure = computed(() => {
         </div>
       </details>
     </template>
+    <Monitoring v-if="admin" />
   </section>
 </template>
 <style scoped>

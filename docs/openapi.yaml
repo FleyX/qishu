@@ -190,6 +190,48 @@ paths:
                                   source: { type: string, enum: [local, inherited, default, received, temporary, unknown] }
                                   from: { type: string }
         default: *error
+  /api/zfs/monitor:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 管理员按需查看 ARC 累计统计和内核事件，时间为 Unix 毫秒
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [arc, events]
+                    properties:
+                      arc:
+                        type: object
+                        required: [state]
+                        properties:
+                          state: &zfsSource { type: string, enum: [ok, partial, unavailable, failed] }
+                          size: { type: integer }
+                          target: { type: integer }
+                          hits: { type: integer }
+                          misses: { type: integer }
+                      events:
+                        type: object
+                        required: [state, items]
+                        properties:
+                          state: *zfsSource
+                          items:
+                            type: array
+                            items:
+                              type: object
+                              required: [at, class]
+                              properties:
+                                at: { type: integer }
+                                class: { type: string }
+                                pool: { type: string }
+                                position: { type: string }
+                                unlinked: { type: boolean }
+        default: *error
   /api/zfs/pools:
     get:
       security: *session

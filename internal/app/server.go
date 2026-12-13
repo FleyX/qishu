@@ -122,7 +122,7 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		defer service.StopScans()
 	}
 	pools := zfs.New(c.Mode)
-	handler := httpapi.New(web.Assets(), service, environment.New(c.Mode), live, tasks.New(c.Mode), disks.New(c.Mode), pools, zfs.NewDatasets(c.Mode, pools))
+	handler := httpapi.New(web.Assets(), service, environment.New(c.Mode), live, tasks.New(c.Mode), disks.New(c.Mode), pools, zfs.NewDatasets(c.Mode, pools), zfs.NewMonitor(c.Mode, pools, helper.PoolEvents))
 	failed := make(chan error, 1)
 	var active *endpoint
 	var draining sync.WaitGroup

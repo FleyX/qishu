@@ -122,6 +122,8 @@ func (e endpoint) handle(c *net.UnixConn) {
 	switch kind {
 	case "diagnose":
 		io.WriteString(c, success)
+	case "poolEvents":
+		servePoolEvents(c)
 	case "task":
 		serveEvidence(c, string(body))
 	case "disk":
@@ -218,6 +220,8 @@ func readFrame(r io.Reader) (string, []byte, error) {
 		return "", nil, errors.New("请求帧过长")
 	}
 	switch {
+	case string(body) == eventsFrame:
+		return "poolEvents", body, nil
 	case string(body) == request:
 		return "diagnose", body, nil
 	case bytes.HasPrefix(body, []byte("disk ")):

@@ -21,6 +21,7 @@ type Inventory struct {
 	Items     []Pool `json:"items"`
 }
 type Pool struct {
+	guid      string
 	Scan      *Scan   `json:"scan,omitempty"`
 	Name      string  `json:"name"`
 	State     string  `json:"state"`
@@ -29,6 +30,7 @@ type Pool struct {
 	Nodes     []Node  `json:"nodes"`
 }
 type Node struct {
+	guid     string
 	Position string  `json:"position"`
 	Kind     string  `json:"kind"`
 	State    string  `json:"state"`
@@ -52,8 +54,8 @@ func New(mode string) Reader {
 	return func(ctx context.Context) (Inventory, error) {
 		if mode == "mock" {
 			zero := new(uint64)
-			return Inventory{mode, true, []Pool{{nil, "demo", "ONLINE", new(uint64(1 << 40)), new(uint64(1 << 38)), []Node{
-				{"data.0", "root", "ONLINE", "", zero, zero, zero}, {"data.0.0", "disk", "ONLINE", "sda", zero, zero, zero},
+			return Inventory{mode, true, []Pool{{"", nil, "demo", "ONLINE", new(uint64(1 << 40)), new(uint64(1 << 38)), []Node{
+				{"", "data.0", "root", "ONLINE", "", zero, zero, zero}, {"", "data.0.0", "disk", "ONLINE", "sda", zero, zero, zero},
 			}}}}, nil
 		}
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -144,9 +146,10 @@ var invalid = errors.New("invalid zpool status")
 var poolName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.:-]*$`)
 
 type record struct {
-	GUID   string          `json:"pool_guid"`
-	Stats  json.RawMessage `json:"scan_stats"`
-	Config string          `json:"txg"`
+	VdevGUID string          `json:"guid"`
+	GUID     string          `json:"pool_guid"`
+	Stats    json.RawMessage `json:"scan_stats"`
+	Config   string          `json:"txg"`
 
 	Name     string
 	State    string
@@ -205,14 +208,14 @@ func parse(data []byte, resolve func(string) string) (Inventory, error) {
 		if !poolName.MatchString(v.Name) || v.State == "" {
 			return invalid
 		}
-		p := Pool{Scan: scan(v), Name: v.Name, State: state(v.State), Nodes: []Node{}}
+		p := Pool{guid: v.GUID, Scan: scan(v), Name: v.Name, State: state(v.State), Nodes: []Node{}}
 		var walk func(json.RawMessage, string, int) error
 		walk = func(raw json.RawMessage, parent string, depth int) error {
 			if depth > 32 {
 				return invalid
 			}
 			return each(raw, func(i int, r record) error {
-				n := Node{Position: fmt.Sprintf("%s.%d", parent, i), State: state(r.State), Kind: "unknown", Read: r.Read, Write: r.Write, Checksum: r.Checksum}
+				n := Node{guid: r.VdevGUID, Position: fmt.Sprintf("%s.%d", parent, i), State: state(r.State), Kind: "unknown", Read: r.Read, Write: r.Write, Checksum: r.Checksum}
 				switch r.Kind {
 				case "root", "mirror", "raidz", "draid", "replacing", "spare", "disk", "file", "missing", "dspare":
 					n.Kind = r.Kind
