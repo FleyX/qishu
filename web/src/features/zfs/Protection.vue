@@ -1,12 +1,61 @@
 <script setup lang="ts">
 import { useQuery } from "@tanstack/vue-query";
-import { ElButton } from "element-plus";
+import { ref, watch } from "vue";
+import { write } from "../auth/session";
+import "element-plus/theme-chalk/el-dialog.css";
+import "element-plus/theme-chalk/el-checkbox.css";
+import "element-plus/theme-chalk/el-input-number.css";
+import "element-plus/theme-chalk/el-input.css";
+import { ElButton, ElDialog, ElCheckbox, ElInputNumber } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { ApiError, request } from "../../api";
 import type { paths } from "../../openapi";
 import ProtectionPlans from "./ProtectionPlans.vue";
 type Overview =
   paths["/api/protection"]["get"]["responses"][200]["content"]["application/json"]["data"];
+type Change =
+  paths["/api/protection"]["post"]["requestBody"]["content"]["application/json"];
+const props = defineProps<{ admin?: boolean }>();
+const draft = ref<Change>(),
+  busy = ref(false),
+  notice = ref("");
+const kinds = ["snapshot", "offsite", "drill"];
+function edit(row: Overview["rows"][number]) {
+  notice.value = "";
+  draft.value = {
+    dataset: row.dataset,
+    identity: row.identity,
+    ...row.goal,
+    hours: [...row.goal.hours],
+  };
+}
+async function save() {
+  const change = draft.value;
+  if (!props.admin || busy.value || !change) return;
+  busy.value = true;
+  try {
+    const init = await write(change);
+    if (!props.admin || draft.value !== change) return;
+    const result = await request<{ status: string }>("protection", init);
+    if (result.status !== "ok") throw new Error();
+    notice.value = "goalSaved";
+  } catch (e) {
+    notice.value =
+      e instanceof ApiError && [401, 403].includes(e.status)
+        ? "forbidden"
+        : "goalError";
+  } finally {
+    draft.value = undefined;
+    busy.value = false;
+    await refetch();
+  }
+}
+watch(
+  () => props.admin,
+  () => {
+    draft.value = undefined;
+  },
+);
 const { t, locale } = useI18n();
 const { data, error, isFetching, refetch } = useQuery({
   queryKey: ["protection"],
@@ -22,10 +71,54 @@ function date(ms: number) {
 </script>
 <template>
   <section class="protection">
+    <ElDialog
+      v-if="draft && admin"
+      :model-value="true"
+      :title="t('goalEdit') + ' · ' + draft.dataset"
+      width="480px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!busy"
+      :show-close="!busy"
+      @close="draft = undefined"
+    >
+      <p>{{ t("goalHint") }}</p>
+      <div v-for="(kind, i) in kinds" :key="kind" class="field">
+        <span>{{ t("goal_" + kind) }}</span>
+        <ElInputNumber
+          v-model="draft.hours[i]"
+          :aria-label="t('goal_' + kind)"
+          :precision="0"
+          :min="0"
+          :max="87600"
+          :disabled="busy || draft.excluded"
+        />
+      </div>
+      <ElCheckbox v-model="draft.excluded" :disabled="busy">{{
+        t("goalExclude")
+      }}</ElCheckbox>
+      <template #footer
+        ><ElButton :disabled="busy" @click="draft = undefined">{{
+          t("cancel")
+        }}</ElButton>
+        <ElButton
+          type="primary"
+          :loading="busy"
+          :disabled="!draft.hours.every(Number.isInteger)"
+          @click="save"
+          >{{ t("goalSave") }}</ElButton
+        ></template
+      >
+    </ElDialog>
+    <p v-if="notice" :role="notice === 'goalSaved' ? 'status' : 'alert'">
+      {{ t(notice) }}
+    </p>
     <header>
       <span>{{ t("poNote") }}</span><ElButton
         :loading="isFetching"
-        @click="refetch()"
+        @click="
+          notice = '';
+          refetch();
+        "
         >{{ t("refresh") }}</ElButton
       >
     </header>
@@ -62,6 +155,26 @@ function date(ms: number) {
             <td>
               <strong>{{ r.dataset }}</strong>
               <div>{{ t("po_" + r.state) }}</div>
+              <strong v-if="r.goal?.excluded">{{ t("goal_excluded") }}</strong>
+              <template v-else>
+                <div
+                  v-for="(check, i) in r.checks"
+                  :key="check.kind"
+                  :class="{ danger: check.state === 'overdue' }"
+                >
+                  {{ t("goal_" + check.kind) }} ·
+                  <template v-if="r.goal.hours[i]"
+                    >{{ t("goalHours", { n: r.goal.hours[i] }) }} · </template
+                  >{{ t("goal_" + check.state) }}
+                </div>
+              </template>
+              <ElButton
+                v-if="admin && r.identity"
+                link
+                type="primary"
+                @click="edit(r)"
+                >{{ t("goalEdit") }}</ElButton
+              >
               <strong
                 v-if="
                   r.plans.some(
@@ -82,6 +195,9 @@ function date(ms: number) {
               >
               <span v-else>{{ r.state === "unknown" ? t("unknown") : 0 }}</span>
               <div v-if="r.latest">{{ date(r.created) }}</div>
+              <div v-if="r.offsite">
+                {{ t("goal_offsite") }} · {{ date(r.offsite) }}
+              </div>
               <details v-if="r.copies.length">
                 <summary>{{ t("po_copy") }} · {{ r.copies.length }}</summary>
                 <div v-for="copy in r.copies" :key="copy">{{ copy }}</div>
@@ -155,10 +271,10 @@ td {
   border-bottom: 1px solid var(--el-border-color);
 }
 th:first-child {
-  width: 18%;
+  width: 24%;
 }
 th:nth-child(3) {
-  width: 32%;
+  width: 28%;
 }
 summary {
   cursor: pointer;
@@ -166,6 +282,13 @@ summary {
 }
 article + article {
   margin-top: 12px;
+}
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
 }
 .danger {
   color: var(--el-color-danger);

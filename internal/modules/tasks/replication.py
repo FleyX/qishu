@@ -158,7 +158,7 @@ def pool_guid(name):
                                    text=True, stderr=subprocess.DEVNULL).strip()
 
 
-def scan(state):
+def scan(state, local_ids=None):
     src, dst = config['source'], config['target']
     parent = dst.rsplit('/', 1)[0]
     sources = inventory(src, config['recursive'])
@@ -242,6 +242,12 @@ def scan(state):
             require(command('get', '-Hp', '-o', 'value', 'written@' + latest, target) == '0')
         else:
             require(not old and name not in pending.get('done', {}))
+        # 只有整批通过最后一次核对，调用方才会消费这里捕获的本机身份。
+        if local_ids is not None and ssh:
+            if config['direction'] == 'push':
+                local_ids[name] = (pools[0], sources[name][0])
+            else:
+                local_ids[target] = (pools[1], current[0])
         items.append(dict(source=name, target=target, point=point, guid=guid,
                           baseline=baseline, mode=mode))
     points = {i['source']: i['guid'] for i in items}
@@ -327,7 +333,8 @@ def execute(plan, state):
             require(item in scan(state)['items'])
             transfer(item, state)
         protect(item['target'] + '@' + item['point'])
-    require(all(i['mode'] == 'verified' for i in scan(state)['items']))
+    local_ids = {}
+    require(all(i['mode'] == 'verified' for i in scan(state, local_ids)['items']))
     base = {}
     for i in items:
         base[i['source']] = dict(point=i['point'], guid=i['guid'],
@@ -342,6 +349,47 @@ def execute(plan, state):
             for side in ('source', 'target'):
                 require(snapshots(i[side])[last['point']][0] == last['guid'])
                 command('release', tag, i[side] + '@' + last['point'])
+
+    return local_ids
+
+
+def record_offsite(plan, local_ids):
+    # 仅实际传输过的批次更新成功时间，重复检查同一基线不延长保护期限。
+    if not ssh or all(i['mode'] == 'verified' for i in plan['items']):
+        return
+    side = 'source' if config['direction'] == 'push' else 'target'
+    pool = pool_guid(config[side])
+    keys = []
+    for item in plan['items']:
+        name = item[side]
+        guid, txg = command('list', '-Hp', '-o', 'guid,createtxg', name).split('\t')
+        require(all(re.fullmatch('[1-9][0-9]{0,19}', n) for n in (pool, guid, txg)))
+        require(local_ids[name] == (pool, guid))
+        keys.append(hashlib.sha256(':'.join((pool, guid, txg)).encode()).hexdigest())
+    require(len(set(keys)) == len(keys))
+    root = ROOT + '-success'
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        require(info.st_uid == 0 and stat.S_IMODE(info.st_mode) == 0o700)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        name = '.offsite-' + secrets.token_hex(16) + '.tmp'
+        tmp = os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=fd)
+        try:
+            with os.fdopen(tmp, 'w') as f:
+                json.dump(dict(keys=keys, end=time.time_ns() // 1000000), f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(name, digest(keys), src_dir_fd=fd, dst_dir_fd=fd)
+            os.fsync(fd)
+        finally:
+            try:
+                os.unlink(name, dir_fd=fd)
+            except FileNotFoundError:
+                pass
+    finally:
+        os.close(fd)
 
 
 def main():
@@ -378,7 +426,8 @@ def main():
     else:
         require(plan['items'])
         require(config.get('revision', plan['revision']) == plan['revision'])
-        execute(plan, state)
+        local_ids = execute(plan, state)
+        record_offsite(plan, local_ids)
         print('replication_verified')
 
 

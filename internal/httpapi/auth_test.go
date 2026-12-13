@@ -361,6 +361,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("audit?before=-1", "", 400, "invalid_request")
 	testNavigation(t, call, login)
 	login("owner", "synthetic-secret")
+	call("protection", `{"dataset":"tank","hours":[1,null,3],"revision":0,"excluded":false,"identity":"`+strings.Repeat("a", 64)+`"}`, 400, "invalid_request")
 	ownerToken, ownerCSRF := token, csrf
 	login("guest", "replacement")
 	guestToken, guestCSRF := token, csrf
@@ -388,6 +389,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	if strings.Contains(call("zfs/datasets", "", 200, "demo/data/vol"), "mountpoint") {
 		t.Fatal("reader saw mountpoint")
 	}
+	call("protection", `{"dataset":"tank","hours":[1,2,3],"revision":0,"excluded":true,"identity":"synthetic"}`, 403, "forbidden")
+	call("protection", `{"allowWake":true}`, 400, "invalid_request")
 	call("protection?allowWake=true", "", 400, "invalid_request")
 	call("protection", "", 503, "unavailable")
 	call("zfs/snapshots", "", 200, "demo/data@sample")
@@ -490,6 +493,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/snapshots/restore", `{"action":"delete","source":"tank/data@s"}`, 401, "unauthorized")
 	call("zfs/snapshots/create", `{"dataset":"tank","name":"manual"}`, 401, "unauthorized")
 	call("protection", "", 401, "unauthorized")
+	call("protection", `{}`, 401, "unauthorized")
 	call("zfs/snapshots", "", 401, "unauthorized")
 	call("zfs/datasets", "", 401, "unauthorized")
 	call("zfs/pools", "", 401, "unauthorized")

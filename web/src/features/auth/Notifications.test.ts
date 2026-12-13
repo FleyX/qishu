@@ -148,6 +148,7 @@ it("shows alert suppression and clears the policy on permission loss", async () 
                   "task",
                   "collection",
                   "smart",
+                  "protection",
                 ].map((k) => [k, rule]),
               ),
               routes: { info: route, warning: route, critical: route },
@@ -194,7 +195,7 @@ it("shows alert suppression and clears the policy on permission loss", async () 
   expect(page.text()).toContain("[warning] load");
   expect(page.text()).toContain("等待结果");
   expect(page.text()).toContain("未知");
-  expect(page.findAll("select")).toHaveLength(7);
+  expect(page.findAll("select")).toHaveLength(8);
   const smart = page
     .findAll(".rule")
     .find((r) => r.text().includes("SMART 健康异常"))!;

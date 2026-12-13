@@ -156,6 +156,22 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			respond(w, 200, map[string]any{"data": map[string]string{"code": result.Code, "ticket": result.Ticket}})
 			return
+		case r.URL.Path == "/api/protection" && r.Method == "POST":
+			var change auth.GoalChange
+			if r.URL.RawQuery != "" || !credentials(r, &change) {
+				authError(w, auth.Invalid)
+				return
+			}
+			if err = s.ChangeGoal(ctx, token, change, poolsRead); err != nil {
+				if err == tasks.ErrTarget {
+					failure(w, 503, "unavailable")
+					return
+				}
+				authError(w, err)
+				return
+			}
+			ok("status", "ok")
+			return
 		case r.URL.Path == "/api/alerts" && r.Method == "POST":
 			var p auth.AlertPolicy
 			if !credentials(r, &p) {
@@ -438,7 +454,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					break
 				}
 				var readErr error
-				data, readErr = s.TaskArchive.Overview(ctx, inventory, poolsRead, s.Protection)
+				data, readErr = s.ProtectionOverview(ctx, inventory, poolsRead)
 				if _, err = s.Observe(ctx, token, false); err == nil && readErr != nil {
 					failure(w, 503, "unavailable")
 					return
@@ -766,6 +782,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/zfs/datasets", handler)
 	r.Get("/api/tasks", handler)
 	r.Get("/api/protection", handler)
+	r.Post("/api/protection", handler)
 	r.Get("/api/tasks/history", handler)
 	r.Get("/api/tasks/logs", handler)
 	r.Post("/api/tasks/editor", handler)

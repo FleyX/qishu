@@ -74,6 +74,29 @@ paths:
                         items: *timer
         default: *error
   /api/protection:
+    post:
+      security: *session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dataset, identity, revision, hours, excluded]
+              properties:
+                dataset: { type: string }
+                identity: { type: string }
+                revision: { type: integer }
+                hours: &goalHours
+                  type: array
+                  description: 快照、异地复制、演练的最长小时数，0 关闭该项
+                  minItems: 3
+                  maxItems: 3
+                  items: { type: integer, minimum: 0, maximum: 87600 }
+                excluded: { type: boolean }
+      responses:
+        '200': *ok
+        default: *error
     get:
       security: *session
       responses:
@@ -114,8 +137,26 @@ paths:
                         type: array
                         items:
                           type: object
-                          required: [dataset, state, count, latest, created, copies, plans, drills]
+                          required: [dataset, state, count, latest, created, copies, plans, drills, identity, goal, checks, offsite]
                           properties:
+                            identity: { type: string }
+                            offsite: { type: integer }
+                            goal:
+                              type: object
+                              required: [revision, excluded, hours]
+                              properties:
+                                revision: { type: integer }
+                                excluded: { type: boolean }
+                                hours: *goalHours
+                            checks:
+                              type: array
+                              items:
+                                type: object
+                                required: [kind, state, at]
+                                properties:
+                                  kind: { type: string, enum: [snapshot, offsite, drill] }
+                                  at: { type: integer }
+                                  state: { type: string, enum: [disabled, excluded, missing, unknown, overdue, met] }
                             dataset: { type: string }
                             state: { type: string }
                             count: { type: integer }

@@ -102,3 +102,54 @@ it("separates historical runs, current copies and sampling and discards stale re
     vi.unstubAllGlobals();
   }
 });
+
+it("keeps excluded goals visible and revokes the editor when admin access ends", async () => {
+  const row = {
+    dataset: "tank/a",
+    identity: "a".repeat(64),
+    state: "none",
+    count: 0,
+    plans: [],
+    copies: [],
+    drills: [],
+    goal: { revision: 2, hours: [1, 2, 3], excluded: true },
+    checks: [],
+  };
+  const fetch = vi.fn().mockResolvedValueOnce(
+    Response.json({
+      data: {
+        rows: [row],
+        cloud: [],
+        failed: [],
+        skipped: [],
+        partial: false,
+      },
+    }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Protection, {
+    props: { admin: true },
+    global: {
+      plugins: [i18n, [VueQueryPlugin, { queryClient: new QueryClient() }]],
+      stubs: {
+        RouterLink: true,
+        ElDialog: {
+          template: "<div class='dialog'><slot/><slot name='footer'/></div>",
+        },
+      },
+    },
+  });
+  try {
+    await flushPromises();
+    expect(page.text()).toContain(i18n.global.t("goal_excluded"));
+    await page.get("td button").trigger("click");
+    expect(page.findAll(".dialog input[type=number]")).toHaveLength(3);
+    await page.setProps({ admin: false });
+    expect(page.find(".dialog").exists()).toBe(false);
+    expect(page.find("td button").exists()).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});

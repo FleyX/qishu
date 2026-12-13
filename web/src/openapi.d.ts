@@ -191,6 +191,21 @@ export interface paths {
                                     manualFailure?: number;
                                 }[];
                                 rows: {
+                                    identity: string;
+                                    offsite: number;
+                                    goal: {
+                                        revision: number;
+                                        excluded: boolean;
+                                        /** @description 快照、异地复制、演练的最长小时数，0 关闭该项 */
+                                        hours: number[];
+                                    };
+                                    checks: {
+                                        /** @enum {string} */
+                                        kind: "snapshot" | "offsite" | "drill";
+                                        at: number;
+                                        /** @enum {string} */
+                                        state: "disabled" | "excluded" | "missing" | "unknown" | "overdue" | "met";
+                                    }[];
                                     dataset: string;
                                     state: string;
                                     count: number;
@@ -244,7 +259,56 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        dataset: string;
+                        identity: string;
+                        revision: number;
+                        /** @description 快照、异地复制、演练的最长小时数，0 关闭该项 */
+                        hours: number[];
+                        excluded: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                status: "ok";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;

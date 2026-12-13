@@ -257,6 +257,7 @@ watchEffect(() => {
           <RouterView
             v-else-if="
               [
+                '/protection',
                 '/cloud',
                 '/replication',
                 '/disks',

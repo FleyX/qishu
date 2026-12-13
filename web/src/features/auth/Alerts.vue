@@ -18,6 +18,7 @@ const kinds = [
   "task",
   "collection",
   "smart",
+  "protection",
 ];
 const levels = ["info", "warning", "critical"];
 const channels = ["inbox", "webhook", "smtp"] as const;
@@ -88,7 +89,14 @@ async function save() {
             </option>
           </select></label
         >
-        <template v-if="k !== 'task' && k !== 'collection' && k !== 'smart'">
+        <template
+          v-if="
+            k !== 'task' &&
+            k !== 'collection' &&
+            k !== 'smart' &&
+            k !== 'protection'
+          "
+        >
           <label
             >{{ t("alertThreshold") }}
             <input

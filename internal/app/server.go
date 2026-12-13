@@ -96,6 +96,7 @@ func (e *endpoint) retire() {
 
 func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.Service, live *monitor.Sampler) error {
 	defer l.Close()
+	pools := zfs.New(c.Mode)
 	if service != nil {
 		if err := service.LoadSampling(ctx, live); err != nil {
 			return err
@@ -116,14 +117,18 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 			if c.Mode == "native" {
 				inventory = tasks.New(c.Mode)
 			}
-			service.TaskArchive.Collect(workerCtx, inventory, service.ReconcileFailures)
+			service.TaskArchive.Collect(workerCtx, inventory, func(ctx context.Context) {
+				service.ReconcileFailures(ctx)
+				if c.Mode == "native" {
+					service.ReconcileGoals(ctx, pools)
+				}
+			})
 		})
 		if err := service.RecoverScans(ctx); err != nil {
 			return err
 		}
 		defer service.StopScans()
 	}
-	pools := zfs.New(c.Mode)
 	handler := httpapi.New(web.Assets(), service, environment.New(c.Mode), live, tasks.New(c.Mode), disks.New(c.Mode), pools, zfs.NewDatasets(c.Mode, pools), zfs.NewMonitor(c.Mode, pools, helper.PoolEvents))
 	failed := make(chan error, 1)
 	var active *endpoint

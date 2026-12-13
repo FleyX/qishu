@@ -2,7 +2,7 @@
 import copy
 import io
 import runpy
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 authorize = runpy.run_path('../../../deploy/replication/peer.py')['authorize']
 namespace = 'a' * 24
@@ -40,6 +40,9 @@ def query(cmd, **options):
         assert (name == remote_pool) == (options.get('input', 'local') != 'local')
         return '1' if name == 'a' else '2'
     op = cmd[1]
+    if op == 'list' and 'guid,createtxg' in cmd:
+        assert cmd[0] == ZFS and not is_remote(name)
+        return tree[name][0] + '\t8'
     if op == 'list' and cmd[2] == '-Hp':
         return '\n'.join('\t'.join([key, *row, 'off']) for key, row in tree.items()
                          if key == name or '-r' in cmd and key.startswith(name + '/'))
@@ -106,7 +109,24 @@ for direction in ('push', 'pull'):
     interrupt = resume = False
     plan = scan({})
     assert [i['mode'] for i in plan['items']] == ['full', 'full']
-    execute(plan, {})
+    local_ids = execute(plan, {})
+    with tempfile.TemporaryDirectory() as tmp:
+        ROOT = tmp + '/replica'
+        record_offsite(plan, local_ids)
+        folder = ROOT + '-success'
+        before = os.listdir(folder)
+        with patch('os.replace', side_effect=ValueError):
+            denied(lambda: record_offsite(plan, local_ids))
+        assert len(before) == 1 and os.listdir(folder) == before
+        with open(folder + '/' + os.listdir(folder)[0]) as f:
+            receipt = json.load(f)
+        assert receipt['end'] > 0 and len(receipt['keys']) == 2
+        pool, local = ('1', 'a/data') if direction == 'push' else ('2', 'b/copy')
+        assert receipt['keys'][0] == hashlib.sha256((pool + ':' + tree[local][0] + ':8').encode()).hexdigest()
+        previous = tree[local][0]
+        tree[local][0] = '999'
+        denied(lambda: record_offsite(plan, local_ids))
+        tree[local][0] = previous
     assert len(holds) == 4
     state = saved[-1]
     peer_identity = 'replaced'

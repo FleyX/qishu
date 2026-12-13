@@ -32,9 +32,11 @@ type ProtectionPlan struct {
 	Scope                        map[string]string
 }
 type ProtectionEvidence struct {
-	Plans   []ProtectionPlan
-	Drills  []DrillRecord
-	Partial bool
+	Offsite                      map[string]int64
+	DrillPartial, OffsitePartial bool
+	Plans                        []ProtectionPlan
+	Drills                       []DrillRecord
+	Partial                      bool
 }
 
 func protectionPlan(d Draft, cloud func(Draft) bool) (ProtectionPlan, bool) {
@@ -74,7 +76,11 @@ func protectionPlan(d Draft, cloud func(Draft) bool) (ProtectionPlan, bool) {
 	if direction == "" {
 		direction = "local"
 	}
-	if d.Name != unit+".timer" || mode != direction || rest != prefix+c.encoded()+" <<'PY'\n"+body+"PY\n" {
+	script, ok := strings.CutPrefix(rest, prefix+c.encoded()+" <<'PY'\n")
+	runner, closed := strings.CutSuffix(script, "PY\n")
+	// 已安装的旧复制任务仍可读取计划，但没有按原生身份记录的成功时间。
+	legacy := direction != "drill" && hash(runner) == "6bc544d52500da859694ae671b9503f61f566f64ad59e3c57534f362193e19e9"
+	if d.Name != unit+".timer" || mode != direction || !ok || !closed || runner != body && !legacy {
 		return p, false
 	}
 	p.Kind = direction
@@ -122,27 +128,36 @@ func ReadProtection(ctx context.Context, cloud func(Draft) bool) ProtectionEvide
 	cmd.Stdin = strings.NewReader("__name__='overview'\n" + drillBody + "\n" + overviewBody)
 	raw, e := cmd.Output()
 	if e != nil || json.Unmarshal(raw, &drills) != nil {
-		out.Partial = true
+		out.Partial, out.DrillPartial, out.OffsitePartial = true, true, true
 		return out
 	}
 	out.Partial = out.Partial || drills.Partial
 	out.Drills = drills.Drills
+	out.Offsite = drills.Offsite
+	out.DrillPartial, out.OffsitePartial = drills.DrillPartial, drills.OffsitePartial
 	return out
 }
 
 // Helper 帧为计划预留优先级，同一恢复点的两份证据一起保留或省略。
 func (ev ProtectionEvidence) Bounded(limit int) ProtectionEvidence {
-	out := ProtectionEvidence{Partial: ev.Partial}
+	out := ProtectionEvidence{Partial: ev.Partial, DrillPartial: ev.DrillPartial, OffsitePartial: ev.OffsitePartial}
 	header, _ := json.Marshal(out)
 	left := limit - len(header) - 1
 	for _, p := range ev.Plans {
 		raw, _ := json.Marshal(p)
 		left -= len(raw) + 1
 		if left < 0 {
-			out.Partial = true
+			out.Partial, out.DrillPartial, out.OffsitePartial = true, true, true
 			return out
 		}
 		out.Plans = append(out.Plans, p)
+	}
+	receipts, _ := json.Marshal(ev.Offsite)
+	if len(receipts) <= left {
+		out.Offsite = ev.Offsite
+		left -= len(receipts)
+	} else {
+		out.Partial, out.OffsitePartial = true, true
 	}
 	for i := 0; i < len(ev.Drills); {
 		j := i + 1
@@ -152,7 +167,7 @@ func (ev ProtectionEvidence) Bounded(limit int) ProtectionEvidence {
 		raw, _ := json.Marshal(ev.Drills[i:j])
 		left -= len(raw)
 		if left < 0 {
-			out.Partial = true
+			out.Partial, out.DrillPartial = true, true
 			break
 		}
 		out.Drills = append(out.Drills, ev.Drills[i:j]...)
@@ -169,14 +184,19 @@ type Overview struct {
 	Cloud   []PlanSummary `json:"cloud"`
 }
 type Coverage struct {
-	Dataset string         `json:"dataset"`
-	State   string         `json:"state"`
-	Count   int            `json:"count"`
-	Latest  string         `json:"latest"`
-	Created int64          `json:"created"`
-	Copies  []string       `json:"copies"`
-	Plans   []PlanSummary  `json:"plans"`
-	Drills  []DrillSummary `json:"drills"`
+	Identity                     string      `json:"identity"`
+	Goal                         Goal        `json:"goal"`
+	Checks                       []GoalCheck `json:"checks"`
+	Offsite                      int64       `json:"offsite"`
+	drillPartial, offsitePartial bool
+	Dataset                      string         `json:"dataset"`
+	State                        string         `json:"state"`
+	Count                        int            `json:"count"`
+	Latest                       string         `json:"latest"`
+	Created                      int64          `json:"created"`
+	Copies                       []string       `json:"copies"`
+	Plans                        []PlanSummary  `json:"plans"`
+	Drills                       []DrillSummary `json:"drills"`
 }
 type PlanSummary struct {
 	Timer         string   `json:"timer"`
@@ -235,7 +255,7 @@ func (a Archive) Overview(ctx context.Context, inventory Reader, pools zfs.Reade
 	if e != nil || inv.Mode != "native" {
 		return Overview{}, ErrTarget
 	}
-	ev := ProtectionEvidence{Partial: true}
+	ev := ProtectionEvidence{Partial: true, DrillPartial: true, OffsitePartial: true}
 	if read != nil {
 		if v, err := read(ctx); err == nil {
 			ev = v
@@ -378,6 +398,9 @@ func coverage(points map[string]zfs.PointIdentity, inv zfs.Snapshots, ev Protect
 	}
 	for _, r := range rows {
 		sort.Strings(r.Copies)
+		r.Identity = GoalIdentity(points[r.Dataset])
+		r.Offsite = ev.Offsite[r.Identity]
+		r.drillPartial, r.offsitePartial = ev.DrillPartial, ev.OffsitePartial
 		switch {
 		case len(r.Copies) > 0:
 			r.State = "copy"

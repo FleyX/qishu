@@ -37,6 +37,7 @@ type AlertPolicy struct {
 	Recovery bool                 `json:"recovery"`
 }
 type storedAlerts struct {
+	Goals  map[string]goalRecord `json:",omitempty"`
 	Policy AlertPolicy
 	Since  int64
 	SMART  map[string]smartIncident `json:",omitempty"`
@@ -47,7 +48,7 @@ func defaultAlerts() AlertPolicy {
 	for _, level := range []string{"info", "warning", "critical"} {
 		p.Routes[level] = Route{Inbox: true}
 	}
-	for k, v := range map[string]float64{"cpu": 90, "memory": 90, "load": 8, "temperature": 85, "collection": 0, "task": 0, "smart": 0} {
+	for k, v := range map[string]float64{"cpu": 90, "memory": 90, "load": 8, "temperature": 85, "collection": 0, "task": 0, "smart": 0, "protection": 0} {
 		r := AlertRule{Threshold: v, Level: "warning"}
 		if v > 0 {
 			r.Seconds = 60
@@ -103,9 +104,12 @@ func readAlerts(ctx context.Context, q *schema.Queries) (storedAlerts, error) {
 	if json.Unmarshal([]byte(raw), &a) != nil {
 		return a, Invalid
 	}
-	// 升级前保存的六条规则仍有效，新增规则默认关闭。
+	// 保留升级前的规则，新增规则默认关闭。
 	if _, ok := a.Policy.Rules["smart"]; !ok && a.Policy.Rules != nil {
 		a.Policy.Rules["smart"] = defaultAlerts().Rules["smart"]
+	}
+	if _, ok := a.Policy.Rules["protection"]; !ok && a.Policy.Rules != nil {
+		a.Policy.Rules["protection"] = defaultAlerts().Rules["protection"]
 	}
 	if !a.Policy.valid() {
 		return a, Invalid
@@ -138,6 +142,12 @@ func (s *Service) ChangeAlerts(ctx context.Context, token string, p AlertPolicy)
 		}
 		p.Revision++
 		a.Policy = p
+		if !p.Rules["protection"].Enabled {
+			for id, v := range a.Goals {
+				v.Incident = [3]int{}
+				a.Goals[id] = v
+			}
+		}
 		if !p.Rules["smart"].Enabled {
 			a.SMART = nil
 		}

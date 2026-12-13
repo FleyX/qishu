@@ -218,7 +218,7 @@ func TestSSHReplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("python3", "-IB", "-c", "__name__='test'\n"+replicationBody+string(code))
+	cmd := exec.Command("python3", "-IB", "-c", "__name__='test'\n"+strings.ReplaceAll(replicationBody, "info.st_uid == 0", "info.st_uid == os.geteuid()")+string(code))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
