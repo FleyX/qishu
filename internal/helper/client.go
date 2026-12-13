@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"qishu/internal/modules/disks"
+	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
 	"time"
@@ -76,7 +77,17 @@ func Volume(ctx context.Context, q zfs.VolumeRequest, owner string) zfs.VolumeRe
 	return exchange(ctx, taskFrame{Volume: &volumeFrame{owner, q}}, zfs.VolumeResult{Code: "unavailable"}, q.Confirmed, func(r *zfs.VolumeResult) *string { return &r.Code })
 }
 
+type remoteFrame struct {
+	Owner string          `json:"owner"`
+	Query remotes.Request `json:"query"`
+}
+
+func Remote(ctx context.Context, q remotes.Request, owner string) remotes.Result {
+	return exchange(ctx, taskFrame{Remote: &remoteFrame{owner, q}}, remotes.Result{Code: "unavailable"}, q.Confirmed, func(r *remotes.Result) *string { return &r.Code })
+}
+
 type taskFrame struct {
+	Remote      *remoteFrame        `json:"remote,omitempty"`
 	Replacement *replacementFrame   `json:"replacement,omitempty"`
 	Volume      *volumeFrame        `json:"volume,omitempty"`
 	Dataset     *datasetFrame       `json:"dataset,omitempty"`

@@ -12,6 +12,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"qishu/internal/modules/disks"
+	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
 	"strconv"
@@ -138,9 +139,9 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	if len(body) > frameLimit || json.Unmarshal(body, &f, json.RejectUnknownMembers(true)) != nil || !f.validAt(now) {
 		return taskFrame{}, false
 	}
-	// 六类操作共享一帧，先排除混合请求，避免按分支顺序静默忽略其余操作。
+	// 多类操作共享一帧，先排除混合请求，避免按分支顺序静默忽略其余操作。
 	count := 0
-	for _, present := range []bool{f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
+	for _, present := range []bool{f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
 		if present {
 			count++
 		}
@@ -149,6 +150,8 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 		return taskFrame{}, false
 	}
 	switch {
+	case f.Remote != nil:
+		return f, len(f.Remote.Owner) == 64 && f.Remote.Query.Valid()
 	case f.Replacement != nil:
 		return f, len(f.Replacement.Owner) == 64 && f.Replacement.Change.Valid()
 	case f.Dataset != nil:
@@ -165,6 +168,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 }
 
 var deleteGrants zfs.DeleteGrants
+var remoteManager = remotes.Native()
 var volumes zfs.VolumeManager
 
 func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
@@ -184,7 +188,9 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	defer cancel()
 	c.SetDeadline(time.Now().Add(35 * time.Second))
 	var result any
-	if d := frame.Replacement; d != nil {
+	if d := frame.Remote; d != nil {
+		result = remoteManager.Apply(ctx, d.Owner, d.Query)
+	} else if d := frame.Replacement; d != nil {
 		result = runDevice(ctx, diskSlot, func() zfs.ReplacementReport { return d.apply(ctx, zfs.Replace) }, zfs.ReplacementReport{Code: "unavailable"}, zfs.ReplacementReport{Code: "unknown"})
 	} else if d := frame.Dataset; d != nil {
 		result = runDevice(ctx, diskSlot, func() zfs.Report { return datasetTickets.apply(ctx, *d, zfs.Properties) }, zfs.Report{Code: "unavailable"}, zfs.Report{Code: "unknown"})

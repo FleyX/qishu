@@ -19,6 +19,11 @@ const router = createRouter({
       component: () => import("./features/zfs/Snapshots.vue"),
     },
     {
+      path: "/cloud",
+      name: "cloud",
+      component: () => import("./features/remotes/Remotes.vue"),
+    },
+    {
       path: "/zfs/datasets",
       component: () => import("./features/zfs/Datasets.vue"),
     },

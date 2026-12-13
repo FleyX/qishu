@@ -208,6 +208,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("disks/check", `{"confirmed":true}`, 400, "invalid_request")
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/../etc"}`, 400, "invalid_request")
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/data","confirmed":true}`, 400, "invalid_request")
+	call("remotes", `{"action":"list"}`, 503, "remote_unavailable")
+	call("remotes", `{"action":"test","name":"demo","confirmed":true,"ticket":"`+strings.Repeat("a", 64)+`","version":"`+strings.Repeat("a", 64)+`"}`, 400, "invalid_request")
+	call("remotes", `{"action":"list","config":"x"}`, 400, "invalid_request")
 	call("zfs/volumes?force=true", `{"action":"create","name":"tank/v","mib":1}`, 400, "invalid_request")
 	call("zfs/volumes", `{"action":"grow","name":"tank/v","mib":1,"confirmed":true}`, 400, "invalid_request")
 	call("zfs/volumes", `{"action":"create","name":"tank/../v","mib":1}`, 400, "invalid_request")
@@ -348,7 +351,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	login("owner", "synthetic-secret")
 	ownerToken, ownerCSRF := token, csrf
 	login("guest", "replacement")
-	guestToken := token
+	guestToken, guestCSRF := token, csrf
 	const history = "tasks/history?timer=test.timer"
 	const logs = "tasks/logs?timer=test.timer&id=11111111111111111111111111111111"
 	revoke := false
@@ -397,6 +400,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/volumes", `{"action":"create","name":"tank/v","mib":1}`, 403, "forbidden")
 	call("zfs/volumes", `{"action":"grow","name":"tank/v","mib":1,"confirmed":true,"ticket":"`+strings.Repeat("a", 64)+`"}`, 403, "forbidden")
 	call("zfs/delete", deletion, 403, "forbidden")
+	call("remotes", `{"action":"list"}`, 403, "forbidden")
+	call("remotes", `{"action":"create","name":"demo","provider":"sftp","user":"guest","endpoint":"example.invalid:22","secret":"synthetic-private"}`, 403, "forbidden")
 	call("mounts", `{"action":"list"}`, 403, "forbidden")
 	call("mounts", `{"action":"unmount","device":"sdb","path":"/mnt/data","confirmed":true,"version":"`+strings.Repeat("1", 64)+`"}`, 403, "forbidden")
 	call("tasks", "", 200, "upcoming")
@@ -458,6 +463,10 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("accounts", string(body), 200, "ok")
 	token = guestToken
+	previousCSRF := csrf
+	csrf = guestCSRF
+	call("remotes", `{"action":"list"}`, 401, "unauthorized")
+	csrf = previousCSRF
 	call("disks", "", 401, "unauthorized")
 	call("zfs/snapshots", "", 401, "unauthorized")
 	call("zfs/datasets", "", 401, "unauthorized")

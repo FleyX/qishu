@@ -10,6 +10,7 @@ import zh from "element-plus/es/locale/lang/zh-cn";
 import en from "element-plus/es/locale/lang/en";
 import {
   Bell,
+  Upload,
   Fold,
   Expand,
   House,
@@ -33,6 +34,7 @@ const { user, failure, isPending, refetch, busy, notice, submit } =
 const route = useRoute();
 const disconnected = useEvents(user);
 const adminPages = [
+  { name: "cloud", icon: Upload },
   { name: "diagnostics", icon: Monitor },
   { name: "operations", icon: List },
   { name: "accounts", icon: User },
@@ -235,6 +237,7 @@ watchEffect(() => {
           <RouterView
             v-else-if="
               [
+                '/cloud',
                 '/disks',
                 '/zfs/datasets',
                 '/zfs/snapshots',

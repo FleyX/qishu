@@ -345,6 +345,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 管理员列出连接、预览或单次确认。secret 为只写密码、密钥或授权 JSON。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "list" | "create" | "update" | "unlink" | "test";
+                        name?: string;
+                        /** @enum {string} */
+                        provider?: "s3" | "webdav" | "sftp" | "onedrive" | "drive";
+                        endpoint?: string;
+                        user?: string;
+                        region?: string;
+                        driveId?: string;
+                        /** @enum {string} */
+                        driveType?: "personal" | "business" | "documentLibrary";
+                        secret?: string;
+                        version?: string;
+                        ticket?: string;
+                        confirmed?: boolean;
+                        allowWake?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description 仅返回连接标识、归属与任务关联，测试结果仅对本次有效 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                code: "ok" | "preview";
+                                ticket?: string;
+                                items: {
+                                    name: string;
+                                    provider: string;
+                                    external: boolean;
+                                    version: string;
+                                    tasks: string[];
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 参数、权限、基线、测试或系统错误 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "unauthorized" | "forbidden" | "unavailable" | "remote_conflict" | "remote_failed" | "remote_unavailable" | "remote_unknown";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/zfs/volumes": {
         parameters: {
             query?: never;

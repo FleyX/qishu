@@ -198,6 +198,73 @@ paths:
                     properties:
                       code: { type: string, enum: [dataset_unavailable, unavailable] }
         default: *error
+  /api/remotes:
+    post:
+      security: *session
+      description: 管理员列出连接、预览或单次确认。secret 为只写密码、密钥或授权 JSON。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [list, create, update, unlink, test] }
+                name: { type: string }
+                provider: { type: string, enum: [s3, webdav, sftp, onedrive, drive] }
+                endpoint: { type: string }
+                user: { type: string }
+                region: { type: string }
+                driveId: { type: string }
+                driveType: { type: string, enum: [personal, business, documentLibrary] }
+                secret: { type: string, writeOnly: true }
+                version: { type: string }
+                ticket: { type: string }
+                confirmed: { type: boolean }
+                allowWake: { type: boolean }
+      responses:
+        '200':
+          description: 仅返回连接标识、归属与任务关联，测试结果仅对本次有效
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code, items]
+                    properties:
+                      code: { type: string, enum: [ok, preview] }
+                      ticket: { type: string }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, provider, external, version, tasks]
+                          properties:
+                            name: { type: string }
+                            provider: { type: string }
+                            external: { type: boolean }
+                            version: { type: string }
+                            tasks: { type: array, items: { type: string } }
+        default:
+          description: 参数、权限、基线、测试或系统错误
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [invalid_request, unauthorized, forbidden, unavailable, remote_conflict, remote_failed, remote_unavailable, remote_unknown]
   /api/zfs/volumes:
     post:
       security: *session

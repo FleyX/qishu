@@ -17,6 +17,7 @@ import (
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/monitor"
+	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
 	"strconv"
@@ -229,6 +230,27 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			default:
 				failure(w, 409, "dataset_"+out.Code)
 			}
+			return
+		case r.URL.Path == "/api/remotes":
+			var q remotes.Request
+			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 64<<10) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.Remote(ctx, token, q)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			if out.Code != "ok" && out.Code != "preview" {
+				status := 409
+				if out.Code == "unknown" || out.Code == "unavailable" {
+					status = 503
+				}
+				failure(w, status, "remote_"+out.Code)
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
 			return
 		case r.URL.Path == "/api/zfs/volumes":
 			var q zfs.VolumeRequest
@@ -682,6 +704,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/disks/check", handler)
 	r.Post("/api/zfs/replace", handler)
 	r.Post("/api/zfs/properties", handler)
+	r.Post("/api/remotes", handler)
 	r.Post("/api/zfs/volumes", handler)
 	r.Post("/api/zfs/delete", handler)
 	r.Post("/api/mounts", handler)
