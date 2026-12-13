@@ -7,7 +7,19 @@ package schema
 
 import (
 	"context"
+	"database/sql"
 )
+
+const accessMode = `-- name: AccessMode :one
+SELECT mode FROM access_modes WHERE account_id = ?
+`
+
+func (q *Queries) AccessMode(ctx context.Context, accountID int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, accessMode, accountID)
+	var mode string
+	err := row.Scan(&mode)
+	return mode, err
+}
 
 const accountByName = `-- name: AccountByName :one
 SELECT id, username, role, disabled FROM accounts WHERE username = ?
@@ -109,6 +121,36 @@ func (q *Queries) CountAdmins(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const createLink = `-- name: CreateLink :exec
+INSERT INTO app_links (name, icon, description, group_name, position, internal, external, id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateLinkParams struct {
+	Name        string
+	Icon        string
+	Description string
+	GroupName   string
+	Position    int64
+	Internal    string
+	External    string
+	ID          string
+}
+
+func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) error {
+	_, err := q.db.ExecContext(ctx, createLink,
+		arg.Name,
+		arg.Icon,
+		arg.Description,
+		arg.GroupName,
+		arg.Position,
+		arg.Internal,
+		arg.External,
+		arg.ID,
+	)
+	return err
+}
+
 const deleteAccount = `-- name: DeleteAccount :exec
 DELETE FROM accounts WHERE id = ?
 `
@@ -116,6 +158,36 @@ DELETE FROM accounts WHERE id = ?
 func (q *Queries) DeleteAccount(ctx context.Context, id int64) error {
 	_, err := q.db.ExecContext(ctx, deleteAccount, id)
 	return err
+}
+
+const deleteLink = `-- name: DeleteLink :execrows
+DELETE FROM app_links WHERE id=?
+`
+
+func (q *Queries) DeleteLink(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteLink, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const favorite = `-- name: Favorite :execrows
+INSERT INTO favorites(account_id, link_id) SELECT ?, id FROM app_links WHERE id = ?
+ON CONFLICT(account_id, link_id) DO NOTHING
+`
+
+type FavoriteParams struct {
+	AccountID int64
+	ID        string
+}
+
+func (q *Queries) Favorite(ctx context.Context, arg FavoriteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, favorite, arg.AccountID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const initAdmin = `-- name: InitAdmin :execrows
@@ -245,6 +317,57 @@ func (q *Queries) ListScans(ctx context.Context, cursor string) ([]Operation, er
 	return items, nil
 }
 
+const navigation = `-- name: Navigation :many
+SELECT l.id, l.name, l.icon, l.description, l.group_name, l.position, l.internal, l.external, f.link_id FROM app_links l
+LEFT JOIN favorites f ON l.id = f.link_id AND f.account_id = ?
+ORDER BY l.group_name, l.position, l.name, l.id
+`
+
+type NavigationRow struct {
+	ID          string
+	Name        string
+	Icon        string
+	Description string
+	GroupName   string
+	Position    int64
+	Internal    string
+	External    string
+	LinkID      sql.NullString
+}
+
+func (q *Queries) Navigation(ctx context.Context, accountID int64) ([]NavigationRow, error) {
+	rows, err := q.db.QueryContext(ctx, navigation, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NavigationRow
+	for rows.Next() {
+		var i NavigationRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Icon,
+			&i.Description,
+			&i.GroupName,
+			&i.Position,
+			&i.Internal,
+			&i.External,
+			&i.LinkID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prune = `-- name: Prune :exec
 DELETE FROM sessions WHERE created_at + lifetime_ns <= CAST(?1 AS INTEGER)
 OR last_seen + idle_ns <= CAST(?1 AS INTEGER)
@@ -352,6 +475,21 @@ func (q *Queries) SessionAccount(ctx context.Context, arg SessionAccountParams) 
 	return i, err
 }
 
+const setMode = `-- name: SetMode :exec
+INSERT INTO access_modes(account_id, mode) VALUES (?, ?)
+ON CONFLICT(account_id) DO UPDATE SET mode = excluded.mode
+`
+
+type SetModeParams struct {
+	AccountID int64
+	Mode      string
+}
+
+func (q *Queries) SetMode(ctx context.Context, arg SetModeParams) error {
+	_, err := q.db.ExecContext(ctx, setMode, arg.AccountID, arg.Mode)
+	return err
+}
+
 const setPassword = `-- name: SetPassword :execrows
 UPDATE accounts SET password_hash = ?1 WHERE id = ?2 AND password_hash = ?3 AND role = ?4 AND disabled = 0
 `
@@ -419,6 +557,23 @@ func (q *Queries) Touch(ctx context.Context, arg TouchParams) error {
 	return err
 }
 
+const unfavorite = `-- name: Unfavorite :execrows
+DELETE FROM favorites WHERE account_id = ? AND link_id = ?
+`
+
+type UnfavoriteParams struct {
+	AccountID int64
+	LinkID    string
+}
+
+func (q *Queries) Unfavorite(ctx context.Context, arg UnfavoriteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, unfavorite, arg.AccountID, arg.LinkID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const updateAccount = `-- name: UpdateAccount :exec
 UPDATE accounts SET role = ?, disabled = ? WHERE id = ?
 `
@@ -432,6 +587,38 @@ type UpdateAccountParams struct {
 func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) error {
 	_, err := q.db.ExecContext(ctx, updateAccount, arg.Role, arg.Disabled, arg.ID)
 	return err
+}
+
+const updateLink = `-- name: UpdateLink :execrows
+UPDATE app_links SET name=?, icon=?, description=?, group_name=?, position=?, internal=?, external=? WHERE id=?
+`
+
+type UpdateLinkParams struct {
+	Name        string
+	Icon        string
+	Description string
+	GroupName   string
+	Position    int64
+	Internal    string
+	External    string
+	ID          string
+}
+
+func (q *Queries) UpdateLink(ctx context.Context, arg UpdateLinkParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateLink,
+		arg.Name,
+		arg.Icon,
+		arg.Description,
+		arg.GroupName,
+		arg.Position,
+		arg.Internal,
+		arg.External,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateScan = `-- name: UpdateScan :execrows

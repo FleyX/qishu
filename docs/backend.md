@@ -21,3 +21,7 @@
 优先原生接口，命令使用固定程序与分离参数，解析失败返回可识别错误。先读后写并验证实际状态，按资源串行化写操作。特权边界见[安全规范](security.md)。
 
 internal/database 使用 SQLite 与 sqlc，见[数据库升级与恢复](database.md)。迁移按版本顺序执行，测试空库和旧库升级。参数化 SQL，跨表一致性用短事务。系统变更不能依赖数据库事务回滚。采集指标独立写入，监测写放大与磁盘占用。
+
+## HOME-002 应用导航
+
+登录后 GET /api/navigation 返回按组排序的 links 和本人 mode，不延长会话。POST 同路径沿用同源、CSRF 和会话校验。管理员 create 传 link，update 传 id 和完整 link，delete 传 id 和 confirmed=true。所有账户可用 favorite、unfavorite 操作指定 id，mode 操作传 internal 或 external。账户仅取自会话。目标不存在或收藏状态不匹配返回 404。变更与审计同事务，审计不记录链接内容。SQLite 迁移 004 添加公共链接、按账户关联的收藏和访问模式，删除账户或链接级联移除相关偏好或收藏。

@@ -119,6 +119,27 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 		}
 		source := addr.Addr().WithZone("").Unmap().String()
 		switch {
+		case r.URL.Path == "/api/navigation":
+			if r.Method == "GET" {
+				data, err := s.Navigation(ctx, token)
+				if err != nil {
+					authError(w, err)
+					return
+				}
+				respond(w, 200, map[string]any{"data": data})
+				return
+			}
+			var m auth.NavigationChange
+			if !credentials(r, &m) {
+				authError(w, auth.Invalid)
+				return
+			}
+			if err := s.ChangeNavigation(ctx, token, m); err != nil {
+				authError(w, err)
+				return
+			}
+			ok("status", "ok")
+			return
 		case r.URL.Path == "/api/events":
 			events(w, r, s, token)
 			return
@@ -288,6 +309,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 		set("", -1)
 		ok("status", "ok")
 	}
+	r.Get("/api/navigation", handler)
+	r.Post("/api/navigation", handler)
 	r.Get("/api/events", handler)
 	r.Get("/api/operations", handler)
 	r.Post("/api/operations/{id}/cancel", handler)

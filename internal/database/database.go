@@ -27,7 +27,10 @@ var indexes string
 //go:embed migrations/003.sql
 var sessions string
 
-var migrations = []string{initial, indexes, sessions}
+//go:embed migrations/004.sql
+var navigation string
+
+var migrations = []string{initial, indexes, sessions, navigation}
 
 const hint = "请停服保留整个状态目录，用 qishu db-check 诊断，参见 docs/database.md"
 

@@ -165,6 +165,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		csrf = out.Data.CSRF
 	}
 	call("monitor", "", 401, "unauthorized")
+	call("navigation", "", 401, "unauthorized")
 	call("environment", "", 401, "unauthorized")
 	call("audit", "", 401, "unauthorized")
 	call("settings", "", 401, "unauthorized")
@@ -235,6 +236,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("audit?before=1", "", 200, `"data":[]`)
 	call("audit?before=-1", "", 400, "invalid_request")
+	testNavigation(t, call, login)
+	login("owner", "synthetic-secret")
 	ownerToken, ownerCSRF := token, csrf
 	login("guest", "replacement")
 	guestToken := token
@@ -257,4 +260,64 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", string(body), 200, "ok")
 	token = guestToken
 	call("monitor", "", 401, "unauthorized")
+}
+
+func testNavigation(t *testing.T, call func(string, string, int, string) string, login func(string, string)) {
+	const path = "navigation"
+	const create = `{"action":"create","link":{"name":"First","group":"Home","position":3,"icon":"grid","internal":"https://app.invalid/"}}`
+	for _, url := range []string{"javascript:alert(1)", "//app.invalid", "https://user:pass@app.invalid", "file:///etc", "http://:80", "http://app.invalid:65536", "https://app.invalid\\evil"} {
+		call(path, strings.Replace(create, "https://app.invalid/", url, 1), 400, "invalid_request")
+	}
+	call(path, create, 200, "ok")
+	var snapshot struct{ Data auth.Navigation }
+	read := func() auth.Navigation {
+		if err := json.Unmarshal([]byte(call(path, "", 200, "links")), &snapshot); err != nil {
+			t.Fatal(err)
+		}
+		return snapshot.Data
+	}
+	id := read().Links[0].ID
+	call(path, strings.Replace(strings.Replace(create, "First", "Second", 1), "3", "1", 1), 200, "ok")
+	if read().Links[0].Link.Name != "Second" {
+		t.Fatal("order")
+	}
+	update := `{"action":"update","id":"` + id + `","link":{"name":"Updated","group":"Apps","description":"demo","icon":"folder","external":"https://external.invalid"}}`
+	call(path, update, 200, "ok")
+	remove := `{"action":"delete","id":"` + id + `","confirmed":true}`
+	favorite := `{"action":"favorite","id":"` + id + `"}`
+	login("guest", "replacement")
+	for _, body := range []string{create, update, remove} {
+		call(path, body, 403, "forbidden")
+	}
+	if x := read().Links[0]; x.ID != id || x.Link.Name != "Updated" || x.Link.Description != "demo" {
+		t.Fatal("public update")
+	}
+	call(path, favorite, 200, "ok")
+	call(path, `{"action":"mode","mode":"external"}`, 200, "ok")
+	call(path, `{"action":"mode","mode":"auto"}`, 400, "invalid_request")
+	login("owner", "synthetic-secret")
+	if x := read(); x.Mode != "internal" || x.Links[0].Favorite {
+		t.Fatal("isolation")
+	}
+	call(path, favorite, 200, "ok")
+	login("guest", "replacement")
+	if x := read(); x.Mode != "external" || !x.Links[0].Favorite {
+		t.Fatal("persistence")
+	}
+	call(path, strings.Replace(favorite, "favorite", "unfavorite", 1), 200, "ok")
+	if read().Links[0].Favorite {
+		t.Fatal("unfavorite")
+	}
+	call(path, favorite, 200, "ok")
+	login("owner", "synthetic-secret")
+	if !read().Links[0].Favorite {
+		t.Fatal("owner favorite")
+	}
+	call(path, strings.Replace(remove, "true", "false", 1), 400, "confirmation_required")
+	call(path, remove, 200, "ok")
+	login("guest", "replacement")
+	if x := read(); len(x.Links) != 1 || x.Links[0].Favorite {
+		t.Fatal("deleted favorite")
+	}
+	call(path, favorite, 404, "not_found")
 }

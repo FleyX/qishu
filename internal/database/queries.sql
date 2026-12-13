@@ -83,3 +83,32 @@ UPDATE operations SET
 status = CASE WHEN progress IN (0, 50) AND result = 'pending' THEN 'interrupted' ELSE 'unknown' END,
 result = CASE WHEN progress IN (0, 50) AND result = 'pending' THEN 'interrupted' ELSE 'unknown' END, updated_at = ?
 WHERE kind = 'scan' AND status IN ('running', 'cancelling');
+
+-- name: Navigation :many
+SELECT l.*, f.link_id FROM app_links l
+LEFT JOIN favorites f ON l.id = f.link_id AND f.account_id = ?
+ORDER BY l.group_name, l.position, l.name, l.id;
+
+-- name: AccessMode :one
+SELECT mode FROM access_modes WHERE account_id = ?;
+
+-- name: SetMode :exec
+INSERT INTO access_modes(account_id, mode) VALUES (?, ?)
+ON CONFLICT(account_id) DO UPDATE SET mode = excluded.mode;
+
+-- name: Favorite :execrows
+INSERT INTO favorites(account_id, link_id) SELECT ?, id FROM app_links WHERE id = ?
+ON CONFLICT(account_id, link_id) DO NOTHING;
+
+-- name: Unfavorite :execrows
+DELETE FROM favorites WHERE account_id = ? AND link_id = ?;
+
+-- name: CreateLink :exec
+INSERT INTO app_links (name, icon, description, group_name, position, internal, external, id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: UpdateLink :execrows
+UPDATE app_links SET name=?, icon=?, description=?, group_name=?, position=?, internal=?, external=? WHERE id=?;
+
+-- name: DeleteLink :execrows
+DELETE FROM app_links WHERE id=?;

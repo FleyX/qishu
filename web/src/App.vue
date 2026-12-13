@@ -12,6 +12,7 @@ import {
   Fold,
   Expand,
   House,
+  Grid,
   User,
   Document,
   Setting,
@@ -42,7 +43,9 @@ const title = computed(() =>
         ? "login"
         : route.path === "/password"
           ? "change"
-          : (page.value?.name ?? "home"),
+          : route.path === "/navigation"
+            ? "navigation"
+            : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -84,6 +87,13 @@ watchEffect(() => {
           <RouterLink to="/" :title="t('home')" :aria-label="t('home')"
             ><ElIcon :size="18"><House /></ElIcon
             ><span v-if="!collapsed">{{ t("home") }}</span></RouterLink
+          >
+          <RouterLink
+            to="/navigation"
+            :title="t('navigation')"
+            :aria-label="t('navigation')"
+            ><ElIcon :size="18"><Grid /></ElIcon
+            ><span v-if="!collapsed">{{ t("navigation") }}</span></RouterLink
           >
           <template v-if="user.role === 'admin'">
             <RouterLink
@@ -161,6 +171,11 @@ watchEffect(() => {
           <p v-else-if="page && user.role !== 'admin'" role="alert">
             {{ t("adminOnly") }}
           </p>
+          <RouterView
+            v-else-if="route.path === '/navigation'"
+            v-slot="{ Component }"
+            ><component :is="Component" :admin="user.role === 'admin'"
+          /></RouterView>
           <RouterView v-else />
         </template>
       </main>
