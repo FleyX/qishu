@@ -73,7 +73,7 @@ MON-005、MON-006 已有[历史监控](development.md#历史监控)、临时库�
 - [ ] ZFS-002 P0 [数据集树、属性来源与继承](backend.md#zfs-002-数据集树)（已验隔离来宾，待物理盘休眠核验）
 - [ ] ZFS-003 P0 数据集创建、配额、压缩、挂载点与删除保护
 - [ ] ZFS-004 P1 ZVOL 创建、详情与容量管理
-- [ ] ZFS-005 P0 Scrub 执行、进度、历史及调度
+- [ ] ZFS-005 P0 [Scrub 执行、进度、历史及调度](backend.md#zfs-005-scrub-巡检)（已复验隔离来宾独立调度，待系统根池及真实介质验收）
 - [ ] ZFS-006 P1 ARC 监控、池事件和 [SMART 告警](backend.md#zfs-006-smart-告警)（告警已合成验证，实机待验）
 - [ ] ZFS-007 P1 磁盘替换与 Resilver 进度
 

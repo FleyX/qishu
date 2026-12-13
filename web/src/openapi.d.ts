@@ -249,6 +249,16 @@ export interface paths {
                                     state: string;
                                     capacity?: number;
                                     allocated?: number;
+                                    scan?: {
+                                        kind: string;
+                                        state: string;
+                                        revision: string;
+                                        started?: number;
+                                        ended?: number;
+                                        examined?: number;
+                                        total?: number;
+                                        errors?: number;
+                                    };
                                     nodes: {
                                         position: string;
                                         kind: string;
@@ -982,7 +992,10 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete";
+                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub";
+                        pool?: string;
+                        /** @description 仅同意本次巡检请求读取指定池，可能唤醒磁盘 */
+                        allowWake?: boolean;
                         version?: string;
                         confirmName?: string;
                         password?: string;
@@ -1018,6 +1031,13 @@ export interface paths {
                             data: {
                                 /** @enum {string} */
                                 code: "ok";
+                                scrub?: {
+                                    blocked: boolean;
+                                    external: boolean;
+                                    managed: boolean;
+                                    history?: string[];
+                                    next?: number;
+                                };
                                 cleanupPending?: boolean;
                                 /** @enum {string} */
                                 readOnly?: "files" | "busy" | "link" | "schedule" | "command" | "identity" | "script" | "target";

@@ -34,6 +34,8 @@ type Draft struct {
 	Revision   string `json:"revision"`
 }
 type Request struct {
+	AllowWake        bool   `json:"allowWake,omitempty"`
+	Pool             string `json:"pool,omitempty"`
 	Version          string `json:"version,omitempty"`
 	AuthorizedTarget string `json:"authorizedTarget,omitempty"`
 	Action           string `json:"action"`
@@ -41,6 +43,7 @@ type Request struct {
 	Confirmed        bool   `json:"confirmed"`
 }
 type Result struct {
+	Scrub          *ScrubPlan    `json:"scrub,omitempty"`
 	Report         *ImportReport `json:"report,omitempty"`
 	ReadOnly       string        `json:"readOnly,omitempty"`
 	CleanupPending bool          `json:"cleanupPending,omitempty"`

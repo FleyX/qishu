@@ -10,6 +10,8 @@ import (
 )
 
 type TaskChange struct {
+	AllowWake   bool        `json:"allowWake"`
+	Pool        string      `json:"pool"`
 	Action      string      `json:"action"`
 	Draft       tasks.Draft `json:"draft"`
 	Version     string      `json:"version"`
@@ -19,10 +21,12 @@ type TaskChange struct {
 }
 
 func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskChange) (out tasks.Result, err error) {
-	q := tasks.Request{Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
+	q := tasks.Request{AllowWake: m.AllowWake, Pool: m.Pool, Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
 	e := event{"?", "taskEditor", "-"}
-	change := q.Action == "save" || q.Action == "import" || q.ControlChange()
-	if q.Action == "import" {
+	change := q.ScrubChange() || q.Action == "save" || q.Action == "import" || q.ControlChange()
+	if q.ScrubChange() {
+		e.action = q.Action
+	} else if q.Action == "import" {
 		e.action = "importTask"
 	} else if q.ControlChange() {
 		e.action = "control_" + q.Action
@@ -38,17 +42,22 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		return out, err
 	}
 	e.actor = a.Username
-	if tasks.ValidName.MatchString(q.Draft.Name) {
+	if q.ScrubChange() && tasks.ValidPool(q.Pool) {
+		e.target = q.Pool
+	} else if !q.ScrubChange() && tasks.ValidName.MatchString(q.Draft.Name) {
 		e.target = q.Draft.Name
 	}
 	if a.Role != "admin" {
 		return out, Forbidden
 	}
+	if q.IsScrub() && !q.AllowWake {
+		return out, Confirmation
+	}
 	if change {
 		if e.target == "-" || !q.Confirmed {
 			return out, Invalid
 		}
-		if m.ConfirmName != "" || m.Password != "" || q.Draft.User == "root" || strings.HasPrefix(q.Version, "r") {
+		if q.Action == "scheduleScrub" || m.ConfirmName != "" || m.Password != "" || q.Draft.User == "root" || strings.HasPrefix(q.Version, "r") {
 			if m.ConfirmName != e.target || m.Password == "" {
 				return out, Confirmation
 			}

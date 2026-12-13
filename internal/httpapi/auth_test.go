@@ -371,11 +371,16 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call(logs, "", 403, "forbidden")
 	call(history+"&timer=x.timer", "", 400, "invalid_request")
 	call("tasks", "{}", 405, "method_not_allowed")
-	for _, action := range []string{"open", "preview", "compare", "save", "previewImport", "import", "inspect", "enable", "disable", "run", "stop", "delete"} {
+	for _, action := range []string{"open", "preview", "compare", "save", "previewImport", "import", "inspect", "enable", "disable", "run", "stop", "delete", "inspectScrub", "previewScrub", "startScrub", "scheduleScrub"} {
 		call("tasks/editor", `{"action":"`+action+`","confirmed":true,"draft":{"name":"qishu-demo.timer","script":"synthetic-private"}}`, 403, "forbidden")
 	}
 	call("monitor", "", 200, "points")
 	token, csrf = ownerToken, ownerCSRF
+	for _, action := range []string{"inspectScrub", "previewScrub", "startScrub", "scheduleScrub"} {
+		call("tasks/editor", `{"action":"`+action+`","pool":"tank"}`, 400, "confirmation_required")
+	}
+	call("tasks/editor", `{"action":"scheduleScrub","pool":"tank","allowWake":true,"confirmed":true}`, 400, "confirmation_required")
+	call("tasks/editor", `{"action":"startScrub","pool":"tank","allowWake":true,"confirmed":false}`, 400, "invalid_request")
 	call("tasks/editor", `{"action":"save","confirmed":true,"draft":{"name":"qishu-demo.timer","user":"root"}}`, 400, "confirmation_required")
 	call("tasks/editor", `{"action":"save","authorizedTarget":"qishu-demo.timer"}`, 400, "invalid_request")
 	for _, action := range []string{"enable", "run", "import"} {

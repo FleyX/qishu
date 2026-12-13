@@ -64,7 +64,7 @@ type taskFrame struct {
 }
 
 func Task(ctx context.Context, q tasks.Request) tasks.Result {
-	return exchange(ctx, taskFrame{Request: &q}, tasks.Result{Code: "unavailable"}, q.Action == "save" || q.Action == "import" || q.ControlChange(), func(r *tasks.Result) *string { return &r.Code })
+	return exchange(ctx, taskFrame{Request: &q}, tasks.Result{Code: "unavailable"}, q.ScrubChange() || q.Action == "save" || q.Action == "import" || q.ControlChange(), func(r *tasks.Result) *string { return &r.Code })
 }
 func Mount(ctx context.Context, q disks.MountRequest) disks.MountResult {
 	return exchange(ctx, taskFrame{Mount: &q}, disks.MountResult{Code: "unavailable"}, q.Confirmed, func(r *disks.MountResult) *string { return &r.Code })

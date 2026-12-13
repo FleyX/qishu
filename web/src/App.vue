@@ -224,7 +224,7 @@ watchEffect(() => {
           /></RouterView>
           <RouterView
             v-else-if="
-              route.path === '/disks' || route.path === '/zfs/datasets'
+              ['/disks', '/zfs/datasets', '/zfs/pools'].includes(route.path)
             "
             v-slot="{ Component }"
           >

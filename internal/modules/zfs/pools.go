@@ -21,6 +21,7 @@ type Inventory struct {
 	Items     []Pool `json:"items"`
 }
 type Pool struct {
+	Scan      *Scan   `json:"scan,omitempty"`
 	Name      string  `json:"name"`
 	State     string  `json:"state"`
 	Capacity  *uint64 `json:"capacity,omitempty"`
@@ -51,7 +52,7 @@ func New(mode string) Reader {
 	return func(ctx context.Context) (Inventory, error) {
 		if mode == "mock" {
 			zero := new(uint64)
-			return Inventory{mode, true, []Pool{{"demo", "ONLINE", new(uint64(1 << 40)), new(uint64(1 << 38)), []Node{
+			return Inventory{mode, true, []Pool{{nil, "demo", "ONLINE", new(uint64(1 << 40)), new(uint64(1 << 38)), []Node{
 				{"data.0", "root", "ONLINE", "", zero, zero, zero}, {"data.0.0", "disk", "ONLINE", "sda", zero, zero, zero},
 			}}}}, nil
 		}
@@ -143,6 +144,10 @@ var invalid = errors.New("invalid zpool status")
 var poolName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.:-]*$`)
 
 type record struct {
+	GUID   string          `json:"pool_guid"`
+	Stats  json.RawMessage `json:"scan_stats"`
+	Config string          `json:"txg"`
+
 	Name     string
 	State    string
 	Kind     string  `json:"vdev_type"`
@@ -200,7 +205,7 @@ func parse(data []byte, resolve func(string) string) (Inventory, error) {
 		if !poolName.MatchString(v.Name) || v.State == "" {
 			return invalid
 		}
-		p := Pool{Name: v.Name, State: state(v.State), Nodes: []Node{}}
+		p := Pool{Scan: scan(v), Name: v.Name, State: state(v.State), Nodes: []Node{}}
 		var walk func(json.RawMessage, string, int) error
 		walk = func(raw json.RawMessage, parent string, depth int) error {
 			if depth > 32 {

@@ -18,6 +18,12 @@ func editRevision(d Draft, disabled bool) string {
 }
 
 func Edit(ctx context.Context, q Request) Result {
+	if q.IsScrub() {
+		return scrub(ctx, q)
+	}
+	if q.Pool != "" || q.AllowWake {
+		return Result{Code: "invalid"}
+	}
 	if q.Action == "import" || q.Action == "previewImport" {
 		return importTask(ctx, q)
 	}

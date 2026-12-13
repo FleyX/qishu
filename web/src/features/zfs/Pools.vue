@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import Scrub from "./Scrub.vue";
+defineProps<{ admin?: boolean }>();
 
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -57,6 +59,13 @@ const failure = computed(() => {
           {{ t("poolUsage") }} {{ capacity(pool.allocated) }} /
           {{ capacity(pool.capacity) }}
         </summary>
+        <Scrub
+          v-if="pool.scan"
+          :scan="pool.scan"
+          :pool="pool.name"
+          :admin="admin"
+          @refresh="refetch()"
+        />
         <p v-if="!pool.nodes.length">{{ t("poolNoTree") }}</p>
         <div
           v-else

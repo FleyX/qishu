@@ -141,6 +141,18 @@ paths:
                             state: { type: string }
                             capacity: { type: integer }
                             allocated: { type: integer }
+                            scan:
+                              type: object
+                              required: [kind, state, revision]
+                              properties:
+                                kind: { type: string }
+                                state: { type: string }
+                                revision: { type: string }
+                                started: { type: integer }
+                                ended: { type: integer }
+                                examined: { type: integer }
+                                total: { type: integer }
+                                errors: { type: integer }
                             nodes:
                               type: array
                               items:
@@ -449,7 +461,9 @@ paths:
               type: object
               required: [action, draft, confirmed]
               properties:
-                action: { type: string, enum: [open, preview, compare, save, previewImport, import, inspect, enable, disable, run, stop, delete] }
+                action: { type: string, enum: [open, preview, compare, save, previewImport, import, inspect, enable, disable, run, stop, delete, inspectScrub, previewScrub, startScrub, scheduleScrub] }
+                pool: { type: string }
+                allowWake: { type: boolean, description: 仅同意本次巡检请求读取指定池，可能唤醒磁盘 }
                 version: { type: string }
                 confirmName: { type: string }
                 password: { type: string, writeOnly: true }
@@ -487,6 +501,15 @@ paths:
                     required: [code, draft, users, zone, times]
                     properties:
                       code: { type: string, enum: [ok] }
+                      scrub:
+                        type: object
+                        required: [blocked, external, managed]
+                        properties:
+                          blocked: { type: boolean }
+                          external: { type: boolean }
+                          managed: { type: boolean }
+                          history: { type: array, items: { type: string } }
+                          next: { type: integer }
                       cleanupPending: { type: boolean }
                       readOnly: { type: string, enum: [files, busy, link, schedule, command, identity, script, target] }
                       control:
