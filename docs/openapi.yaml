@@ -762,6 +762,58 @@ paths:
       responses:
         '200': *ok
         default: *error
+  /api/alerts:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 管理员告警策略
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: &alerts
+                    type: object
+                    required: [revision, rules, routes, start, end, bypass, recovery]
+                    properties:
+                      revision: { type: integer }
+                      rules:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          required: [enabled, threshold, seconds, level]
+                          properties:
+                            enabled: { type: boolean }
+                            threshold: { type: number }
+                            seconds: { type: integer }
+                            level: { type: string, enum: [info, warning, critical] }
+                      routes:
+                        type: object
+                        additionalProperties:
+                          type: object
+                          required: [inbox, webhook, smtp]
+                          properties:
+                            inbox: { type: boolean }
+                            webhook: { type: boolean }
+                            smtp: { type: boolean }
+                      start: { type: string }
+                      end: { type: string }
+                      bypass: { type: boolean }
+                      recovery: { type: boolean }
+        default: *error
+    post:
+      security: *session
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: *alerts
+      responses:
+        '200': *ok
+        default: *error
   /api/channels:
     get:
       security: *session
@@ -844,8 +896,10 @@ paths:
                         createdAt: { type: integer }
                         instance: { type: integer }
                         test: { type: boolean }
+                        summary: { type: string }
+                        suppression: { type: string, enum: [quiet, repeat, disabled] }
                         channel: { type: string, enum: [inbox, webhook, smtp] }
-                        result: { type: string, enum: [success, failed, suppressed] }
+                        result: { type: string, enum: [success, failed, suppressed, pending, unknown] }
                         reason: { type: string, enum: ['', timeout, rejected, unavailable] }
         default: *error
   /api/navigation:

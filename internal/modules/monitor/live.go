@@ -44,7 +44,26 @@ type Snapshot struct {
 	Points        []Point  `json:"points"`
 }
 type ticks [8]uint64
+type Sample struct {
+	Point                               Point
+	Sensors                             []Sensor
+	Interval, Sequence                  int64
+	CPUFailed, MemoryFailed, LoadFailed bool
+}
+
+// 只订阅实际采样，慢投递不得阻塞监控。序号用于识别队列溢出。
+func (s *Sampler) AlertSamples() <-chan Sample {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.samples == nil {
+		s.samples = make(chan Sample, 32)
+	}
+	return s.samples
+}
+
 type Sampler struct {
+	samples  chan Sample
+	sequence int64
 	db       *sql.DB
 	flushMu  sync.Mutex
 	pending  []Point
@@ -164,6 +183,18 @@ func (s *Sampler) collect(now, interval int64) Snapshot {
 			s.pending = s.pending[1:]
 		}
 		s.pending = append(s.pending, p)
+	}
+	s.sequence++
+	sample := Sample{Point: p, Sensors: v.Sensors, Interval: interval, Sequence: s.sequence}
+	if s.mode == "native" {
+		_, present := s.previous["cpu"]
+		sample.CPUFailed = !present || seconds > 0 && p.CPU == nil
+		sample.MemoryFailed = v.Memory == nil
+		sample.LoadFailed = len(p.Load) == 0
+	}
+	select {
+	case s.samples <- sample:
+	default:
 	}
 	s.last = v
 	return v

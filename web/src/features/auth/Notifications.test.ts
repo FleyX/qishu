@@ -55,7 +55,10 @@ it.each([false, true])(
     expect(page.text()).toContain("已读");
     expect(
       fetch.mock.calls.some(
-        ([path]) => path.includes("deliveries") || path.includes("channels"),
+        ([path]) =>
+          path.includes("deliveries") ||
+          path.includes("channels") ||
+          path.includes("alerts"),
       ),
     ).toBe(false);
     page.unmount();
@@ -119,5 +122,85 @@ it("separates denied, empty and unavailable states and clears delivery details",
   await page.setProps({ admin: false });
   expect(page.text()).toContain("No records");
   expect(page.text()).not.toContain("Delivery history");
+  page.unmount();
+});
+it("shows alert suppression and clears the policy on permission loss", async () => {
+  const rule = { enabled: false, level: "warning", threshold: 90, seconds: 60 };
+  const route = { inbox: true, smtp: false, webhook: false };
+  let denied = false;
+  vi.stubGlobal("fetch", async (path: string) => {
+    if (path.endsWith("/alerts"))
+      return denied
+        ? Response.json({ error: { code: "forbidden" } }, { status: 403 })
+        : Response.json({
+            data: {
+              revision: 1,
+              recovery: true,
+              start: "",
+              end: "",
+              bypass: false,
+              rules: Object.fromEntries(
+                [
+                  "cpu",
+                  "memory",
+                  "load",
+                  "temperature",
+                  "task",
+                  "collection",
+                ].map((k) => [k, rule]),
+              ),
+              routes: { info: route, warning: route, critical: route },
+            },
+          });
+    if (path.endsWith("/deliveries"))
+      return Response.json({
+        data: [
+          {
+            id: 1,
+            createdAt: 1,
+            channel: "inbox",
+            result: "suppressed",
+            reason: "",
+            suppression: "quiet",
+            summary: "[warning] load",
+          },
+          {
+            id: 2,
+            createdAt: 1,
+            channel: "webhook",
+            result: "pending",
+            reason: "",
+            instance: 2,
+          },
+          {
+            id: 3,
+            createdAt: 1,
+            channel: "smtp",
+            result: "unknown",
+            reason: "",
+            instance: 3,
+          },
+        ],
+      });
+    return Response.json({
+      data: path.endsWith("/channels") ? [] : { items: [], unread: 0 },
+    });
+  });
+  const page = setup(true);
+  expect(page.text()).toContain("正在加载告警策略");
+  await flushPromises();
+  expect(page.text()).toContain("免打扰时段");
+  expect(page.text()).toContain("[warning] load");
+  expect(page.text()).toContain("等待结果");
+  expect(page.text()).toContain("未知");
+  expect(page.findAll("select")).toHaveLength(6);
+  denied = true;
+  await page
+    .findAll("button")
+    .find((b) => b.text() === "放弃修改并重新加载")!
+    .trigger("click");
+  await flushPromises();
+  expect(page.find("fieldset").exists()).toBe(false);
+  expect(page.text()).toContain("访问被拒绝");
   page.unmount();
 });

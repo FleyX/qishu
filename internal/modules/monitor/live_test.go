@@ -46,3 +46,27 @@ func TestSeries(t *testing.T) {
 		t.Fatal("recovery")
 	}
 }
+
+func TestAlertSamples(t *testing.T) {
+	s := New("mock")
+	samples := s.AlertSamples()
+	s.sample(10000)
+	s.sample(10001)
+	if len(samples) != 1 {
+		t.Fatal("duplicate sample")
+	}
+	first := <-samples
+	if first.Sequence != 1 || first.Point.CPU == nil || first.Interval != 5 {
+		t.Fatal(first)
+	}
+	for i := 1; i <= 33; i++ {
+		s.sample(int64(10000 + i*5000))
+	}
+	for range 32 {
+		<-samples
+	}
+	s.sample(180000)
+	if next := <-samples; next.Sequence != 35 {
+		t.Fatal(next.Sequence)
+	}
+}

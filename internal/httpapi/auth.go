@@ -120,6 +120,18 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 		}
 		source := addr.Addr().WithZone("").Unmap().String()
 		switch {
+		case r.URL.Path == "/api/alerts" && r.Method == "POST":
+			var p auth.AlertPolicy
+			if !credentials(r, &p) {
+				authError(w, auth.Invalid)
+				return
+			}
+			if err = s.ChangeAlerts(ctx, token, p); err != nil {
+				authError(w, err)
+				return
+			}
+			ok("status", "ok")
+			return
 		case r.URL.Path == "/api/monitor" && r.Method == "POST":
 			var m auth.SamplingChange
 			if !credentials(r, &m) {
@@ -311,6 +323,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				}
 			case "/api/settings":
 				data, err = s.Settings(ctx, token)
+			case "/api/alerts":
+				data, err = s.Alerts(ctx, token)
 			case "/api/channels":
 				data, err = s.Channels(ctx, token)
 			case "/api/accounts":
@@ -469,6 +483,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/notifications", handler)
 	r.Post("/api/notifications", handler)
 	r.Get("/api/deliveries", handler)
+	r.Get("/api/alerts", handler)
+	r.Post("/api/alerts", handler)
 	r.Get("/api/channels", handler)
 	r.Post("/api/channels", handler)
 	r.Get("/api/audit", handler)

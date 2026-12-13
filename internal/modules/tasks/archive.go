@@ -25,7 +25,7 @@ type Logs struct {
 	Lines []Line `json:"lines"`
 }
 
-func (a Archive) cutoff() int64 {
+func (a Archive) Cutoff() int64 {
 	days := a.Days
 	if days == 0 {
 		days = 90
@@ -42,7 +42,7 @@ func (a Archive) save(ctx context.Context, timer string, e Evidence) error {
 	}
 	defer tx.Rollback()
 	q := schema.New(tx)
-	cutoff := a.cutoff()
+	cutoff := a.Cutoff()
 	for _, r := range e.Runs {
 		if max(r.Start, r.End) < cutoff {
 			continue
@@ -69,7 +69,7 @@ func (a Archive) History(ctx context.Context, timer string) (History, error) {
 			return out, err
 		}
 	}
-	rows, err := schema.New(a.DB).TaskRuns(ctx, schema.TaskRunsParams{Timer: timer, Target: e.Service, Cutoff: a.cutoff()})
+	rows, err := schema.New(a.DB).TaskRuns(ctx, schema.TaskRunsParams{Timer: timer, Target: e.Service, Cutoff: a.Cutoff()})
 	if err != nil {
 		return out, err
 	}
@@ -102,7 +102,7 @@ func (a Archive) Logs(ctx context.Context, timer, id string) (Logs, error) {
 		return out, ErrTarget
 	}
 	q := schema.New(a.DB)
-	r, err := q.RunForLogs(ctx, schema.RunForLogsParams{Timer: timer, Invocation: id, Cutoff: a.cutoff()})
+	r, err := q.RunForLogs(ctx, schema.RunForLogsParams{Timer: timer, Invocation: id, Cutoff: a.Cutoff()})
 	if err == sql.ErrNoRows {
 		return out, ErrTarget
 	}
@@ -113,7 +113,7 @@ func (a Archive) Logs(ctx context.Context, timer, id string) (Logs, error) {
 	if err != nil {
 		return out, err
 	}
-	if e.Service != r.Service || max(r.Started, r.Ended) < a.cutoff() {
+	if e.Service != r.Service || max(r.Started, r.Ended) < a.Cutoff() {
 		return out, ErrTarget
 	}
 	if len(e.Lines) > 0 {
@@ -131,16 +131,17 @@ func (a Archive) Logs(ctx context.Context, timer, id string) (Logs, error) {
 }
 
 // 即使无人打开详情也保存可核实的摘要。逐项读取，不让慢单元阻塞其他 HTTP 请求的数据库连接。
-func (a Archive) Collect(ctx context.Context, inventory Reader) {
+func (a Archive) Collect(ctx context.Context, inventory Reader, reconcile func(context.Context)) {
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
 	for {
-		if err := schema.New(a.DB).ExpireRuns(ctx, a.cutoff()); err != nil && ctx.Err() == nil {
+		if err := schema.New(a.DB).ExpireRuns(ctx, a.Cutoff()); err != nil && ctx.Err() == nil {
 			slog.Error("task history cleanup failed")
 		}
 		if inventory != nil && a.Read != nil {
 			a.refresh(ctx, inventory)
 		}
+		reconcile(ctx)
 		select {
 		case <-ctx.Done():
 			return

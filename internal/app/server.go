@@ -102,6 +102,9 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		workerCtx, stop := context.WithCancel(ctx)
 		var workers sync.WaitGroup
 		defer func() { stop(); workers.Wait() }()
+		samples := live.AlertSamples()
+		workers.Go(func() { service.RunDeliveries(workerCtx) })
+		workers.Go(func() { service.RunAlerts(workerCtx, samples) })
 		workers.Go(func() { live.Run(workerCtx) })
 		workers.Go(func() { service.RunNotificationCleanup(workerCtx) })
 		workers.Go(func() {
@@ -109,7 +112,7 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 			if c.Mode == "native" {
 				inventory = tasks.New(c.Mode)
 			}
-			service.TaskArchive.Collect(workerCtx, inventory)
+			service.TaskArchive.Collect(workerCtx, inventory, service.ReconcileFailures)
 		})
 		if err := service.RecoverScans(ctx); err != nil {
 			return err

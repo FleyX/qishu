@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/vue-query";
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
 import Channels from "./Channels.vue";
+import Alerts from "./Alerts.vue";
 import ResultList from "../../components/ResultList.vue";
 import { request } from "../../api";
 import { message, write } from "./session";
@@ -69,7 +70,9 @@ const {
           !Number.isSafeInteger(r.id) ||
           !Number.isFinite(r.createdAt) ||
           !["inbox", "webhook", "smtp"].includes(r.channel) ||
-          !["success", "failed", "suppressed"].includes(r.result) ||
+          !["success", "failed", "suppressed", "pending", "unknown"].includes(
+            r.result,
+          ) ||
           !["", "timeout", "rejected", "unavailable"].includes(r.reason),
       )
     )
@@ -156,6 +159,7 @@ async function mark(id: number, event: MouseEvent) {
     </tbody>
   </ResultList>
   <template v-if="admin">
+    <Alerts />
     <Channels
       @tested="
         deliveryBefore = 0;
@@ -193,17 +197,21 @@ async function mark(id: number, event: MouseEvent) {
           <td>
             {{ t(row.channel) }} {{ row.instance ? "#" + row.instance : "" }}
             {{ row.test ? t("channel_test") : "" }}
+            <div>{{ row.summary }}</div>
           </td>
           <td>{{ t(row.result) }}</td>
           <td>
             {{
-              row.reason
-                ? t(
-                    row.result === "suppressed" && row.reason === "unavailable"
-                      ? "delivery_mock"
-                      : "delivery_" + row.reason,
-                  )
-                : "—"
+              row.suppression
+                ? t("suppress_" + row.suppression)
+                : row.reason
+                  ? t(
+                      row.result === "suppressed" &&
+                        row.reason === "unavailable"
+                        ? "delivery_mock"
+                        : "delivery_" + row.reason,
+                    )
+                  : "—"
             }}
           </td>
         </tr>

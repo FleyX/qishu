@@ -96,10 +96,10 @@ func TestRunRetentionAndRotation(t *testing.T) {
 		t.Fatal("expired", err)
 	}
 	a.Days = 1
-	if a.cutoff() != now.Add(-24*time.Hour).UnixMilli() {
+	if a.Cutoff() != now.Add(-24*time.Hour).UnixMilli() {
 		t.Fatal("custom retention")
 	}
-	if err = schema.New(db).ExpireRuns(ctx, a.cutoff()); err != nil {
+	if err = schema.New(db).ExpireRuns(ctx, a.Cutoff()); err != nil {
 		t.Fatal(err)
 	}
 	var count int

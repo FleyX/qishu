@@ -22,13 +22,15 @@ type Inbox struct {
 	Items  []Notification `json:"items"`
 }
 type Delivery struct {
-	Instance  int64  `json:"instance,omitempty"`
-	Test      bool   `json:"test,omitempty"`
-	ID        int64  `json:"id"`
-	CreatedAt int64  `json:"createdAt"`
-	Channel   string `json:"channel"`
-	Result    string `json:"result"`
-	Reason    string `json:"reason"`
+	Summary     string `json:"summary,omitempty"`
+	Suppression string `json:"suppression,omitempty"`
+	Instance    int64  `json:"instance,omitempty"`
+	Test        bool   `json:"test,omitempty"`
+	ID          int64  `json:"id"`
+	CreatedAt   int64  `json:"createdAt"`
+	Channel     string `json:"channel"`
+	Result      string `json:"result"`
+	Reason      string `json:"reason"`
 }
 
 // Notify 只接收业务模块生成的安全摘要。仅非敏感状态允许显式指定 all。
@@ -41,8 +43,12 @@ func (s *Service) Notify(ctx context.Context, audience, content string) error {
 		return err
 	}
 	defer tx.Rollback()
-	q := schema.New(tx)
-	at := s.now().UnixMilli()
+	if err = distribute(ctx, schema.New(tx), s.now().UnixMilli(), audience, content); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+func distribute(ctx context.Context, q *schema.Queries, at int64, audience, content string) error {
 	id, err := q.AddNotification(ctx, schema.AddNotificationParams{CreatedAt: at, Audience: audience, Content: content})
 	if err != nil {
 		return err
@@ -57,7 +63,7 @@ func (s *Service) Notify(ctx context.Context, audience, content string) error {
 	if err = q.AddDelivery(ctx, schema.AddDeliveryParams{CreatedAt: at, Channel: "inbox", Result: "success"}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 // RecordDelivery 不保留外部响应、地址或异常原文。
@@ -119,7 +125,10 @@ func (s *Service) Deliveries(ctx context.Context, token string, before int64) ([
 	err := s.adminTx(ctx, token, event{"?", "deliveries", "-"}, false, func(q *schema.Queries) error {
 		rows, err := q.ListDeliveries(ctx, schema.ListDeliveriesParams{CreatedAt: s.notificationCutoff(), ID: pageEnd(before)})
 		for _, r := range rows {
-			out = append(out, Delivery{r.Instance, r.Trial != 0, r.ID, r.CreatedAt, r.Channel, r.Result, r.Reason})
+			if r.Phase != "" {
+				r.Result = r.Phase
+			}
+			out = append(out, Delivery{r.Summary, r.Suppression, r.Instance, r.Trial != 0, r.ID, r.CreatedAt, r.Channel, r.Result, r.Reason})
 		}
 		return err
 	})

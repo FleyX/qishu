@@ -72,3 +72,29 @@ enable、disable、delete 和 test 只传 action、id 和 confirmed=true。试�
 两种角色均可 GET /api/tasks/history?timer=定时器名。返回目标服务最近 500 次可核实执行，按已知起止时间中的较晚者降序。id 为 systemd 执行 ID，start、end 为 Unix 毫秒，二者齐全且有序时相减得到耗时。exit 仅在正常退出且有证据时返回。result 为 success、failed、stopped、unknown。partial 表示数据源异常、记录不完整或超出展示范围。读取失败或不完整且保留期内没有可用摘要时返回 503。有可用摘要时返回 200 并标记 partial。只有完整读取且无记录时返回空列表。
 
 管理员 GET /api/tasks/logs?timer=定时器名&id=执行ID，返回最近 200 条脱敏输出，lines 包含 at（Unix 毫秒）和 text。state 为 available、missing 或 expired。只有先前查到输出、本次成功查询为空时才报告过期。两接口均在每次查询前后只读核验会话，不延长空闲期。参数错误返回 400，未登录或已撤权返回 401，只读用户读取日志返回 403，执行不匹配或超出保留期返回 404，日志读取中断返回 503。
+
+## ALERT-003、ALERT-004 告警策略
+
+管理员在通知中心通过 GET /api/alerts 取得策略，POST 同路径提交完整策略，沿用同源、CSRF 和管理员事务校验。revision 不匹配返回 409 settings_conflict。修改同时审计 alert_change，目标为 alerts。只读用户不能读写策略、查看发送记录或接收这些管理员通知。无新增 Helper 权限、事件主题或任意消息入口。
+
+规则默认停用。cpu、memory 按百分比（大于 0 且不超过 100）、load 按一分钟负载（大于 0 且不超过 1000000）、temperature 按已有 CPU 传感器摄氏度（大于 0 且不超过 300）评估。达到 threshold 起计时，seconds 为 0 至 86400 的整数。collection、task 的两项数值均为 0。只订阅监控实际样本，不增加采样或访问磁盘。磁盘总字节数不能证明空间使用率，休眠状态不能证明盘温，两者均未接入阈值。
+
+样本年龄不能超过本次采样周期。序号不连续、时间倒退、间隔超过本次周期加一秒或缺失有效值均打断计时。重启从零计时。已触发的异常在缺口期间保留，只有新鲜正常值能解除。recovery 默认开启，控制资源和采集恢复通知。采集错误按来源识别，未知状态不证明恢复。持续异常只记录首次重复抑制，解除后可再次触发。调整路由不清空异常。
+
+任务归档在启动及每五分钟核对后汇总自启用起、保留期内有明确失败结束证据的执行。按服务和执行 ID 去重，摘要含总数和前八项服务名。共享服务的多个定时器不能证明触发来源。停止、未知和缺失记录不推断结果。迁移 010 增加 alert_policy、alert_runs 和 alert_details，执行去重随任务摘要删除，发送详情随发送记录删除。执行去重、站内收件、抑制原因和每个外发实例的待发记录同事务提交。资源评估在同一事务读取策略并保存同一样本的全部事件，提交后才推进内存状态。写入失败时在样本有效期内重试，持续不可用时保留上次确认状态，过期样本不能补作恢复证据。
+
+Web 独立协程启动时及每两秒处理待发记录。alert_details.phase 非空时优先作为发送记录的 result 返回。pending 表示未开始，领取时复核启用状态并先提交 unknown，再释放数据库连接进行网络调用。完成后同事务清除 phase 并保存实际结果。中断或结果写入失败保留 unknown，需人工核对接收端，重启仅继续 pending。停用或删除同时将未领取记录转为 suppressed/disabled，再启用也不补发。已领取的发送无法撤回。mock 直接记 suppressed/unavailable。发送时间字段为记录创建时间，记录随通知保留期清理。
+
+info、warning、critical 各至少选择站内、Webhook、邮件之一。外发使用所选类型全部启用实例，沿用 ALERT-002 的网络和 mock 边界。start、end 均为空时关闭免打扰，否则为主机本地 HH:mm，含起点不含终点，可跨午夜。bypass 仅允许严重级别突破。发送记录的 summary 标识异常，suppression 为 quiet、repeat 或 disabled，分别表示免打扰、重复、没有启用实例。受限消息不补投。
+
+### 告警隔离验证
+
+基线 345fdca。TestAlertContinuity、TestAlertSources、TestCollectionRequiresEvidence 和 TestAlertSamples 覆盖临界值、短暂越界、缺口、过期、恢复、复发、采集错误、多传感器和队列溢出。TestAlertReconcile 使用临时 SQLite、TASK-006 归档和合成执行证据，跨午夜启用严重突破，重建服务三次，两项失败仅汇总一次，站内一条、回环 TLS Webhook 一次，未选 SMTP 无拨号。核对 mock、重复及免打扰的抑制记录。HTTP 和组件测试覆盖只读、失效会话、加载、权限撤销和部分失败。
+
+普通账户运行嵌入式 mock，临时状态目录，Chromium 1280 × 720 下中文、英文与深浅主题四组均用空格切换、Tab 移至级别、Enter 保存，刷新核对规则与页面宽度。本轮未重跑浏览器。
+
+首轮返修基线 3666f5a。TestAlertCrashBoundary 验证仅外发、第二个实例写入失败整体回滚、领取中断、停用再启用、删除及重启仅尝试未开始实例。TestAlertEvaluationRollback 在异常与恢复各自第二项注入写入失败，重试后每项仅成功一次。TestAlertReconcile 中三个定时器共享和独立执行合计两项失败。
+
+按[一次性来宾方法](development.md#隔离验收方法)使用无网卡 Debian 13.8、systemd 257.13、仓库双服务及合成站内策略。确认双服务 active 后停止并核实均 inactive。启动 sample.timer，普通账户脚本退出 7，journald 确认 failed，站内通知为零。连续三轮先启动 Helper 再启动 Web，逐轮查询后停止双服务。三轮均为同一 invocation、退出码 7、一个去重条目、一条管理员失败汇总及一条站内成功记录。策略由停服时写入合成库提供，未串联浏览器、物理磁盘、真实渠道或整机断电。
+
+返修后 make check（含 OpenAPI 类型一致性和 39 项前端测试）、auth、tasks、monitor、database、httpapi、app 六包 go test -race 及 git diff --check 通过。

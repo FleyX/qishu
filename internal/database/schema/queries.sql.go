@@ -162,6 +162,57 @@ func (q *Queries) AddSession(ctx context.Context, arg AddSessionParams) error {
 	return err
 }
 
+const alertDetail = `-- name: AlertDetail :exec
+INSERT INTO alert_details(delivery,summary,suppression,phase) VALUES(last_insert_rowid(),?,?,?)
+`
+
+type AlertDetailParams struct {
+	Summary     string
+	Suppression string
+	Phase       string
+}
+
+func (q *Queries) AlertDetail(ctx context.Context, arg AlertDetailParams) error {
+	_, err := q.db.ExecContext(ctx, alertDetail, arg.Summary, arg.Suppression, arg.Phase)
+	return err
+}
+
+const alertPhase = `-- name: AlertPhase :exec
+UPDATE alert_details SET phase=?, suppression=? WHERE delivery=?
+`
+
+type AlertPhaseParams struct {
+	Phase       string
+	Suppression string
+	Delivery    int64
+}
+
+func (q *Queries) AlertPhase(ctx context.Context, arg AlertPhaseParams) error {
+	_, err := q.db.ExecContext(ctx, alertPhase, arg.Phase, arg.Suppression, arg.Delivery)
+	return err
+}
+
+const alertPolicy = `-- name: AlertPolicy :one
+SELECT policy FROM alert_policy WHERE id=1
+`
+
+func (q *Queries) AlertPolicy(ctx context.Context) (string, error) {
+	row := q.db.QueryRowContext(ctx, alertPolicy)
+	var policy string
+	err := row.Scan(&policy)
+	return policy, err
+}
+
+const cancelPendingAlerts = `-- name: CancelPendingAlerts :exec
+UPDATE alert_details SET phase='',suppression='disabled'
+WHERE phase='pending' AND delivery IN (SELECT delivery_id FROM delivery_instances WHERE instance=?)
+`
+
+func (q *Queries) CancelPendingAlerts(ctx context.Context, instance int64) error {
+	_, err := q.db.ExecContext(ctx, cancelPendingAlerts, instance)
+	return err
+}
+
 const channel = `-- name: Channel :one
 SELECT id, kind, enabled, config FROM channels WHERE id=?
 `
@@ -209,6 +260,21 @@ func (q *Queries) Channels(ctx context.Context) ([]ChannelsRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const claimFailure = `-- name: ClaimFailure :exec
+INSERT INTO alert_runs(timer,service,invocation) VALUES(?,?,?)
+`
+
+type ClaimFailureParams struct {
+	Timer      string
+	Service    string
+	Invocation string
+}
+
+func (q *Queries) ClaimFailure(ctx context.Context, arg ClaimFailureParams) error {
+	_, err := q.db.ExecContext(ctx, claimFailure, arg.Timer, arg.Service, arg.Invocation)
+	return err
 }
 
 const countAdmins = `-- name: CountAdmins :one
@@ -371,6 +437,21 @@ func (q *Queries) Favorite(ctx context.Context, arg FavoriteParams) (int64, erro
 	return result.RowsAffected()
 }
 
+const finishAlert = `-- name: FinishAlert :exec
+UPDATE deliveries SET result=?,reason=? WHERE id=?
+`
+
+type FinishAlertParams struct {
+	Result string
+	Reason string
+	ID     int64
+}
+
+func (q *Queries) FinishAlert(ctx context.Context, arg FinishAlertParams) error {
+	_, err := q.db.ExecContext(ctx, finishAlert, arg.Result, arg.Reason, arg.ID)
+	return err
+}
+
 const historyPolicy = `-- name: HistoryPolicy :one
 SELECT retention_days, disabled FROM history_policy WHERE id = 1
 `
@@ -479,7 +560,7 @@ func (q *Queries) ListAudit(ctx context.Context, id int64) ([]AuditEvent, error)
 }
 
 const listDeliveries = `-- name: ListDeliveries :many
-SELECT deliveries.id, deliveries.created_at, deliveries.channel, deliveries.result, deliveries.reason,CAST(coalesce(instance,0) AS INTEGER) AS instance,CAST(coalesce(trial,0) AS INTEGER) AS trial FROM deliveries LEFT JOIN delivery_instances ON delivery_id=id WHERE created_at>=? AND id<? ORDER BY id DESC LIMIT 50
+SELECT deliveries.id, deliveries.created_at, deliveries.channel, deliveries.result, deliveries.reason,CAST(coalesce(phase,'') AS TEXT) AS phase,CAST(coalesce(summary,'') AS TEXT) AS summary,CAST(coalesce(suppression,'') AS TEXT) AS suppression,CAST(coalesce(instance,0) AS INTEGER) AS instance,CAST(coalesce(trial,0) AS INTEGER) AS trial FROM deliveries LEFT JOIN alert_details ON delivery=id LEFT JOIN delivery_instances ON delivery_id=id WHERE created_at>=? AND id<? ORDER BY id DESC LIMIT 50
 `
 
 type ListDeliveriesParams struct {
@@ -488,13 +569,16 @@ type ListDeliveriesParams struct {
 }
 
 type ListDeliveriesRow struct {
-	ID        int64
-	CreatedAt int64
-	Channel   string
-	Result    string
-	Reason    string
-	Instance  int64
-	Trial     int64
+	ID          int64
+	CreatedAt   int64
+	Channel     string
+	Result      string
+	Reason      string
+	Phase       string
+	Summary     string
+	Suppression string
+	Instance    int64
+	Trial       int64
 }
 
 func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) ([]ListDeliveriesRow, error) {
@@ -512,6 +596,9 @@ func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) 
 			&i.Channel,
 			&i.Result,
 			&i.Reason,
+			&i.Phase,
+			&i.Summary,
+			&i.Suppression,
 			&i.Instance,
 			&i.Trial,
 		); err != nil {
@@ -708,6 +795,65 @@ func (q *Queries) Navigation(ctx context.Context, accountID int64) ([]Navigation
 	return items, nil
 }
 
+const nextAlert = `-- name: NextAlert :one
+SELECT delivery,summary,instance FROM alert_details JOIN delivery_instances ON delivery_id=delivery
+WHERE phase='pending' ORDER BY delivery LIMIT 1
+`
+
+type NextAlertRow struct {
+	Delivery int64
+	Summary  string
+	Instance int64
+}
+
+func (q *Queries) NextAlert(ctx context.Context) (NextAlertRow, error) {
+	row := q.db.QueryRowContext(ctx, nextAlert)
+	var i NextAlertRow
+	err := row.Scan(&i.Delivery, &i.Summary, &i.Instance)
+	return i, err
+}
+
+const pendingFailures = `-- name: PendingFailures :many
+SELECT CAST(min(timer) AS TEXT) AS timer,service,invocation FROM task_runs AS r
+WHERE result='failed' AND ended>=?1 AND ended<=?2
+AND NOT EXISTS (SELECT 1 FROM alert_runs a WHERE a.service=r.service AND a.invocation=r.invocation)
+GROUP BY service,invocation ORDER BY min(ended),min(timer),invocation
+`
+
+type PendingFailuresParams struct {
+	Since int64
+	Until int64
+}
+
+type PendingFailuresRow struct {
+	Timer      string
+	Service    string
+	Invocation string
+}
+
+func (q *Queries) PendingFailures(ctx context.Context, arg PendingFailuresParams) ([]PendingFailuresRow, error) {
+	rows, err := q.db.QueryContext(ctx, pendingFailures, arg.Since, arg.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingFailuresRow
+	for rows.Next() {
+		var i PendingFailuresRow
+		if err := rows.Scan(&i.Timer, &i.Service, &i.Invocation); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prune = `-- name: Prune :exec
 DELETE FROM sessions WHERE created_at + lifetime_ns <= CAST(?1 AS INTEGER)
 OR last_seen + idle_ns <= CAST(?1 AS INTEGER)
@@ -838,6 +984,15 @@ func (q *Queries) Sampling(ctx context.Context) (SamplingRow, error) {
 	var i SamplingRow
 	err := row.Scan(&i.ActiveSeconds, &i.IdleSeconds)
 	return i, err
+}
+
+const saveAlertPolicy = `-- name: SaveAlertPolicy :exec
+INSERT INTO alert_policy(id,policy) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET policy=excluded.policy
+`
+
+func (q *Queries) SaveAlertPolicy(ctx context.Context, policy string) error {
+	_, err := q.db.ExecContext(ctx, saveAlertPolicy, policy)
+	return err
 }
 
 const saveRun = `-- name: SaveRun :exec

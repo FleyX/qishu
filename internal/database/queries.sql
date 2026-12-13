@@ -139,7 +139,7 @@ WHERE a.disabled=0 AND (n.audience='all' OR a.role='admin');
 INSERT INTO deliveries(created_at,channel,result,reason) VALUES(?,?,?,?);
 
 -- name: ListDeliveries :many
-SELECT deliveries.*,CAST(coalesce(instance,0) AS INTEGER) AS instance,CAST(coalesce(trial,0) AS INTEGER) AS trial FROM deliveries LEFT JOIN delivery_instances ON delivery_id=id WHERE created_at>=? AND id<? ORDER BY id DESC LIMIT 50;
+SELECT deliveries.*,CAST(coalesce(phase,'') AS TEXT) AS phase,CAST(coalesce(summary,'') AS TEXT) AS summary,CAST(coalesce(suppression,'') AS TEXT) AS suppression,CAST(coalesce(instance,0) AS INTEGER) AS instance,CAST(coalesce(trial,0) AS INTEGER) AS trial FROM deliveries LEFT JOIN alert_details ON delivery=id LEFT JOIN delivery_instances ON delivery_id=id WHERE created_at>=? AND id<? ORDER BY id DESC LIMIT 50;
 
 -- name: ListInbox :many
 SELECT n.id,n.created_at,n.content,r.seen FROM notification_receipts r JOIN notifications n ON n.id=r.notification_id
@@ -202,3 +202,35 @@ UPDATE task_runs SET has_logs=1 WHERE timer=? AND service=? AND invocation=? AND
 
 -- name: RunForLogs :one
 SELECT * FROM task_runs WHERE timer=? AND invocation=? AND max(started,ended)>=sqlc.arg(cutoff);
+
+-- name: AlertPolicy :one
+SELECT policy FROM alert_policy WHERE id=1;
+
+-- name: SaveAlertPolicy :exec
+INSERT INTO alert_policy(id,policy) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET policy=excluded.policy;
+
+-- name: AlertDetail :exec
+INSERT INTO alert_details(delivery,summary,suppression,phase) VALUES(last_insert_rowid(),?,?,?);
+
+-- name: PendingFailures :many
+SELECT CAST(min(timer) AS TEXT) AS timer,service,invocation FROM task_runs AS r
+WHERE result='failed' AND ended>=sqlc.arg(since) AND ended<=sqlc.arg(until)
+AND NOT EXISTS (SELECT 1 FROM alert_runs a WHERE a.service=r.service AND a.invocation=r.invocation)
+GROUP BY service,invocation ORDER BY min(ended),min(timer),invocation;
+
+-- name: ClaimFailure :exec
+INSERT INTO alert_runs(timer,service,invocation) VALUES(?,?,?);
+
+-- name: NextAlert :one
+SELECT delivery,summary,instance FROM alert_details JOIN delivery_instances ON delivery_id=delivery
+WHERE phase='pending' ORDER BY delivery LIMIT 1;
+
+-- name: AlertPhase :exec
+UPDATE alert_details SET phase=?, suppression=? WHERE delivery=?;
+
+-- name: FinishAlert :exec
+UPDATE deliveries SET result=?,reason=? WHERE id=?;
+
+-- name: CancelPendingAlerts :exec
+UPDATE alert_details SET phase='',suppression='disabled'
+WHERE phase='pending' AND delivery IN (SELECT delivery_id FROM delivery_instances WHERE instance=?);

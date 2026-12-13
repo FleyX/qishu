@@ -96,6 +96,11 @@ func (s *Service) ChangeChannel(ctx context.Context, token string, m ChannelChan
 	if err != nil {
 		return out, err
 	}
+	if m.Action == "disable" || m.Action == "delete" {
+		if err = q.CancelPendingAlerts(ctx, m.ID); err != nil {
+			return out, err
+		}
+	}
 	e.target = strconv.FormatInt(m.ID, 10)
 	e.action = "channel_" + m.Action
 	if err = q.Touch(ctx, schema.TouchParams{Digest: digest(token), LastSeen: s.now().UnixNano()}); err != nil {
@@ -158,20 +163,7 @@ func (s *Service) SendEnabled(ctx context.Context, summary string) ([]ChannelRes
 }
 
 func (s *Service) deliver(ctx context.Context, row schema.Channel, summary string, e *event) (ChannelResult, error) {
-	var cfg ChannelConfig
-	out := ChannelResult{row.ID, "failed", "unavailable"}
-	// 设置更新会替换整个策略，读取模式后释放锁，避免网络等待阻塞会话。
-	s.mu.Lock()
-	native := s.policy.Mode == "native"
-	s.mu.Unlock()
-	if !native {
-		out.Result = "suppressed"
-	} else if json.Unmarshal([]byte(row.Config), &cfg) == nil && cfg.Kind == row.Kind && cfg.valid() {
-		out.Reason = s.sender.send(ctx, cfg, summary)
-		if out.Reason == "" {
-			out.Result = "success"
-		}
-	}
+	out := s.sendChannel(ctx, row, summary)
 	// 客户端断开也要尽力记录已发生的投递。
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
@@ -197,4 +189,25 @@ func (s *Service) deliver(ctx context.Context, row schema.Channel, summary strin
 		}
 	}
 	return out, tx.Commit()
+}
+
+func (s *Service) sendChannel(ctx context.Context, row schema.Channel, summary string) ChannelResult {
+	var cfg ChannelConfig
+	out := ChannelResult{row.ID, "failed", "unavailable"}
+	if !s.nativeDelivery() {
+		out.Result = "suppressed"
+	} else if json.Unmarshal([]byte(row.Config), &cfg) == nil && cfg.Kind == row.Kind && cfg.valid() {
+		out.Reason = s.sender.send(ctx, cfg, summary)
+		if out.Reason == "" {
+			out.Result = "success"
+		}
+	}
+	return out
+}
+func (s *Service) nativeDelivery() bool {
+	// 设置更新会替换整个策略，读取模式后释放锁，避免网络等待阻塞会话。
+	s.mu.Lock()
+	native := s.policy.Mode == "native"
+	s.mu.Unlock()
+	return native
 }

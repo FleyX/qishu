@@ -2314,6 +2314,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 管理员告警策略 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                revision: number;
+                                rules: {
+                                    [key: string]: {
+                                        enabled: boolean;
+                                        threshold: number;
+                                        seconds: number;
+                                        /** @enum {string} */
+                                        level: "info" | "warning" | "critical";
+                                    };
+                                };
+                                routes: {
+                                    [key: string]: {
+                                        inbox: boolean;
+                                        webhook: boolean;
+                                        smtp: boolean;
+                                    };
+                                };
+                                start: string;
+                                end: string;
+                                bypass: boolean;
+                                recovery: boolean;
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    Origin: string;
+                    "X-CSRF-Token": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        revision: number;
+                        rules: {
+                            [key: string]: {
+                                enabled: boolean;
+                                threshold: number;
+                                seconds: number;
+                                /** @enum {string} */
+                                level: "info" | "warning" | "critical";
+                            };
+                        };
+                        routes: {
+                            [key: string]: {
+                                inbox: boolean;
+                                webhook: boolean;
+                                smtp: boolean;
+                            };
+                        };
+                        start: string;
+                        end: string;
+                        bypass: boolean;
+                        recovery: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                status: "ok";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/channels": {
         parameters: {
             query?: never;
@@ -2460,10 +2600,13 @@ export interface paths {
                                 createdAt: number;
                                 instance?: number;
                                 test?: boolean;
+                                summary?: string;
+                                /** @enum {string} */
+                                suppression?: "quiet" | "repeat" | "disabled";
                                 /** @enum {string} */
                                 channel: "inbox" | "webhook" | "smtp";
                                 /** @enum {string} */
-                                result: "success" | "failed" | "suppressed";
+                                result: "success" | "failed" | "suppressed" | "pending" | "unknown";
                                 /** @enum {string} */
                                 reason: "" | "timeout" | "rejected" | "unavailable";
                             }[];
