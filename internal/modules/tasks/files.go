@@ -101,6 +101,9 @@ func readDraft(name string, users map[string]string) (Draft, string) {
 	if json.Unmarshal([]byte(meta), &d) != nil || d.Name != name || !d.validPolicy() {
 		return Draft{}, "timer_changed"
 	}
+	if d.Source != "" && !importTarget(d.Source, name) {
+		return Draft{}, "timer_changed"
+	}
 	if users[d.User] == "" {
 		return Draft{}, "identity"
 	}
@@ -192,4 +195,18 @@ func writeFile(path, old, next string, staged *os.FileInfo) bool {
 		return false
 	}
 	return true
+}
+
+// 清单只读公开单元中的来源名，绝不读取脚本或服务命令。
+func importOrigin(name string) string {
+	if !ValidName.MatchString(name) || !strings.HasPrefix(name, "qishu-import_") {
+		return ""
+	}
+	body, ok := readFile(units + name)
+	meta, _, _ := strings.Cut(strings.TrimPrefix(body, header+"# "), "\n")
+	var d struct{ Source string }
+	if ok && json.Unmarshal([]byte(meta), &d) == nil && importTarget(d.Source, name) {
+		return d.Source
+	}
+	return ""
 }

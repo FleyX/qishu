@@ -80,7 +80,7 @@ func Task(ctx context.Context, q tasks.Request) tasks.Result {
 	if e != nil || len(body) > frameLimit {
 		return unavailable
 	}
-	if q.Action == "save" || q.ControlChange() {
+	if q.Action == "save" || q.Action == "import" || q.ControlChange() {
 		unavailable.Code = "unknown"
 	}
 	if _, e = c.Write(body); e != nil || c.CloseWrite() != nil {

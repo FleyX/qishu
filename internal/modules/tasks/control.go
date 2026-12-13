@@ -41,6 +41,11 @@ func linked(d Draft) bool {
 }
 
 func snapshotControl(d Draft, t, s map[string]string) *Control {
+	return timerControl(d, t, s, false)
+}
+
+// 仅导入中间步骤允许定时器已停止但开机链接仍存在。
+func timerControl(d Draft, t, s map[string]string, allowStopped bool) *Control {
 	c := &Control{User: d.User, Dependencies: []string{}}
 	if t["Id"] != d.Name || s["Id"] != d.service() {
 		return nil
@@ -49,7 +54,7 @@ func snapshotControl(d Draft, t, s map[string]string) *Control {
 		return nil
 	}
 	switch {
-	case t["ActiveState"] == "active" && t["UnitFileState"] == "enabled":
+	case (t["ActiveState"] == "active" || allowStopped && t["ActiveState"] == "inactive") && t["UnitFileState"] == "enabled":
 		c.Enabled = true
 	case t["ActiveState"] == "inactive" && t["UnitFileState"] == "disabled":
 	default:
@@ -171,6 +176,9 @@ func control(ctx context.Context, q Request) Result {
 		}
 		return Result{Code: execute(ctx, d, c, s)}
 	case "enable", "disable":
+		if q.Action == "enable" && d.Source != "" && !originalOff(ctx, d.Source) {
+			return Result{Code: "conflict"}
+		}
 		if c.Enabled == (q.Action == "enable") {
 			return Result{Code: "conflict"}
 		}
@@ -357,7 +365,7 @@ func schedule(ctx context.Context, d Draft, enable bool) (ok bool) {
 	} else if !systemctl(ctx, "stop", d.Name) || !linked(d) || !unlinkTimer(d) {
 		return false
 	}
-	if !systemctl(ctx, "daemon-reload") || !verified(ctx, d, false) || enable && !systemctl(ctx, "start", d.Name) {
+	if !systemctl(ctx, "daemon-reload") || !verified(ctx, d, false) || enable && (d.Source != "" && !originalOff(ctx, d.Source) || !systemctl(ctx, "start", d.Name)) {
 		return false
 	}
 	c, _ := inspect(ctx, d)

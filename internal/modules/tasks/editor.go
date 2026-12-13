@@ -21,6 +21,7 @@ type Draft struct {
 	Retries    int    `json:"retries,omitempty"`
 	Interval   int    `json:"interval,omitempty"`
 	Success    string `json:"success,omitempty"`
+	Source     string `json:"source,omitempty"`
 	History    string `json:"history,omitempty"`
 	Retain     int    `json:"retain,omitempty"`
 	Name       string `json:"name"`
@@ -40,13 +41,15 @@ type Request struct {
 	Confirmed        bool   `json:"confirmed"`
 }
 type Result struct {
-	CleanupPending bool     `json:"cleanupPending,omitempty"`
-	Code           string   `json:"code"`
-	Users          []string `json:"users"`
-	Zone           string   `json:"zone"`
-	Times          []string `json:"times"`
-	Draft          Draft    `json:"draft"`
-	Control        *Control `json:"control,omitempty"`
+	Report         *ImportReport `json:"report,omitempty"`
+	ReadOnly       string        `json:"readOnly,omitempty"`
+	CleanupPending bool          `json:"cleanupPending,omitempty"`
+	Code           string        `json:"code"`
+	Users          []string      `json:"users"`
+	Zone           string        `json:"zone"`
+	Times          []string      `json:"times"`
+	Draft          Draft         `json:"draft"`
+	Control        *Control      `json:"control,omitempty"`
 }
 
 var (

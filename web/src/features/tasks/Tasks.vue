@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import ImportTimer from "./ImportTimer.vue";
 import History from "./History.vue";
 import { useRoute } from "vue-router";
 import { ElButton } from "element-plus";
@@ -69,6 +70,17 @@ const rows = computed(() =>
     ? data.value?.upcoming
     : data.value?.items.slice((page.value - 1) * size, page.value * size),
 );
+const sources = computed(
+  () => new Map(data.value?.items.map((item) => [item.name, item])),
+);
+function risk(name: string) {
+  const old = sources.value.get(name);
+  if (old?.active === "active" || old?.boot.startsWith("enabled"))
+    return "importDuplicate";
+  return old?.active === "inactive" && old.boot === "disabled"
+    ? ""
+    : "importUncertain";
+}
 function label(state: string) {
   if (state === "readFailed") return t("ioFailed");
   const key = "task_" + state;
@@ -85,6 +97,17 @@ function next(task: Task) {
     v-if="route && typeof route.query.timer === 'string'"
     :timer="route.query.timer"
     :key="route.query.timer"
+  />
+  <ImportTimer
+    v-else-if="
+      admin &&
+      typeof route?.query.import === 'string' &&
+      failure !== 'unauthorized' &&
+      failure !== 'forbidden'
+    "
+    :key="route.query.import"
+    :name="route.query.import"
+    :items="error ? [] : (data?.items ?? [])"
   />
   <Control
     v-else-if="admin && typeof route?.query.control === 'string'"
@@ -147,6 +170,14 @@ function next(task: Task) {
               <template v-if="route">
                 <RouterLink
                   v-if="
+                    admin && data.mode === 'native' && item.owner === 'external'
+                  "
+                  :to="{ query: { import: item.name } }"
+                >
+                  · {{ t("importTask") }}</RouterLink
+                >
+                <RouterLink
+                  v-if="
                     admin && data.mode === 'native' && item.owner === 'managed'
                   "
                   :to="{ query: { control: item.name } }"
@@ -160,7 +191,15 @@ function next(task: Task) {
                 ></template
               >
             </td>
-            <td>{{ label(item.owner) }}</td>
+            <td>
+              {{ label(item.owner) }}
+              <div v-if="item.source">
+                {{ item.source }}
+                <strong role="alert" v-if="risk(item.source)">{{
+                  t(risk(item.source))
+                }}</strong>
+              </div>
+            </td>
             <template v-if="!recent"
               ><td>{{ label(item.active) }}</td>
               <td>{{ label(item.boot) }}</td>

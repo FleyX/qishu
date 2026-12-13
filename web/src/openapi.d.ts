@@ -89,6 +89,7 @@ export interface paths {
                                 partial: boolean;
                                 items: {
                                     name: string;
+                                    source?: string;
                                     /** @enum {string} */
                                     owner: "managed" | "external" | "unknown";
                                     active: string;
@@ -103,6 +104,7 @@ export interface paths {
                                 }[];
                                 upcoming: {
                                     name: string;
+                                    source?: string;
                                     /** @enum {string} */
                                     owner: "managed" | "external" | "unknown";
                                     active: string;
@@ -590,7 +592,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "open" | "preview" | "compare" | "save" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete";
+                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete";
                         version?: string;
                         confirmName?: string;
                         password?: string;
@@ -599,6 +601,7 @@ export interface paths {
                             name: string;
                             user: string;
                             calendar: string;
+                            source?: string;
                             readonly history?: string;
                             timeout?: number;
                             retries?: number;
@@ -626,6 +629,8 @@ export interface paths {
                                 /** @enum {string} */
                                 code: "ok";
                                 cleanupPending?: boolean;
+                                /** @enum {string} */
+                                readOnly?: "files" | "busy" | "link" | "schedule" | "command" | "identity" | "script" | "target";
                                 control?: {
                                     enabled: boolean;
                                     running: boolean;
@@ -640,6 +645,7 @@ export interface paths {
                                     name: string;
                                     user: string;
                                     calendar: string;
+                                    source?: string;
                                     readonly history?: string;
                                     timeout?: number;
                                     retries?: number;
@@ -669,6 +675,25 @@ export interface paths {
                             error: {
                                 /** @enum {string} */
                                 code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                                /** @description 仅导入切换失败且有可核验证据时返回 */
+                                report?: {
+                                    /** @enum {string} */
+                                    stage: "stopOld" | "disableOld" | "enableNew" | "startNew" | "verify";
+                                    /** @enum {string} */
+                                    recovery: "stopNew" | "restoreLink" | "restoreOld" | "verifyBoth" | "restored";
+                                    original: {
+                                        /** @enum {string} */
+                                        active: "active" | "inactive" | "unknown";
+                                        /** @enum {string} */
+                                        boot: "enabled" | "disabled" | "unknown";
+                                    };
+                                    target: {
+                                        /** @enum {string} */
+                                        active: "active" | "inactive" | "unknown";
+                                        /** @enum {string} */
+                                        boot: "enabled" | "disabled" | "unknown";
+                                    };
+                                };
                             };
                         };
                     };

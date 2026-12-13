@@ -15,6 +15,7 @@ type Task struct {
 	Schedule  string   `json:"schedule"`
 	NextState string   `json:"nextState"`
 	Next      int64    `json:"next,omitempty"`
+	Source    string   `json:"source,omitempty"`
 }
 
 type Inventory struct {
@@ -32,8 +33,8 @@ func New(mode string) Reader {
 		return func(context.Context) (Inventory, error) {
 			now := time.Now().UnixMilli()
 			return snapshot("mock", []Task{
-				{"qishu-demo.timer", "managed", "active", "enabled", []string{"OnActiveSec=1h"}, "known", "known", now + 3600000},
-				{"sample.timer", "external", "inactive", "disabled", []string{"OnCalendar=daily"}, "known", "na", 0},
+				{"qishu-demo.timer", "managed", "active", "enabled", []string{"OnActiveSec=1h"}, "known", "known", now + 3600000, ""},
+				{"sample.timer", "external", "inactive", "disabled", []string{"OnCalendar=daily"}, "known", "na", 0, ""},
 			}, false, now), nil
 		}
 	}

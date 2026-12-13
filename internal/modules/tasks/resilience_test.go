@@ -18,18 +18,18 @@ func TestChainRejectsUnsafeTargets(t *testing.T) {
 		}
 		return c, name == c.Name
 	}
-	if !validChain(a, lookup) {
+	if !validChain(a, lookup, nil) {
 		t.Fatal("valid chain")
 	}
 	for _, target := range []string{a.Name, b.Name, "qishu-absent.timer"} {
 		c.Success = target
-		if validChain(a, lookup) {
+		if validChain(a, lookup, nil) {
 			t.Fatal(target)
 		}
 	}
 	c.Success = ""
 	for _, c.User = range []string{"root", "other"} {
-		if validChain(a, lookup) {
+		if validChain(a, lookup, nil) {
 			t.Fatal(c.User)
 		}
 	}

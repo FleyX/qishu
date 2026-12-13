@@ -18,6 +18,9 @@ func editRevision(d Draft, disabled bool) string {
 }
 
 func Edit(ctx context.Context, q Request) Result {
+	if q.Action == "import" || q.Action == "previewImport" {
+		return importTask(ctx, q)
+	}
 	if q.Action == "inspect" || q.ControlChange() {
 		return control(ctx, q)
 	}
@@ -113,6 +116,7 @@ func Edit(ctx context.Context, q Request) Result {
 	if d.Retain < 0 || d.Retain > 100 {
 		return r
 	}
+	d.Source = old.Source
 	expired := indexVersions(&d, old)
 	if users[d.User] == "" {
 		return Result{Code: "identity"}
@@ -145,7 +149,7 @@ func Edit(ctx context.Context, q Request) Result {
 }
 
 func show(ctx context.Context, n string) map[string]string {
-	out, ok := run(ctx, "systemctl", "show", "--all", "-p", "InvocationID,ControlGroup,Result,ExecMainCode,ExecMainStatus,ExecMainStartTimestampMonotonic,RequiredBy,WantedBy,BoundBy,ConsistsOf,TriggeredBy,PropagatesStopTo,OnSuccess,OnFailure,Job,MainPID,ControlPID,Id,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,UnitFileState,Unit,User,Group,Persistent,TimersCalendar,TimersMonotonic,ExecStart,ExecStartPost", n)
+	out, ok := run(ctx, "systemctl", "show", "--all", "-p", "AccuracyUSec,Type,NoNewPrivileges,InvocationID,ControlGroup,Result,ExecMainCode,ExecMainStatus,ExecMainStartTimestampMonotonic,RequiredBy,WantedBy,BoundBy,ConsistsOf,TriggeredBy,PropagatesStopTo,OnSuccess,OnFailure,Job,MainPID,ControlPID,Id,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,UnitFileState,Unit,User,Group,Persistent,TimersCalendar,TimersMonotonic,ExecStart,ExecStartPost", n)
 	p := map[string]string{}
 	if !ok {
 		return p

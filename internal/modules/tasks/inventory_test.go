@@ -17,7 +17,7 @@ import (
 func TestLargeInventory(t *testing.T) {
 	var rows []Task
 	for i := 9999; i >= 0; i-- {
-		row := Task{fmt.Sprintf("job-%05d.timer", i), []string{"managed", "external", "unknown"}[i%3], "active", "disabled", []string{"OnCalendar=daily"}, "known", "known", int64(100 + i/2)}
+		row := Task{fmt.Sprintf("job-%05d.timer", i), []string{"managed", "external", "unknown"}[i%3], "active", "disabled", []string{"OnCalendar=daily"}, "known", "known", int64(100 + i/2), ""}
 		switch i {
 		case 2:
 			row.Active = "inactive"

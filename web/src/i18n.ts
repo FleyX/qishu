@@ -314,6 +314,47 @@ export const i18n = createI18n({
       editor_cleanup: "任务已保存。旧脚本未全部清理，请核查权限及摘要。",
       restoreTask: "恢复任务脚本",
       editor_selectUser: "请选择运行身份",
+      importTask: "导入计划任务",
+      stage_stopOld: "未确认原调度停止。",
+      stage_disableOld: "未确认原开机启用已取消。",
+      stage_enableNew: "未确认新开机链接生效。",
+      stage_startNew: "未确认新调度启动。",
+      stage_verify: "双方最终核验未通过。",
+      recovery_stopNew:
+        "结果未知。未确认新调度停用和服务空闲，未尝试恢复原调度。先查新链接、作业和执行记录。",
+      recovery_restoreLink:
+        "结果未知。未确认原开机链接恢复，未继续启动原调度。核对原单元和链接指向。",
+      recovery_restoreOld:
+        "结果未知。未确认原调度启动。核对原定时器作业和服务日志。",
+      recovery_verifyBoth:
+        "结果未知。恢复后双方状态未核实。检查两项调度及开机链接，防止重复执行。",
+      recovery_restored:
+        "已核实原调度恢复、新调度停用。核查后可删除停用的新任务，再预览并确认新名称。",
+      importIncomplete:
+        "失败阶段及恢复进度未知，无法确认双方状态。先检查新定时器及其开机链接，再检查原定时器和双服务，避免重复执行。",
+      importCopy: "复制到受管脚本，通过 systemd 凭据运行副本。",
+      importLinked: "直接读取原路径，不改写原脚本。",
+      importDuplicate: "原调度已重新启用，可能重复执行。请核查两项调度。",
+      importUncertain: "无法确认原调度已停用，请核查。",
+      importDone: "已核实原调度停用，新调度已启用。",
+      importRisk:
+        "先停用原调度再启用新任务。切换期间可能漏跑。默认复制脚本，脚本路径会改变，请核对路径依赖。原单元和脚本保留，删除新任务不会重启原调度。",
+      importReference: "引用原脚本，后续外部修改会影响执行",
+      importConfirm: "确认停用原调度并导入",
+      importCheck:
+        "请核对双方活动、开机状态及服务执行记录。未确认新任务停止前不要恢复原调度。请保留现场直至核查完成。",
+      import_files:
+        "只读。仅支持 /etc/systemd/system 下可信、无附加配置且已加载的同名双单元。",
+      import_busy: "只读。执行、待处理作业、额外依赖或状态不明阻止切换。",
+      import_link: "只读。需活动且通过 timers.target 标准链接开机启用。",
+      import_schedule:
+        "只读。仅支持单条 OnCalendar、AccuracySec=1s、无补执行。",
+      import_command:
+        "只读。需 oneshot、NoNewPrivileges=yes 且仅用 /bin/sh 运行单个 /opt 脚本。",
+      import_identity: "只读。无法保留运行用户和主组。",
+      import_script:
+        "只读。请检查脚本及父目录权限、ACL、UTF-8 编码与 32 KiB 限制。",
+      import_target: "只读。新任务已存在或无法确认名称可用。",
       saveTask: "保存计划任务",
       editor_user: "运行用户",
       editor_groups:
@@ -817,6 +858,53 @@ export const i18n = createI18n({
         "Task saved. Some expired scripts remain. Check permissions and digests.",
       restoreTask: "Restore task script",
       editor_selectUser: "Select a run-as user",
+      importTask: "Import task",
+      stage_stopOld: "Original stop unconfirmed.",
+      stage_disableOld: "Original boot disable unconfirmed.",
+      stage_enableNew: "New boot link unconfirmed.",
+      stage_startNew: "New timer start unconfirmed.",
+      stage_verify: "Final switch verification failed.",
+      recovery_stopNew:
+        "Outcome unknown. New shutdown and service idle state unverified. Original recovery skipped. Check new link, jobs and runs first.",
+      recovery_restoreLink:
+        "Outcome unknown. Original boot link unverified. Restart skipped. Check original units and link target.",
+      recovery_restoreOld:
+        "Outcome unknown. Original restart unconfirmed. Check original timer jobs and service logs.",
+      recovery_verifyBoth:
+        "Outcome unknown. Rollback verification incomplete. Check both timers and links for duplicate runs.",
+      recovery_restored:
+        "Original restored and new timer disabled. After review, delete the disabled task and preview again to confirm the new name.",
+      importIncomplete:
+        "Switch stage, rollback progress and both states unknown. Check the new timer and boot link first, then the original timer and both services to prevent duplicate runs.",
+      importCopy:
+        "Copy into managed storage and run the copy via systemd credentials.",
+      importLinked: "Use the original path without writing to the script.",
+      importDuplicate:
+        "Original schedule re-enabled. Check both schedules for duplicate runs.",
+      importUncertain: "Check whether the original schedule is disabled.",
+      importDone:
+        "Verified the original schedule is off and the new schedule is enabled.",
+      importRisk:
+        "The original schedule stops before the new one starts. Runs may be missed. Copying changes the script path. Check path dependencies. Original units and script remain. Deleting the new task will not restart the original.",
+      importReference:
+        "Reference the original script so external changes affect runs",
+      importConfirm: "Disable original and import",
+      importCheck:
+        "Check both active and boot states and service runs. Verify the new task has stopped before restoring the original. Keep any disabled task for review.",
+      import_files:
+        "Read only. Requires trusted, loaded matching units in /etc/systemd/system with no overrides.",
+      import_busy:
+        "Read only. Execution, queued jobs, extra dependencies or uncertain state prevent switching.",
+      import_link:
+        "Read only. Requires an active timer enabled via a standard timers.target link.",
+      import_schedule:
+        "Read only. Requires one OnCalendar, AccuracySec=1s and no catch-up.",
+      import_command:
+        "Read only. Requires oneshot, NoNewPrivileges=yes and /bin/sh with one /opt script.",
+      import_identity: "Read only. Cannot preserve the user and primary group.",
+      import_script:
+        "Read only. Check script and parent permissions, ACLs, UTF-8 encoding and the 32 KiB limit.",
+      import_target: "Read only. Target exists or availability is unknown.",
       saveTask: "Save task",
       editor_user: "Run as",
       editor_groups:

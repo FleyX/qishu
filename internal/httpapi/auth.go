@@ -181,6 +181,10 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				case "removed", "restored", "unknown", "unavailable":
 					status = 503
 				}
+				if q.Action == "import" && out.Report != nil && (out.Code == "unknown" || out.Code == "restored") {
+					respond(w, status, map[string]any{"error": map[string]any{"code": "editor_" + out.Code, "report": out.Report}})
+					return
+				}
 				failure(w, status, "editor_"+out.Code)
 				return
 			}

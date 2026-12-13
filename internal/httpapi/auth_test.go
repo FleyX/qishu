@@ -335,14 +335,14 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call(logs, "", 403, "forbidden")
 	call(history+"&timer=x.timer", "", 400, "invalid_request")
 	call("tasks", "{}", 405, "method_not_allowed")
-	for _, action := range []string{"open", "preview", "compare", "save", "inspect", "enable", "disable", "run", "stop", "delete"} {
+	for _, action := range []string{"open", "preview", "compare", "save", "previewImport", "import", "inspect", "enable", "disable", "run", "stop", "delete"} {
 		call("tasks/editor", `{"action":"`+action+`","confirmed":true,"draft":{"name":"qishu-demo.timer","script":"synthetic-private"}}`, 403, "forbidden")
 	}
 	call("monitor", "", 200, "points")
 	token, csrf = ownerToken, ownerCSRF
 	call("tasks/editor", `{"action":"save","confirmed":true,"draft":{"name":"qishu-demo.timer","user":"root"}}`, 400, "confirmation_required")
 	call("tasks/editor", `{"action":"save","authorizedTarget":"qishu-demo.timer"}`, 400, "invalid_request")
-	for _, action := range []string{"enable", "run"} {
+	for _, action := range []string{"enable", "run", "import"} {
 		call("tasks/editor", `{"action":"`+action+`","confirmed":true,"draft":{"name":"qishu-demo.timer"},"confirmName":"qishu-other.timer","password":"synthetic-secret"}`, 400, "confirmation_required")
 		call("tasks/editor", `{"action":"`+action+`","confirmed":true,"draft":{"name":"qishu-demo.timer"},"confirmName":"qishu-demo.timer","password":"incorrect"}`, 401, "invalid_credentials")
 	}

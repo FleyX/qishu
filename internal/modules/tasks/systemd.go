@@ -159,6 +159,7 @@ func apply(t *Task, u, p properties) {
 	}
 	if strings.HasPrefix(t.Name, "qishu-") && managed(t.Name, u, p, marked) {
 		t.Owner = "managed"
+		t.Source = importOrigin(t.Name)
 	}
 	if t.Active == "inactive" || t.Active == "failed" {
 		t.NextState = "na"

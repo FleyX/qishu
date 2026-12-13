@@ -82,7 +82,7 @@ func upstream(d Draft, dir string, read func(string) (string, bool)) ([]string, 
 	return names, complete
 }
 
-func validChain(d Draft, lookup func(string) (Draft, bool)) bool {
+func validChain(d Draft, lookup func(string) (Draft, bool), sourceOff func(string) bool) bool {
 	seen := map[string]bool{d.Name: true}
 	for name := d.Success; name != ""; {
 		if seen[name] {
@@ -91,6 +91,10 @@ func validChain(d Draft, lookup func(string) (Draft, bool)) bool {
 		seen[name] = true
 		next, ok := lookup(name)
 		if !ok || next.User != d.User || next.Name != name {
+			return false
+		}
+		// 成功依赖直接启动服务，回退遗留的任务也必须先核实原调度。
+		if next.Source != "" && !sourceOff(next.Source) {
 			return false
 		}
 		name = next.Success
@@ -114,5 +118,7 @@ func canLink(ctx context.Context, d, old Draft, users map[string]string) bool {
 		}
 		c, _ := inspect(ctx, next)
 		return next, c != nil && len(c.Dependencies) == 0
+	}, func(source string) bool {
+		return originalOff(ctx, source)
 	})
 }

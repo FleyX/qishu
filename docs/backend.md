@@ -49,6 +49,10 @@ owner 取 managed、external、unknown。active 和 boot 保留 systemd 状态�
 
 管理员 POST /api/tasks/editor 使用同源 CSRF 和单帧 JSON（最多 256 KiB）。users 和 times 无结果时均返回空数组。open 获取普通用户名列表，空数组时允许显式选择 root，新建不预选 root，save 不接受空身份。open 指定 name 时还返回可编辑配置和 revision。preview 校验 calendar 或 boot 秒数，返回主机时区和最多五个原生时间字符串。save 要求 confirmed，创建时 revision 为空，编辑时必须回传读取基线。draft.retain 为每任务保留数（1 至 100，默认 20），只读 history 为逗号分隔的版本标识，按最近使用排序，每项为 r（曾以 root 使用）或 n 加 SHA-256 小写十六进制摘要。compare 传 name、revision 和顶层 version，返回 draft.script 供比较。save 带 version 时只恢复该脚本。涉及 root 另传 confirmName 和 password。cleanupPending 为真表示保存成功但需人工核对过期文件。响应前复核管理员会话。400 拒绝参数、计划、身份和引用，409 表示冲突或无法安全修改，503 表示不可用、已撤销、已恢复或结果未知。后者按 [恢复步骤](development.md#计划任务编辑) 核实，禁止自动重试。
 
+同一接口的 previewImport 只传 draft.source 原定时器名，confirmed=false，其他草稿字段留空或零值。readOnly 给出不兼容原因，否则返回目标名、原计划、用户、脚本、引用路径和 revision。import 要求 confirmed=true，回传 source、name、user、revision。reference 留空复制，或传原路径引用，不接受提交脚本。预览与提交均不接受非零超时、重试参数或成功依赖。候选名已有上游或无法完整核对时预览返回 readOnly=target，提交返回 editor_conflict。root 要求新定时器全名和密码。清单可选 source 仅标识来源，按同次清单的原定时器活动和开机状态提示重复风险。见[任务导入](development.md#任务导入)。
+
+导入切换失败仍返回 HTTP 503。editor_restored 审计为 failed，editor_unknown 审计为 unknown。可选 error.report 仅包含 OpenAPI 枚举。stage 表示首个未确认的切换步骤，可能在执行前已取消。recovery 表示首个未确认的恢复步骤，后续步骤未执行，restored 表示恢复核验通过。original 和 target 分别给出恢复尝试后 systemd 报告的活动及开机状态，缺失项为 unknown。断线无报告时不得从清单缓存推断切换进度。
+
 同一接口的 inspect 只传 draft.name，其余草稿字段留空或零值。返回 control 的 enabled、running、invocation、dependencies、user 和 draft.revision。enable、disable、run、stop、delete 必须回传 name、revision 及 confirmed=true，禁止夹带脚本、版本或身份。实际运行用户为 root 时，run 和 enable 另传 confirmName 及 password。编辑和恢复沿用原调度启停状态，启停变化使旧编辑基线失效。成功后重新读取状态，删除后刷新清单。
 
 ## ALERT-002 外部通知渠道

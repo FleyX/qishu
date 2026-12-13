@@ -21,8 +21,10 @@ type TaskChange struct {
 func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskChange) (out tasks.Result, err error) {
 	q := tasks.Request{Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
 	e := event{"?", "taskEditor", "-"}
-	change := q.Action == "save" || q.ControlChange()
-	if q.ControlChange() {
+	change := q.Action == "save" || q.Action == "import" || q.ControlChange()
+	if q.Action == "import" {
+		e.action = "importTask"
+	} else if q.ControlChange() {
 		e.action = "control_" + q.Action
 	} else if q.Action == "save" {
 		e.action = "saveTask"

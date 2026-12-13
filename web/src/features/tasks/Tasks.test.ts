@@ -465,3 +465,118 @@ it.each([true, false])(
     }
   },
 );
+
+it("previews one external timer and clears script data on revocation", async () => {
+  const { page, router, fetch, reload, response, close } = await setup(
+    false,
+    "admin",
+  );
+  try {
+    await flushPromises();
+    expect(page.find('a[href*="import="]').exists()).toBe(true);
+    const name = "qishu-import_test.timer";
+    const imported = { ...row, name, owner: "managed", source: row.name };
+    await reload(response([row, imported]));
+    expect(page.text()).toContain(i18n.global.t("importDuplicate"));
+    const actions: string[] = [];
+    fetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/csrf")
+        return Response.json({ data: { csrf: "test" } });
+      if (path !== "/api/tasks/editor") return response([row]);
+      const body = JSON.parse(String(init?.body));
+      actions.push(body.action);
+      return Response.json({
+        data: {
+          code: "ok",
+          draft: {
+            name,
+            user: "demo",
+            source: row.name,
+            script: "synthetic",
+            reference: "/opt/demo.sh",
+            revision: "base",
+          },
+          times: [],
+        },
+      });
+    });
+    await router.push("/tasks?import=demo.timer");
+    await flushPromises();
+    expect(page.get("pre").text()).toBe("synthetic");
+    expect(page.get("input[type=checkbox]").element).toHaveProperty(
+      "checked",
+      false,
+    );
+    await reload(new Response(null, { status: 403 }));
+    expect(page.text()).not.toContain("synthetic");
+    expect(actions).toEqual(["previewImport"]);
+  } finally {
+    close();
+  }
+});
+
+it.each([
+  "stopNew",
+  "restoreLink",
+  "restoreOld",
+  "verifyBoth",
+  "offline",
+  "invalid",
+])("reports import recovery %s without stale states", async (recovery) => {
+  const { page, router, fetch, response, close } = await setup(false, "admin");
+  try {
+    await flushPromises();
+    fetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === "/api/csrf")
+        return Response.json({ data: { csrf: "test" } });
+      if (path !== "/api/tasks/editor") return response([row]);
+      const body = JSON.parse(String(init?.body));
+      if (body.action === "previewImport")
+        return Response.json({
+          data: {
+            code: "ok",
+            draft: {
+              name: "qishu-import_test_1.timer",
+              source: row.name,
+              user: "demo",
+              revision: "base",
+              script: "synthetic",
+            },
+            times: [],
+          },
+        });
+      if (recovery === "offline") throw new Error();
+      return Response.json(
+        {
+          error: {
+            code: "editor_unknown",
+            report: {
+              stage: "startNew",
+              recovery,
+              original: { active: "inactive", boot: "disabled" },
+              target: { active: "unknown", boot: "secret" },
+            },
+          },
+        },
+        { status: 503 },
+      );
+    });
+    await router.push("/tasks?import=demo.timer");
+    await flushPromises();
+    await page.get("button").trigger("click");
+    await flushPromises();
+    const unknown = ["offline", "invalid"].includes(recovery);
+    expect(page.text()).toContain(
+      i18n.global.t(unknown ? "importIncomplete" : "recovery_" + recovery),
+    );
+    if (!unknown) {
+      expect(page.text()).toContain(i18n.global.t("stage_startNew"));
+      expect(page.text()).toContain(i18n.global.t("task_unknown"));
+    }
+    expect(page.text()).not.toContain("secret");
+    expect(page.text()).not.toContain("synthetic");
+    expect(page.text()).not.toContain("OnCalendar=daily");
+  } finally {
+    close();
+  }
+});
