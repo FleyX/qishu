@@ -27,12 +27,15 @@ var (
 )
 
 type Service struct {
-	scans    scanState
-	db       *sql.DB
-	policy   config.Config
-	now      func() time.Time
-	mu       sync.Mutex
-	failures map[string]failure
+	SwitchAccess func(config.Config, string) error
+	trial        *accessTrial
+	closed       bool
+	scans        scanState
+	db           *sql.DB
+	policy       config.Config
+	now          func() time.Time
+	mu           sync.Mutex
+	failures     map[string]failure
 }
 type failure struct {
 	count int

@@ -167,6 +167,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("environment", "", 401, "unauthorized")
 	call("audit", "", 401, "unauthorized")
 	call("settings", "", 401, "unauthorized")
+	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	login("owner", "synthetic-secret")
 	call("environment", "", 200, `"helper":true`)
 	var settings struct{ Data config.Settings }
@@ -213,6 +214,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("audit", "", 403, "forbidden")
 	call("settings", "", 403, "forbidden")
 	call("settings", `{}`, 403, "forbidden")
+	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	call("session", "", 200, "reader")
 	call("password", `{"password":"reader-secret","newPassword":"replacement"}`, 200, "ok")
 	call("session", "", 401, "unauthorized")

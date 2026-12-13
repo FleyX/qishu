@@ -98,10 +98,12 @@ it("rechecks identity before retrying and evicts the previous account's queries"
   const previous = { username: "first", role: "admin" };
   const next = { username: "second", role: "admin" };
   client.setQueryData(["session"], previous);
+  client.setQueryData(["settings"], { revision: "old" });
   client.setQueryData(["operations", ""], ["old"]);
   const fetch = vi
     .fn()
     .mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce(Response.json({ data: previous }))
     .mockResolvedValueOnce(Response.json({ data: next }))
     .mockResolvedValueOnce(
       Response.json({ error: { code: "unauthorized" } }, { status: 401 }),
@@ -126,15 +128,18 @@ it("rechecks identity before retrying and evicts the previous account's queries"
     await vi.advanceTimersByTimeAsync(3000);
     expect(streams).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(3000);
+    expect(client.getQueryState(["settings"])?.isInvalidated).toBe(true);
+    streams[1].onerror();
+    await vi.advanceTimersByTimeAsync(3000);
     expect(client.getQueryData(["session"])).toEqual(next);
     expect(client.getQueryData(["operations", ""])).toBeUndefined();
-    expect(streams).toHaveLength(2);
-    streams[1].onerror();
+    expect(streams).toHaveLength(3);
+    streams[2].onerror();
     await vi.advanceTimersByTimeAsync(6000);
     expect(client.getQueryData(["session"])).toBeNull();
-    expect(streams).toHaveLength(2);
+    expect(streams).toHaveLength(3);
     expect(fetch.mock.calls.map((c) => c[0])).toEqual(
-      Array(3).fill("/api/session?observe=true"),
+      Array(4).fill("/api/session?observe=true"),
     );
   } finally {
     page.unmount();

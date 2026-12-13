@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onUnmounted } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import { ElButton, ElInput } from "element-plus";
@@ -14,6 +14,39 @@ type Settings =
 type Change = API["post"]["requestBody"]["content"]["application/json"];
 type Status =
   API["post"]["responses"][200]["content"]["application/json"]["data"];
+type Access = NonNullable<Settings["access"]>;
+type Pending = NonNullable<Settings["pending"]>;
+const accessKeys = ["listen", "trustedNetworks", "trustedProxies"] as const;
+function display(a?: Access) {
+  return {
+    listen: a?.listen ?? "",
+    trustedNetworks: a?.trustedNetworks.join(", ") ?? "",
+    trustedProxies: a?.trustedProxies.join(", ") ?? "",
+  };
+}
+function prefixes(s: string) {
+  return s.trim() ? s.trim().split(/[,\s]+/) : [];
+}
+function validAccess(a: Access) {
+  return (
+    typeof a?.listen === "string" &&
+    !!a.listen &&
+    [a.trustedNetworks, a.trustedProxies].every(
+      (list) => Array.isArray(list) && list.every((v) => typeof v === "string"),
+    )
+  );
+}
+function validPending(p: Pending) {
+  return (
+    !!p?.id &&
+    typeof p.id === "string" &&
+    Number.isInteger(p.seconds) &&
+    p.seconds >= 0 &&
+    p.seconds <= 120 &&
+    validAccess(p.access) &&
+    valid(p.policy)
+  );
+}
 type Policy = Settings["policy"];
 const fields = {
   failureLimit: 100,
@@ -32,12 +65,14 @@ const client = useQueryClient();
 const { data, error, isPending, isFetching, refetch } = useQuery({
   queryKey: ["settings"],
   gcTime: 0,
-  refetchOnReconnect: false,
+  refetchOnReconnect: true,
   retry: false,
   queryFn: async ({ signal }) => {
     const s = await request<Settings>("settings", { signal });
     if (
       !valid(s?.policy) ||
+      (s.access && !validAccess(s.access)) ||
+      (s.pending && !validPending(s.pending)) ||
       typeof s.revision !== "string" ||
       typeof s.writable !== "boolean" ||
       !Array.isArray(s.history) ||
@@ -45,7 +80,8 @@ const { data, error, isPending, isFetching, refetch } = useQuery({
         (v) =>
           typeof v.id !== "string" ||
           !Number.isSafeInteger(v.createdAt) ||
-          !valid(v.policy),
+          !valid(v.policy) ||
+          (v.access && !validAccess(v.access)),
       )
     )
       throw new Error();
@@ -60,10 +96,74 @@ const base = ref<Settings>(),
   confirmed = ref(false),
   busy = ref(false),
   notice = ref("");
+const access = ref(display());
+const proposed = computed<Access>(() => ({
+  listen: access.value.listen.trim(),
+  trustedNetworks: prefixes(access.value.trustedNetworks),
+  trustedProxies: prefixes(access.value.trustedProxies),
+}));
+const changed = computed(
+  () =>
+    !!data.value?.access &&
+    accessKeys.some(
+      (k) => display(proposed.value)[k] !== display(data.value?.access)[k],
+    ),
+);
+const strongTarget = computed(
+  () => restore.value || (changed.value ? proposed.value.listen : ""),
+);
+const pending = ref<Pending>();
+const seconds = ref(0);
+let timer: number | undefined;
+function show(p?: Pending) {
+  window.clearInterval(timer);
+  pending.value = p;
+  if (!p) return;
+  const end = Date.now() + 1000 * p.seconds;
+  seconds.value = p.seconds;
+  timer = window.setInterval(() => {
+    seconds.value = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    if (!seconds.value) window.clearInterval(timer);
+  }, 500);
+}
+onUnmounted(() => window.clearInterval(timer));
+const path = computed(() => {
+  const a = pending.value?.access;
+  if (!a) return "";
+  if (a.trustedProxies.length) return location.origin + "/settings";
+  const fromProxy = !!data.value?.access?.trustedProxies.length;
+  if (fromProxy && /^(?:0\.0\.0\.0|\[::\]):/.test(a.listen)) return "";
+  const addr = a.listen.replace(
+    /^(?:0\.0\.0\.0|\[::\]):/,
+    location.hostname + ":",
+  );
+  return (fromProxy ? "https:" : location.protocol) + "//" + addr + "/settings";
+});
+async function keep() {
+  if (!pending.value || busy.value || !seconds.value) return;
+  busy.value = true;
+  try {
+    const body: paths["/api/settings/confirm"]["post"]["requestBody"]["content"]["application/json"] =
+      { id: pending.value.id };
+    const result = await request<Status>("settings/confirm", await write(body));
+    if (result?.status !== "ok") throw new Error();
+    show();
+    base.value = undefined;
+    await refetch();
+    notice.value = "policySaved";
+    await client.invalidateQueries({ queryKey: ["session"] });
+  } catch (e) {
+    notice.value = reason(e);
+    await refetch();
+  } finally {
+    busy.value = false;
+  }
+}
 const conflict = computed(() => base.value?.revision !== data.value?.revision);
 const staleRestore = computed(() => !!restore.value && conflict.value);
 function reset() {
   base.value = data.value;
+  access.value = display(data.value?.access);
   draft.value = data.value && { ...data.value.policy };
   restore.value = "";
   notice.value = "";
@@ -77,16 +177,18 @@ function clear() {
 watch(
   data,
   () => {
+    show(data.value?.pending);
     if (!base.value) reset();
     else clear();
   },
   { immediate: true },
 );
-watch(draft, clear, { deep: true });
+watch([draft, access], clear, { deep: true });
 function select(v: Settings["history"][number]) {
   base.value = data.value;
   clear();
   restore.value = v.id;
+  access.value = display(v.access ?? data.value?.access);
   draft.value = { ...v.policy };
   notice.value = "";
 }
@@ -110,7 +212,11 @@ async function save() {
     !draft.value ||
     busy.value ||
     staleRestore.value ||
-    !confirmed.value
+    !confirmed.value ||
+    ((changed.value || restore.value) &&
+      (!strongTarget.value ||
+        target.value !== strongTarget.value ||
+        !password.value))
   )
     return;
   const body: Change = {
@@ -118,6 +224,13 @@ async function save() {
     confirmed: true,
     policy: draft.value,
     overwrite: conflict.value ? data.value.revision : undefined,
+    ...(changed.value
+      ? {
+          access: proposed.value,
+          confirmListen: proposed.value.listen,
+          password: password.value,
+        }
+      : {}),
     ...(restore.value
       ? {
           restore: restore.value,
@@ -131,6 +244,14 @@ async function save() {
   clear();
   try {
     const result = await request<Status>("settings", await write(body));
+    if (
+      result?.status === "pending" &&
+      result.pending &&
+      validPending(result.pending)
+    ) {
+      show(result.pending);
+      return;
+    }
     if (result?.status !== "ok") throw new Error();
     base.value = undefined;
     await refetch();
@@ -161,124 +282,186 @@ async function save() {
       t("refresh")
     }}</ElButton>
     <p v-if="isPending" role="status">{{ t("fetching") }}</p>
-    <p v-else-if="error" role="alert">{{ t(reason(error)) }}</p>
+    <p
+      v-else-if="
+        error && !(pending && error instanceof ApiError && error.status === 0)
+      "
+      role="alert"
+    >
+      {{ t(reason(error)) }}
+    </p>
     <template v-else-if="data && base && draft">
-      <p v-if="!data.writable" role="alert">{{ t("settings_readonly") }}</p>
-      <p v-else-if="staleRestore" role="alert">{{ t("previewAgain") }}</p>
-      <p v-else-if="conflict" role="alert">{{ t("settings_conflict") }}</p>
-      <p
-        v-if="notice && !(conflict && notice === 'settings_conflict')"
-        :role="notice === 'policySaved' ? 'status' : 'alert'"
-      >
-        {{ t(notice) }}
-      </p>
-      <form @submit.prevent="save">
-        <table>
+      <template v-if="pending">
+        <h3>{{ t("pendingAccess") }}</h3>
+        <p role="status">
+          {{ t(seconds ? "remainingAccess" : "expiredAccess", { seconds }) }}
+        </p>
+        <p v-if="pending.access.trustedProxies.length">{{ t("proxyPath") }}</p>
+        <a v-if="path" :href="path" target="_blank" rel="noopener noreferrer">{{
+          path
+        }}</a>
+        <p v-else>
+          {{
+            t("directPath", { port: pending.access.listen.split(":").at(-1) })
+          }}
+        </p>
+        <p v-for="k in accessKeys" :key="k">
+          {{ t(k) }} · {{ display(pending.access)[k] || t("defaultAccess") }}
+        </p>
+        <p v-for="k in keys" :key="k">{{ t(k) }} · {{ pending.policy[k] }}</p>
+        <ElButton
+          v-if="data.pending?.id === pending.id"
+          type="primary"
+          :disabled="!seconds || busy"
+          @click="keep"
+          >{{ t("confirmAccess") }}</ElButton
+        >
+        <p v-if="notice" role="alert">{{ t(notice) }}</p>
+      </template>
+      <template v-else>
+        <p v-if="!data.writable" role="alert">{{ t("settings_readonly") }}</p>
+        <p v-else-if="staleRestore" role="alert">{{ t("previewAgain") }}</p>
+        <p v-else-if="conflict" role="alert">{{ t("settings_conflict") }}</p>
+        <p
+          v-if="notice && !(conflict && notice === 'settings_conflict')"
+          :role="notice === 'policySaved' ? 'status' : 'alert'"
+        >
+          {{ t(notice) }}
+        </p>
+        <form @submit.prevent="save">
+          <table>
+            <thead>
+              <tr>
+                <th>{{ t("settings") }}</th>
+                <th>{{ t("baseline") }}</th>
+                <th>{{ t("latestPolicy") }}</th>
+                <th>{{ t("draftPolicy") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="k in keys" :key="k">
+                <th>
+                  <label :for="k">{{ t(k) }}</label>
+                </th>
+                <td>{{ base.policy[k] }}</td>
+                <td>{{ data.policy[k] }}</td>
+                <td>
+                  <ElInput
+                    :id="k"
+                    :model-value="draft[k]"
+                    type="number"
+                    required
+                    :min="1"
+                    :max="fields[k]"
+                    :disabled="busy || !data.writable || !!restore"
+                    @input="
+                      draft[k] = Number($event);
+                      notice = '';
+                    "
+                  />
+                </td>
+              </tr>
+              <template v-if="data.access"
+                ><tr v-for="k in accessKeys" :key="k">
+                  <th>
+                    <label :for="k">{{ t(k) }}</label>
+                  </th>
+                  <td>{{ display(base.access)[k] || t("defaultAccess") }}</td>
+                  <td>{{ display(data.access)[k] || t("defaultAccess") }}</td>
+                  <td>
+                    <ElInput
+                      :id="k"
+                      v-model="access[k]"
+                      :required="k === 'listen'"
+                      :disabled="busy || !data.writable || !!restore"
+                    />
+                  </td></tr
+              ></template>
+            </tbody>
+          </table>
+          <template v-if="data.writable && !staleRestore">
+            <p>{{ t("policyImpact") }}</p>
+            <p v-if="data.access">{{ t("accessImpact") }}</p>
+            <div v-if="restore || changed" class="strong">
+              <ElInput
+                v-model="target"
+                required
+                :disabled="busy"
+                autocomplete="off"
+                :aria-label="
+                  t(restore ? 'versionCheck' : 'listenCheck', {
+                    id: strongTarget,
+                  })
+                "
+                ><template #prepend>{{
+                  t(restore ? "versionCheck" : "listenCheck", {
+                    id: strongTarget,
+                  })
+                }}</template></ElInput
+              >
+              <ElInput
+                v-model="password"
+                required
+                :disabled="busy"
+                type="password"
+                autocomplete="current-password"
+                :placeholder="t('password')"
+                :aria-label="t('password')"
+              />
+            </div>
+            <label
+              ><input
+                v-model="confirmed"
+                type="checkbox"
+                required
+                :disabled="busy"
+              />{{ t(conflict ? "overwritePolicy" : "confirm") }}</label
+            >
+            <ElButton
+              type="primary"
+              native-type="submit"
+              :loading="busy"
+              :disabled="
+                isFetching ||
+                !confirmed ||
+                !valid(draft) ||
+                ((!!restore || changed) &&
+                  (!strongTarget || target !== strongTarget || !password))
+              "
+              >{{ t(restore ? "restoreSettings" : "savePolicy") }}</ElButton
+            >
+          </template>
+          <ElButton :disabled="busy" @click="reset">{{
+            t("discardPolicy")
+          }}</ElButton>
+        </form>
+        <h3>{{ t("policyHistory") }}</h3>
+        <p v-if="!data.history.length">{{ t("empty") }}</p>
+        <table v-else>
           <thead>
             <tr>
-              <th>{{ t("settings") }}</th>
-              <th>{{ t("baseline") }}</th>
-              <th>{{ t("latestPolicy") }}</th>
-              <th>{{ t("draftPolicy") }}</th>
+              <th>{{ t("time") }}</th>
+              <th v-for="k in keys" :key="k">{{ t(k) }}</th>
+              <th>{{ t("operation") }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="k in keys" :key="k">
-              <th>
-                <label :for="k">{{ t(k) }}</label>
-              </th>
-              <td>{{ base.policy[k] }}</td>
-              <td>{{ data.policy[k] }}</td>
+            <tr v-for="v in data.history" :key="v.id">
               <td>
-                <ElInput
-                  :id="k"
-                  :model-value="draft[k]"
-                  type="number"
-                  required
-                  :min="1"
-                  :max="fields[k]"
-                  :disabled="busy || !data.writable || !!restore"
-                  @input="
-                    draft[k] = Number($event);
-                    notice = '';
-                  "
-                />
+                {{ new Date(v.createdAt).toLocaleString(locale) }} · {{ v.id }}
+              </td>
+              <td v-for="k in keys" :key="k">{{ v.policy[k] }}</td>
+              <td>
+                <ElButton
+                  :disabled="busy || !data.writable"
+                  @click="select(v)"
+                  >{{ t("previewPolicy") }}</ElButton
+                >
               </td>
             </tr>
           </tbody>
         </table>
-        <template v-if="data.writable && !staleRestore">
-          <p>{{ t("policyImpact") }}</p>
-          <div v-if="restore" class="strong">
-            <ElInput
-              v-model="target"
-              required
-              :disabled="busy"
-              autocomplete="off"
-              :aria-label="t('versionCheck', { id: restore })"
-              ><template #prepend>{{
-                t("versionCheck", { id: restore })
-              }}</template></ElInput
-            >
-            <ElInput
-              v-model="password"
-              required
-              :disabled="busy"
-              type="password"
-              autocomplete="current-password"
-              :placeholder="t('password')"
-              :aria-label="t('password')"
-            />
-          </div>
-          <label
-            ><input
-              v-model="confirmed"
-              type="checkbox"
-              required
-              :disabled="busy"
-            />{{ t(conflict ? "overwritePolicy" : "confirm") }}</label
-          >
-          <ElButton
-            type="primary"
-            native-type="submit"
-            :loading="busy"
-            :disabled="
-              isFetching ||
-              !confirmed ||
-              !valid(draft) ||
-              (!!restore && (target !== restore || !password))
-            "
-            >{{ t(restore ? "restoreSettings" : "savePolicy") }}</ElButton
-          >
-        </template>
-        <ElButton :disabled="busy" @click="reset">{{
-          t("discardPolicy")
-        }}</ElButton>
-      </form>
-      <h3>{{ t("policyHistory") }}</h3>
-      <p v-if="!data.history.length">{{ t("empty") }}</p>
-      <table v-else>
-        <thead>
-          <tr>
-            <th>{{ t("time") }}</th>
-            <th v-for="k in keys" :key="k">{{ t(k) }}</th>
-            <th>{{ t("operation") }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="v in data.history" :key="v.id">
-            <td>
-              {{ new Date(v.createdAt).toLocaleString(locale) }} · {{ v.id }}
-            </td>
-            <td v-for="k in keys" :key="k">{{ v.policy[k] }}</td>
-            <td>
-              <ElButton :disabled="busy || !data.writable" @click="select(v)">{{
-                t("previewPolicy")
-              }}</ElButton>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      </template>
     </template>
   </section>
 </template>
@@ -294,6 +477,7 @@ table {
 }
 th,
 td {
+  overflow-wrap: anywhere;
   text-align: left;
   border-bottom: 1px solid var(--el-border-color-lighter);
   padding: 8px;

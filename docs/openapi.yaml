@@ -341,15 +341,31 @@ paths:
                     properties:
                       revision: { type: string }
                       writable: { type: boolean }
-                      policy: &policy
+                      access: &access
                         type: object
                         additionalProperties: false
-                        required: [idleSeconds, lifetimeSeconds, failureLimit, historyLimit]
+                        required: [listen, trustedNetworks, trustedProxies]
                         properties:
-                          idleSeconds: { type: integer, minimum: 1, maximum: 31536000 }
-                          lifetimeSeconds: { type: integer, minimum: 1, maximum: 31536000 }
-                          failureLimit: { type: integer, minimum: 1, maximum: 100 }
-                          historyLimit: { type: integer, minimum: 1, maximum: 100 }
+                          listen: { type: string }
+                          trustedNetworks: { type: array, items: { type: string } }
+                          trustedProxies: { type: array, items: { type: string } }
+                      pending: &pending
+                        type: object
+                        required: [id, seconds, access, policy]
+                        properties:
+                          id: { type: string }
+                          seconds: { type: integer }
+                          access: *access
+                          policy: &policy
+                            type: object
+                            additionalProperties: false
+                            required: [idleSeconds, lifetimeSeconds, failureLimit, historyLimit]
+                            properties:
+                              idleSeconds: { type: integer, minimum: 1, maximum: 31536000 }
+                              lifetimeSeconds: { type: integer, minimum: 1, maximum: 31536000 }
+                              failureLimit: { type: integer, minimum: 1, maximum: 100 }
+                              historyLimit: { type: integer, minimum: 1, maximum: 100 }
+                      policy: *policy
                       history:
                         type: array
                         items:
@@ -359,6 +375,7 @@ paths:
                             id: { type: string }
                             createdAt: { type: integer, description: Unix 毫秒 }
                             policy: *policy
+                            access: *access
         '401': *error
         '403': *error
         '503': *error
@@ -379,17 +396,53 @@ paths:
                 confirmed: { type: boolean }
                 overwrite: { type: string }
                 policy: *policy
+                access: *access
+                confirmListen: { type: string }
                 restore: { type: string }
                 confirmVersion: { type: string }
                 password: { type: string, format: password }
       responses:
-        '200': *ok
+        '200':
+          description: 已保存或访问配置待确认
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status]
+                    properties:
+                      status: { type: string, enum: [ok, pending] }
+                      pending: *pending
         '400': *error
         '401': *error
         '403': *error
         '404': *error
         '409': *error
         '429': *error
+        '503': *error
+  /api/settings/confirm:
+    post:
+      security: *session
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id]
+              properties:
+                id: { type: string }
+      responses:
+        '200': *ok
+        '400': *error
+        '401': *error
+        '403': *error
+        '409': *error
         '503': *error
 components:
   securitySchemes:

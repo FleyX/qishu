@@ -46,7 +46,7 @@ func TestSettings(t *testing.T) {
 	}
 	save := func(m SettingsChange, want error) {
 		t.Helper()
-		if err := s.SaveSettings(ctx, token, "ip", m); err != want {
+		if _, err := s.SaveSettings(ctx, token, "ip", m); err != want {
 			t.Fatalf("got %v want %v", err, want)
 		}
 	}
@@ -63,7 +63,7 @@ func TestSettings(t *testing.T) {
 	m.Overwrite = get().Revision
 	results := make(chan error, 2)
 	for range 2 {
-		go func() { results <- s.SaveSettings(ctx, token, "ip", m) }()
+		go func() { _, err := s.SaveSettings(ctx, token, "ip", m); results <- err }()
 	}
 	first, second := <-results, <-results
 	if !(first == nil && second == config.Conflict || first == config.Conflict && second == nil) {
@@ -124,5 +124,26 @@ func TestSettings(t *testing.T) {
 	*now = now.Add(5 * time.Second)
 	if _, err = s.Current(ctx, token); err != Unauthorized {
 		t.Fatal("revived", err)
+	}
+}
+
+func TestSettingsRefreshDoesNotExtendIdle(t *testing.T) {
+	s, now := fixture(t)
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	s.policy.DataDir = dir
+	t.Setenv("QISHU_MODE", "mock")
+	t.Setenv("QISHU_CONFIG", "")
+	t.Setenv("QISHU_DATA_DIR", dir)
+	token := signedIn(t, s, "test")
+	*now = now.Add(119 * time.Minute)
+	if _, err := s.Settings(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Minute)
+	if _, err := s.Settings(t.Context(), token); err != Unauthorized {
+		t.Fatal("refresh extended idle timeout", err)
 	}
 }

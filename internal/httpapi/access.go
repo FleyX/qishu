@@ -70,3 +70,10 @@ func Access(c config.Config, next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+func DirectAllowed(c config.Config, ip netip.Addr) bool {
+	if c.Mode == "mock" {
+		return ip.IsLoopback()
+	}
+	return len(c.TrustedProxies) == 0 && allowed(c.TrustedNetworks, ip)
+}

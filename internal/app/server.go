@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"log/slog"
 	"net"
@@ -15,6 +17,8 @@ import (
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/environment"
 	"qishu/web"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -49,6 +53,35 @@ func Serve(ctx context.Context, c config.Config) error {
 	return serve(ctx, c, l, service)
 }
 
+type endpoint struct {
+	server      *http.Server
+	listener    net.Listener
+	retired     atomic.Bool
+	stopStreams context.CancelFunc
+	draining    *sync.WaitGroup
+	exiting     context.Context
+}
+
+// 切换时先关闭监听，允许正在提交配置的请求送回响应。旧连接不再受理新请求。
+func (e *endpoint) retire() {
+	if e == nil || e.retired.Swap(true) {
+		return
+	}
+	e.stopStreams()
+	e.listener.Close()
+	e.draining.Add(1)
+	go func() {
+		defer e.draining.Done()
+		// 候选和回退可能各等待 7.75 秒重试和 2 秒探测，不能提前截断提交响应。
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+		defer context.AfterFunc(e.exiting, func() { time.AfterFunc(5*time.Second, cancel) })()
+		defer cancel()
+		if e.server.Shutdown(ctx) != nil {
+			e.server.Close()
+		}
+	}()
+}
+
 func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.Service) error {
 	defer l.Close()
 	if service != nil {
@@ -57,37 +90,140 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		}
 		defer service.StopScans()
 	}
-	s := &http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, Addr: c.Listen, Handler: httpapi.Access(c, httpapi.New(web.Assets(), service, environment.New(c.Mode))), ReadTimeout: 10 * time.Second, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second}
-	if c.Mode == "native" && len(c.TrustedProxies) == 0 {
-		cert, err := certificate(c.DataDir, l.Addr().(*net.TCPAddr).IP)
-		if err != nil {
-			return err
+	handler := httpapi.New(web.Assets(), service, environment.New(c.Mode))
+	failed := make(chan error, 1)
+	var active *endpoint
+	var draining sync.WaitGroup
+	defer draining.Wait()
+	exiting, exit := context.WithCancel(context.Background())
+	defer exit()
+	start := func(c config.Config, l net.Listener, id string) error {
+		streams, stop := context.WithCancel(ctx)
+		e := &endpoint{listener: l, stopStreams: stop, draining: &draining, exiting: exiting}
+		next := httpapi.Access(c, handler)
+		proof := rand.Text()
+		ready := make(chan struct{})
+		defer close(ready)
+		s := &http.Server{ReadTimeout: 10 * time.Second, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second,
+			BaseContext: func(net.Listener) context.Context { return auth.Listener(ctx, id) },
+			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api/health" {
+					<-ready
+				}
+				if e.retired.Load() {
+					w.Header().Set("Connection", "close")
+					w.WriteHeader(503)
+					return
+				}
+				if r.URL.Path == "/api/health" {
+					w.Header().Set("X-Qishu-Instance", proof)
+				}
+				// 旧订阅立即结束，提交请求仍可返回待确认信息。
+				if r.URL.Path == "/api/events" {
+					stream, cancel := context.WithCancel(r.Context())
+					defer cancel()
+					defer context.AfterFunc(streams, cancel)()
+					r = r.WithContext(stream)
+				}
+				next.ServeHTTP(w, r)
+			})}
+		e.server = s
+		if c.Mode == "native" && len(c.TrustedProxies) == 0 {
+			cert, err := certificate(c.DataDir, l.Addr().(*net.TCPAddr).IP)
+			if err != nil {
+				stop()
+				l.Close()
+				return err
+			}
+			s.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 		}
-		s.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	}
-	result := make(chan error, 1)
-	go func() {
-		if s.TLSConfig != nil {
-			result <- s.ServeTLS(l, "", "")
-			return
-		}
-		result <- s.Serve(l)
-	}()
-	slog.Info("starting web", "listen", c.Listen, "mode", c.Mode)
-	select {
-	case err := <-result:
-		return err
-	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := s.Shutdown(shutdown); err != nil {
-			return err
-		}
-		if err := <-result; !errors.Is(err, http.ErrServerClosed) {
-			return err
+		switching := active != nil
+		active = e
+		go func() {
+			var err error
+			if s.TLSConfig != nil {
+				err = s.ServeTLS(l, "", "")
+			} else {
+				err = s.Serve(l)
+			}
+			if !e.retired.Load() {
+				select {
+				case failed <- err:
+				default:
+				}
+			}
+		}()
+		if switching {
+			if err := e.probe(c, proof); err != nil {
+				e.retire()
+				return err
+			}
 		}
 		return nil
 	}
+	if service != nil {
+		service.SwitchAccess = func(next config.Config, id string) error {
+			active.retire()
+			l, err := listen(ctx, next.Listen, (&net.ListenConfig{}).Listen, 250*time.Millisecond)
+			if err == nil {
+				err = start(next, l, id)
+			}
+			if err != nil && id == "" {
+				select {
+				case failed <- config.Recovery:
+				default:
+				}
+			}
+			return err
+		}
+	}
+	if err := start(c, l, ""); err != nil {
+		return err
+	}
+	slog.Info("starting web", "listen", c.Listen, "mode", c.Mode)
+	var err error
+	select {
+	case err = <-failed:
+	case <-ctx.Done():
+	}
+	if service != nil {
+		service.StopSettings()
+	}
+	active.retire()
+	return err
+}
+
+// 复核本实例的真实 TCP、TLS 和 HTTP 响应。代理后端或排除本机的策略必须仍拒绝本机直连。
+func (e *endpoint) probe(c config.Config, proof string) error {
+	addr := *e.listener.Addr().(*net.TCPAddr)
+	if addr.IP.IsUnspecified() {
+		addr.IP = net.IPv6loopback
+		if e.listener.Addr().(*net.TCPAddr).IP.To4() != nil {
+			addr.IP = net.IPv4(127, 0, 0, 1)
+		}
+	}
+	scheme := "http"
+	tr := &http.Transport{DisableKeepAlives: true}
+	if tc := e.server.TLSConfig; tc != nil {
+		scheme = "https"
+		pool := x509.NewCertPool()
+		pool.AddCert(tc.Certificates[0].Leaf)
+		tr.TLSClientConfig = &tls.Config{RootCAs: pool, ServerName: "localhost", MinVersion: tls.VersionTLS12}
+	}
+	client := http.Client{Transport: tr, Timeout: 2 * time.Second}
+	resp, err := client.Get(scheme + "://" + addr.String() + "/api/health")
+	if err != nil {
+		return config.Recovery
+	}
+	defer resp.Body.Close()
+	want := 200
+	if !httpapi.DirectAllowed(c, addr.AddrPort().Addr().Unmap()) {
+		want = 403
+	}
+	if resp.Header.Get("X-Qishu-Instance") != proof || resp.StatusCode != want {
+		return config.Recovery
+	}
+	return nil
 }
 
 // 数据库仅在打开时锁目录。Web 另锁固定文件，退出只关闭，避免重建文件绕过仍在持有的锁。

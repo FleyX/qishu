@@ -136,6 +136,26 @@ export const i18n = createI18n({
       settings: "面板设置",
       restoreSettings: "恢复设置",
       settingsHistory: "更新策略历史",
+      listen: "监听 IP 与端口",
+      trustedNetworks: "可信客户端网段",
+      trustedProxies: "可信代理（终止 HTTPS）",
+      defaultAccess: "默认",
+      listenCheck: "输入监听地址 {id}",
+      directPath:
+        "请用面板主机的实际 IP 直连 https://IP:{port}/settings，原代理地址不再适用。",
+      pendingAccess: "访问配置待确认",
+      remainingAccess:
+        "剩余 {seconds} 秒。请从新路径打开设置，必要时重新登录，确认后才会保存。",
+      expiredAccess: "确认时间已到。请通过原路径重新访问，检查审计。",
+      proxyPath:
+        "请从已配置的 HTTPS 反代入口打开设置。下方沿用当前外部地址，入口有变化时请改用新网址。",
+      testAccess: "验证访问配置",
+      testRestore: "验证历史访问配置",
+      confirmAccess: "确认新路径并保存",
+      rollbackAccess: "回退访问配置",
+      repairAccess: "本机修复访问配置",
+      accessImpact:
+        "网段用逗号分隔，留空恢复默认范围。原生模式默认直连 HTTPS，填写代理后仅允许可信代理转发到隔离 HTTP 后端。切换会中断连接，120 秒内未从新路径确认将回退。请先核对证书、代理和防火墙。",
       previewAgain: "配置或历史已变化。请重新预览可用版本并核对策略。",
       settings_conflict: "配置已变化。请核对最新值，选择放弃草稿或确认覆盖。",
       settings_readonly:
@@ -300,6 +320,27 @@ export const i18n = createI18n({
       settings: "Panel settings",
       restoreSettings: "Restore settings",
       settingsHistory: "Update policy history",
+      listen: "Listen IP and port",
+      trustedNetworks: "Trusted client networks",
+      trustedProxies: "Trusted HTTPS proxies",
+      defaultAccess: "Default",
+      listenCheck: "Retype listener {id}",
+      directPath:
+        "Use the panel host IP at https://IP:{port}/settings. The previous proxy URL no longer applies.",
+      pendingAccess: "Access confirmation pending",
+      remainingAccess:
+        "{seconds} seconds left. Open settings via the new path and sign in if needed to confirm before saving.",
+      expiredAccess:
+        "Time is up. Reopen the previous address and check the audit log.",
+      proxyPath:
+        "Use the HTTPS proxy URL. The link assumes the same public origin. Use the new URL if it changed.",
+      testAccess: "Test access",
+      testRestore: "Test historical access",
+      confirmAccess: "Confirm this path and save",
+      rollbackAccess: "Roll back access",
+      repairAccess: "Repair access locally",
+      accessImpact:
+        "Separate CIDRs with commas. Leave blank for defaults. Native mode uses direct HTTPS unless trusted proxies terminate TLS for an isolated HTTP backend. Connections will drop. Confirm via the new path within 120 seconds or changes revert. Check certificates, proxies and firewall first.",
       previewAgain:
         "Configuration or history changed. Preview an available version again and verify its policy.",
       settings_conflict:

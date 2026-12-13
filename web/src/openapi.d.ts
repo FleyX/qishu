@@ -1234,6 +1234,26 @@ export interface paths {
                             data: {
                                 revision: string;
                                 writable: boolean;
+                                access?: {
+                                    listen: string;
+                                    trustedNetworks: string[];
+                                    trustedProxies: string[];
+                                };
+                                pending?: {
+                                    id: string;
+                                    seconds: number;
+                                    access: {
+                                        listen: string;
+                                        trustedNetworks: string[];
+                                        trustedProxies: string[];
+                                    };
+                                    policy: {
+                                        idleSeconds: number;
+                                        lifetimeSeconds: number;
+                                        failureLimit: number;
+                                        historyLimit: number;
+                                    };
+                                };
                                 policy: {
                                     idleSeconds: number;
                                     lifetimeSeconds: number;
@@ -1249,6 +1269,11 @@ export interface paths {
                                         lifetimeSeconds: number;
                                         failureLimit: number;
                                         historyLimit: number;
+                                    };
+                                    access?: {
+                                        listen: string;
+                                        trustedNetworks: string[];
+                                        trustedProxies: string[];
                                     };
                                 }[];
                             };
@@ -1322,6 +1347,12 @@ export interface paths {
                             failureLimit: number;
                             historyLimit: number;
                         };
+                        access?: {
+                            listen: string;
+                            trustedNetworks: string[];
+                            trustedProxies: string[];
+                        };
+                        confirmListen?: string;
                         restore?: string;
                         confirmVersion?: string;
                         /** Format: password */
@@ -1330,7 +1361,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description 成功 */
+                /** @description 已保存或访问配置待确认 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1339,7 +1370,22 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                status: "ok";
+                                status: "ok" | "pending";
+                                pending?: {
+                                    id: string;
+                                    seconds: number;
+                                    access: {
+                                        listen: string;
+                                        trustedNetworks: string[];
+                                        trustedProxies: string[];
+                                    };
+                                    policy: {
+                                        idleSeconds: number;
+                                        lifetimeSeconds: number;
+                                        failureLimit: number;
+                                        historyLimit: number;
+                                    };
+                                };
                             };
                         };
                     };
@@ -1416,6 +1462,125 @@ export interface paths {
                 };
                 /** @description 请求失败 */
                 429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    Origin: string;
+                    "X-CSRF-Token": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        id: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 成功 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                status: "ok";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

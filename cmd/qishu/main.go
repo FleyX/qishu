@@ -22,6 +22,13 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 2 && args[0] == "access-repair" {
+		c, err := config.Load()
+		if err != nil {
+			return err
+		}
+		return app.RepairAccess(context.Background(), c, args[1])
+	}
 	if len(args) == 2 && (args[0] == "admin-init" || args[0] == "admin-reset") {
 		return admin(args[1], args[0] == "admin-reset")
 	}
@@ -63,5 +70,5 @@ func run(args []string) error {
 			return app.Serve(ctx, c)
 		}
 	}
-	return fmt.Errorf("usage: qishu serve|helper|doctor|db-check|version|admin-init USER|admin-reset USER")
+	return fmt.Errorf("usage: qishu access-repair PORT|serve|helper|doctor|db-check|version|admin-init USER|admin-reset USER")
 }

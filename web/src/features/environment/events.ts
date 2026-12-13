@@ -52,6 +52,9 @@ export function useEvents(
             return;
           }
           connect();
+          // 同一入口切换监听也会断开事件流，补取待确认状态，保留正在编辑的草稿。
+          if (current.role === "admin")
+            await client.invalidateQueries({ queryKey: ["settings"] });
         } catch (e) {
           if (controller.signal.aborted) return;
           if (e instanceof ApiError && e.status === 401) {

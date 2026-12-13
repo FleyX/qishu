@@ -185,6 +185,21 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 			}
 			respond(w, 200, map[string]any{"data": data})
 			return
+		case r.URL.Path == "/api/settings/confirm":
+			var m struct {
+				ID string `json:"id"`
+			}
+			if !credentials(r, &m) {
+				s.Reject(ctx, token, auth.Invalid)
+				authError(w, auth.Invalid)
+				return
+			}
+			if err = s.ConfirmAccess(ctx, token, m.ID); err != nil {
+				authError(w, err)
+				return
+			}
+			ok("status", "ok")
+			return
 		case r.URL.Path == "/api/settings":
 			var m auth.SettingsChange
 			if !credentials(r, &m) {
@@ -192,7 +207,12 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 				authError(w, auth.Invalid)
 				return
 			}
-			if err = s.SaveSettings(ctx, token, source, m); err != nil {
+			pending, err := s.SaveSettings(ctx, token, source, m)
+			if pending != nil {
+				respond(w, 200, map[string]any{"data": map[string]any{"status": "pending", "pending": pending}})
+				return
+			}
+			if err != nil {
 				authError(w, err)
 				return
 			}
@@ -265,6 +285,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner) {
 	r.Get("/api/audit", handler)
 	r.Get("/api/settings", handler)
 	r.Post("/api/settings", handler)
+	r.Post("/api/settings/confirm", handler)
 	r.Get("/api/csrf", handler)
 	r.Get("/api/session", handler)
 	r.Post("/api/session", handler)

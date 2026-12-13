@@ -40,12 +40,15 @@ func (p Policy) apply(c Config) Config {
 }
 
 type Version struct {
-	ID        string `json:"id"`
-	CreatedAt int64  `json:"createdAt"`
-	Policy    Policy `json:"policy"`
+	Access    *Access `json:"access,omitempty"`
+	ID        string  `json:"id"`
+	CreatedAt int64   `json:"createdAt"`
+	Policy    Policy  `json:"policy"`
 }
 
 type Settings struct {
+	Access                 *Access   `json:"access,omitempty"`
+	Pending                *Pending  `json:"pending,omitempty"`
 	Revision               string    `json:"revision"`
 	Writable               bool      `json:"writable"`
 	Policy                 Policy    `json:"policy"`
@@ -76,7 +79,7 @@ func writable(path string) bool {
 func absent(path string) bool { _, err := os.Lstat(path); return os.IsNotExist(err) }
 
 func (c Config) Settings() (Settings, error) {
-	s := Settings{Policy: c.Policy(), History: []Version{}}
+	s := Settings{Access: c.Access(), Policy: c.Policy(), History: []Version{}}
 	if c.DataDir == "" || checkDataDir(c.DataDir, os.Getuid()) != nil {
 		return s, Recovery
 	}
@@ -94,6 +97,11 @@ func (c Config) Settings() (Settings, error) {
 		for _, v := range s.History {
 			if !versionID.MatchString(v.ID) || ids[v.ID] || v.CreatedAt <= 0 || v.Policy.apply(c).validate() != nil {
 				return s, Recovery
+			}
+			if v.Access != nil {
+				if _, err := v.Access.Candidate(c); err == InvalidPolicy {
+					return s, Recovery
+				}
 			}
 			ids[v.ID] = true
 		}
@@ -155,27 +163,7 @@ func replace(path string, old, data []byte) (bool, error) {
 
 // 调用方持有写锁。仅在文件重载核对通过后提交会话与审计事务。
 func (s Settings) Save(c Config, p Policy, commit func(Config) error) error {
-	if !s.Writable {
-		return ReadOnly
-	}
-	if p.apply(c).validate() != nil {
-		return InvalidPolicy
-	}
-	var fields map[string]any
-	if json.Unmarshal(s.raw, &fields) != nil {
-		return ReadOnly
-	}
-	fields["idleSeconds"], fields["lifetimeSeconds"], fields["failureLimit"], fields["historyLimit"] = p.IdleSeconds, p.LifetimeSeconds, p.FailureLimit, p.HistoryLimit
-	next, err := json.Marshal(fields, json.Deterministic(true))
-	if err != nil {
-		return InvalidPolicy
-	}
-	candidate, err := loadFrom(os.Getuid(), os.Geteuid(), func(string, int) ([]byte, error) { return next, nil })
-	if err != nil || !same(candidate, p.apply(c)) || len(next) > 64<<10 {
-		return InvalidPolicy
-	}
-	versions := append([]Version{{rand.Text()[:10], time.Now().UnixMilli(), s.Policy}}, s.History...)
-	history, err := json.Marshal(versions[:min(len(versions), p.HistoryLimit)])
+	next, history, err := s.prepare(c, p)
 	if err != nil {
 		return err
 	}
@@ -190,7 +178,7 @@ func (s Settings) Save(c Config, p Policy, commit func(Config) error) error {
 	if changed && err == nil {
 		var actual Config
 		actual, err = Load()
-		if err == nil && (!same(actual, candidate) || !matches(s.path, next)) {
+		if err == nil && (!same(actual, p.apply(c)) || !matches(s.path, next)) {
 			err = Conflict
 		}
 		if err == nil {
@@ -223,4 +211,47 @@ func same(a, b Config) bool {
 
 func sameAccess(a, b Config) bool {
 	return a.DataDir == b.DataDir && a.Mode == b.Mode && a.Listen == b.Listen && slices.Equal(a.TrustedNetworks, b.TrustedNetworks) && slices.Equal(a.TrustedProxies, b.TrustedProxies)
+}
+
+func (s Settings) Validate(c Config, p Policy) error {
+	_, _, err := s.prepare(c, p)
+	return err
+}
+func (s Settings) prepare(c Config, p Policy) ([]byte, []byte, error) {
+	if !s.Writable {
+		return nil, nil, ReadOnly
+	}
+	if p.apply(c).validate() != nil {
+		return nil, nil, InvalidPolicy
+	}
+	var fields map[string]any
+	if json.Unmarshal(s.raw, &fields) != nil {
+		return nil, nil, ReadOnly
+	}
+	fields["idleSeconds"], fields["lifetimeSeconds"], fields["failureLimit"], fields["historyLimit"] = p.IdleSeconds, p.LifetimeSeconds, p.FailureLimit, p.HistoryLimit
+	if !s.Access.Equal(c.Access()) {
+		fields["listen"] = c.Listen
+		delete(fields, "trustedNetworks")
+		delete(fields, "trustedProxies")
+		if c.TrustedNetworks != nil {
+			fields["trustedNetworks"] = c.TrustedNetworks
+		}
+		if c.TrustedProxies != nil {
+			fields["trustedProxies"] = c.TrustedProxies
+		}
+	}
+	next, err := json.Marshal(fields, json.Deterministic(true))
+	if err != nil {
+		return nil, nil, InvalidPolicy
+	}
+	candidate, err := loadFrom(os.Getuid(), os.Geteuid(), func(string, int) ([]byte, error) { return next, nil })
+	if err != nil || !same(candidate, p.apply(c)) || len(next) > 64<<10 {
+		return nil, nil, InvalidPolicy
+	}
+	versions := append([]Version{{s.Access, rand.Text()[:10], time.Now().UnixMilli(), s.Policy}}, s.History...)
+	history, err := json.Marshal(versions[:min(len(versions), p.HistoryLimit)])
+	if err != nil || len(history) > 64<<10 {
+		return nil, nil, InvalidPolicy
+	}
+	return next, history, nil
 }

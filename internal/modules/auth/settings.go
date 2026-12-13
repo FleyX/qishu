@@ -2,12 +2,15 @@ package auth
 
 import (
 	"context"
+	"database/sql"
 	"qishu/internal/config"
 	"qishu/internal/database/schema"
 	"slices"
 )
 
 type SettingsChange struct {
+	Access         *config.Access `json:"access"`
+	ConfirmListen  string         `json:"confirmListen"`
 	Revision       string         `json:"revision"`
 	Overwrite      string         `json:"overwrite"`
 	Confirmed      bool           `json:"confirmed"`
@@ -20,92 +23,128 @@ type SettingsChange struct {
 func (s *Service) Settings(ctx context.Context, token string) (out config.Settings, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err = s.adminTx(ctx, token, event{"?", "settings", "-"}, true, func(*schema.Queries) error {
+	err = s.adminTx(ctx, token, event{"?", "settings", "-"}, false, func(*schema.Queries) error {
 		out, err = s.policy.Settings()
+		if s.trial != nil {
+			out.Writable = false
+			out.Pending = s.trial.status()
+		}
 		return err
 	})
 	return
 }
 
-func (s *Service) SaveSettings(ctx context.Context, token, source string, m SettingsChange) (err error) {
+func (s *Service) SaveSettings(ctx context.Context, token, source string, m SettingsChange) (pending *config.Pending, err error) {
 	e := event{"?", "settings", "policy"}
+	if m.Access != nil {
+		e.action = "testAccess"
+		e.target = "access"
+	}
 	defer s.failed(ctx, &e, &err)
 	a, err := s.account(ctx, schema.New(s.db), token)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	e.actor = a.Username
 	if a.Role != "admin" {
-		return Forbidden
+		return nil, Forbidden
 	}
 	if m.Policy == nil || m.Revision == "" {
-		return Invalid
+		return nil, Invalid
 	}
 	if !m.Confirmed {
-		return Confirmation
+		return nil, Confirmation
 	}
-	if m.Restore != "" {
-		e.action = "restoreSettings"
-		if m.ConfirmVersion != m.Restore || m.Password == "" {
-			return Confirmation
+	if m.Restore != "" || m.Access != nil {
+		if m.Restore != "" {
+			e.action = "restoreSettings"
+			if m.ConfirmVersion != m.Restore || m.Password == "" {
+				return nil, Confirmation
+			}
+		} else if m.ConfirmListen != m.Access.Listen || m.Password == "" {
+			return nil, Confirmation
 		}
 		checked, err := s.verify(ctx, a.Username, m.Password, source)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if checked != a {
-			return Unauthorized
+			return nil, Unauthorized
 		}
 	}
 	// 与登录签发、限流及其他设置写入共用锁，先取锁再开事务。
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed || s.trial != nil {
+		return nil, config.Conflict
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 	q := schema.New(tx)
 	current, err := s.account(ctx, q, token)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if current != a {
-		return Unauthorized
+		return nil, Unauthorized
 	}
 	snapshot, err := s.policy.Settings()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !snapshot.Writable {
-		return config.ReadOnly
+		return nil, config.ReadOnly
 	}
 	expected := m.Revision
 	if m.Overwrite != "" {
 		if m.Restore != "" {
-			return config.Conflict
+			return nil, config.Conflict
 		}
 		expected = m.Overwrite
 	}
 	if expected != snapshot.Revision {
-		return config.Conflict
+		return nil, config.Conflict
 	}
 	if m.Restore != "" {
 		if !slices.ContainsFunc(snapshot.History, func(v config.Version) bool {
-			return v.ID == m.Restore && v.Policy == *m.Policy
+			if v.ID != m.Restore || v.Policy != *m.Policy {
+				return false
+			}
+			if v.Access.Equal(snapshot.Access) {
+				return m.Access == nil || m.Access.Equal(v.Access)
+			}
+			return v.Access.Equal(m.Access)
 		}) {
-			return config.Conflict
+			return nil, config.Conflict
 		}
 		e.target = m.Restore
 	}
-	return snapshot.Save(s.policy, *m.Policy, func(actual config.Config) error {
+	if m.Access != nil && !m.Access.Equal(snapshot.Access) {
+		if m.Restore != "" {
+			e.action = "testRestore"
+		}
+		err = s.startTrial(ctx, tx, snapshot, m, e)
+		if err != nil {
+			return nil, err
+		}
+		return s.trial.status(), nil
+	}
+	return nil, s.persist(ctx, tx, snapshot, s.policy, *m.Policy, &e)
+}
+
+func (s *Service) persist(ctx context.Context, tx *sql.Tx, snapshot config.Settings, c config.Config, p config.Policy, e *event) error {
+	q := schema.New(tx)
+	return snapshot.Save(c, p, func(actual config.Config) error {
 		if err := q.TightenSessions(ctx, limits(actual)); err != nil {
 			return err
 		}
 		if err := q.Prune(ctx, s.now().UnixNano()); err != nil {
 			return err
 		}
-		if err := s.record(ctx, q, e, "success"); err != nil {
+		if err := s.record(ctx, q, *e, "success"); err != nil {
 			return err
 		}
 		if err := tx.Commit(); err != nil {

@@ -153,3 +153,128 @@ it.each(["changed", "deleted"])(
     }
   },
 );
+
+it("requires L3, shows the new URL and confirms only after reading pending settings", async () => {
+  const policy = {
+    idleSeconds: 60,
+    lifetimeSeconds: 600,
+    failureLimit: 5,
+    historyLimit: 20,
+  };
+  const access = {
+    listen: "127.0.0.1:7380",
+    trustedNetworks: [],
+    trustedProxies: [],
+  };
+  const data = { revision: "a", writable: true, policy, access, history: [] };
+  const pending = {
+    id: "trial",
+    seconds: 117,
+    policy,
+    access: { ...access, listen: "127.0.0.1:8380" },
+  };
+  const fetch = vi.fn();
+  for (const item of [
+    data,
+    { csrf: "token" },
+    { status: "pending", pending },
+    { ...data, writable: false, pending },
+    { csrf: "token" },
+    { status: "ok" },
+    { ...data, revision: "b", access: pending.access },
+  ])
+    fetch.mockResolvedValueOnce(Response.json({ data: item }));
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Settings, { global: { plugins: [VueQueryPlugin, i18n] } });
+  try {
+    await flushPromises();
+    await page.get("#listen").setValue(pending.access.listen);
+    await page.get('input[type="checkbox"]').setValue(true);
+    expect(
+      page.get('button[type="submit"]').attributes("disabled"),
+    ).toBeDefined();
+    await page
+      .get('.strong input[type="text"]')
+      .setValue(pending.access.listen);
+    await page.get('input[type="password"]').setValue("synthetic");
+    await page.get("form").trigger("submit");
+    await flushPromises();
+    expect(JSON.parse(fetch.mock.calls[2][1].body)).toMatchObject({
+      confirmListen: pending.access.listen,
+      access: pending.access,
+      password: "synthetic",
+    });
+    expect(page.get("a").attributes("href")).toContain(
+      "127.0.0.1:8380/settings",
+    );
+    expect(page.get('[role="status"]').text()).toContain("117");
+    expect(page.findAll("button")).toHaveLength(1);
+    await page.get("button").trigger("click");
+    await flushPromises();
+    await page.findAll("button")[1]!.trigger("click");
+    await flushPromises();
+    expect(fetch.mock.calls[5][0]).toContain("settings/confirm");
+    expect(JSON.parse(fetch.mock.calls[5][1].body)).toEqual({ id: "trial" });
+    expect(page.text()).toContain("设置已生效");
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(["127.0.0.1:8380", "[::]:8380"])(
+  "does not reuse proxy origin for direct HTTPS %s",
+  async (listen) => {
+    const policy = {
+      idleSeconds: 60,
+      lifetimeSeconds: 600,
+      failureLimit: 5,
+      historyLimit: 20,
+    };
+    const access = {
+      listen: "127.0.0.1:7380",
+      trustedNetworks: [],
+      trustedProxies: ["127.0.0.1/32"],
+    };
+    const pending = {
+      id: "trial",
+      seconds: 100,
+      policy,
+      access: { ...access, listen, trustedProxies: [] },
+    };
+    const data = {
+      policy,
+      access,
+      revision: "a",
+      history: [],
+      writable: false,
+      pending,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ data }))
+        .mockRejectedValueOnce(new Error()),
+    );
+    const page = mount(Settings, {
+      global: { plugins: [VueQueryPlugin, i18n] },
+    });
+    try {
+      await flushPromises();
+      if (listen.startsWith("[")) {
+        expect(page.find("a").exists()).toBe(false);
+        expect(page.text()).toContain("https://IP:8380/settings");
+      } else
+        expect(page.get("a").attributes("href")).toBe(
+          "https://127.0.0.1:8380/settings",
+        );
+      await page.get("button").trigger("click");
+      await flushPromises();
+      expect(page.text()).toContain("访问配置待确认");
+    } finally {
+      page.unmount();
+      vi.unstubAllGlobals();
+    }
+  },
+);
