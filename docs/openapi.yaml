@@ -397,6 +397,62 @@ paths:
                             state: { type: string }
         default:
           description: 认证或参数错误
+  /api/zfs/snapshots/restore:
+    post:
+      security: *session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                action: { type: string, enum: [clone, rollback] }
+                source: { type: string }
+                target: { type: string }
+                confirmed: { type: boolean }
+                confirmName: { type: string }
+                password: { type: string, writeOnly: true }
+                review: { type: boolean }
+                cancel: { type: boolean }
+                receipt: { type: string }
+                wake: { type: string }
+      responses:
+        '200':
+          description: 单次预览、确认、撤销授权或只读核对
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code, action, source, target]
+                    properties:
+                      code: { type: string }
+                      action: { type: string }
+                      source: { type: string }
+                      target: { type: string }
+                      written: { type: string }
+                      receipt: { type: string }
+                      wake: { type: string }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, id, tx, holds, clones, replica, deferred]
+                          properties:
+                            name: { type: string }
+                            id: { type: string }
+                            tx: { type: integer }
+                            holds: { type: string }
+                            clones: { type: string }
+                            replica: { type: boolean }
+                            deferred: { type: boolean }
+                            state: { type: string }
+        default: *error
   /api/zfs/snapshots/create:
     post:
       security: *session

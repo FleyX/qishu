@@ -8,6 +8,8 @@ import { useI18n } from "vue-i18n";
 import { request } from "../../api";
 import { message, write } from "../auth/session";
 import type { paths } from "../../openapi";
+import RestoreSnapshot from "./RestoreSnapshot.vue";
+const restore = ref<InstanceType<typeof RestoreSnapshot>>();
 import CreateSnapshot from "./CreateSnapshot.vue";
 import { useCapacity } from "./capacity";
 type Route = paths["/api/zfs/snapshots"];
@@ -140,6 +142,12 @@ async function wake() {
         {{ t("snapshotEmpty") }}
       </p>
     </template>
+    <RestoreSnapshot
+      v-if="admin && !busy && !isFetching && (error || data?.mode === 'native')"
+      ref="restore"
+      :key="'restore:' + dataset"
+      @refresh="refetch()"
+    />
     <CreateSnapshot
       v-if="admin && !busy && !isFetching && (error || data?.mode === 'native')"
       :review-only="!!error || !data?.available"
@@ -165,6 +173,18 @@ async function wake() {
             {{ t("snapshot_" + s.origin) }} {{ s.schedule }} {{ s.scheduleId }}
           </dd>
         </dl>
+        <template
+          v-if="admin && data.mode === 'native' && data.available && !busy"
+        >
+          <ElButton @click="restore?.open('clone', s.name)">{{
+            t("cloneSnapshot")
+          }}</ElButton>
+          <ElButton
+            v-if="s.dataset.includes('/')"
+            @click="restore?.open('rollback', s.name)"
+            >{{ t("rollbackSnapshot") }}</ElButton
+          >
+        </template>
       </details>
     </template>
     <ElDialog

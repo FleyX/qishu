@@ -321,3 +321,13 @@ func TestReplicationFrame(t *testing.T) {
 		t.Fatal("expired")
 	}
 }
+
+func TestRestoreFrame(t *testing.T) {
+	now := time.Now()
+	prefix := `{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `","restore":{"action":"rollback","source":"tank/data@s","owner":"` + strings.Repeat("a", 64) + `"`
+	for _, end := range []string{"}}", `,"password":"private"}}`, `,"confirmed":true}}`, `},"mount":{"action":"list"}}`, `,"target":"tank/b"}}`} {
+		if _, ok := decodeEditor([]byte(prefix+end), now); ok != (end == "}}") {
+			t.Fatal(end)
+		}
+	}
+}

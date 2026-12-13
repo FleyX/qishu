@@ -63,8 +63,7 @@ type snapshotJob struct {
 //go:embed schedule.py
 var scheduleBody string
 
-//go:embed retention.py
-var retentionBody string
+var retentionBody = zfs.RetentionBody
 
 var scheduleName = regexp.MustCompile(`^qishu-snap_[a-z0-9_]{1,35}\.timer$`)
 var clockTime = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)

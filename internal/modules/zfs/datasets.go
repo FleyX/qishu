@@ -105,6 +105,11 @@ func NewDatasets(mode string, pools Reader) DatasetReader {
 
 // 元数据不一定命中缓存。运行时电源 active 不能证明盘片正在旋转。
 func safePool(p Pool, read func(string) ([]byte, error)) bool {
+	return checkedPool(p, read, false)
+}
+
+// 单次唤醒只放宽机械盘限制，拓扑缺失或设备类型未知仍应阻断。
+func checkedPool(p Pool, read func(string) ([]byte, error), wake bool) bool {
 	// 位置由池解析器按前序生成。逐个检查直接子节点，其他分支的磁盘不能证明空分支安全。
 	children := make(map[string]int)
 	kinds := make(map[string]string)
@@ -141,7 +146,7 @@ func safePool(p Pool, read func(string) ([]byte, error)) bool {
 				return false
 			}
 			v, err := read("/sys/block/" + n.Disk + "/queue/rotational")
-			if err != nil || string(v) != "0\n" {
+			if err != nil || string(v) != "0\n" && !(wake && string(v) == "1\n") {
 				return false
 			}
 		default:

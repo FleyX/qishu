@@ -107,12 +107,15 @@ func deleteBinding(p Pool, devices, raw string) (string, error) {
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 func deletePool(ctx context.Context, pool string) (binding, guid string, err error) {
+	return guardedPool(ctx, pool, false)
+}
+func guardedPool(ctx context.Context, pool string, wake bool) (binding, guid string, err error) {
 	inv, err := New("native")(ctx)
 	if err != nil || !inv.Available {
 		return "", "", invalid
 	}
 	for _, p := range inv.Items {
-		if p.Name != pool || !safePool(p, os.ReadFile) {
+		if p.Name != pool || !checkedPool(p, os.ReadFile, wake) {
 			continue
 		}
 		members := map[string]bool{}
