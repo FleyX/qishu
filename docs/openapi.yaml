@@ -32,6 +32,44 @@ paths:
                       code:
                         type: string
                         enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable, confirmation_required, last_admin, account_conflict, settings_conflict, settings_readonly, settings_recovery, cannot_cancel, scan_busy]
+  /api/tasks:
+    get:
+      security: &session [{ cookie: [] }]
+      responses:
+        '200':
+          description: 系统级定时器快照和按下次执行时间排序的近期任务
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [mode, partial, items, upcoming, at]
+                    properties:
+                      at: { type: integer, format: int64 }
+                      mode: { type: string, enum: [native, mock] }
+                      partial: { type: boolean }
+                      items:
+                        type: array
+                        items: &timer
+                          type: object
+                          required: [name, owner, active, boot, rules, schedule, nextState]
+                          properties:
+                            name: { type: string }
+                            owner: { type: string, enum: [managed, external, unknown] }
+                            active: { type: string }
+                            boot: { type: string }
+                            rules: { type: array, items: { type: string } }
+                            schedule: &fieldState { type: string, enum: [known, unknown, failed, na] }
+                            nextState: *fieldState
+                            next: { type: integer, format: int64 }
+                      upcoming:
+                        type: array
+                        maxItems: 5
+                        items: *timer
+        default: *error
   /api/csrf:
     get:
       responses:
@@ -51,7 +89,7 @@ paths:
         default: *error
   /api/session:
     get:
-      security: &session [{ cookie: [] }]
+      security: *session
       parameters:
         - { in: query, name: observe, schema: { type: boolean }, description: 为 true 时不更新会话空闲时间 }
       responses:

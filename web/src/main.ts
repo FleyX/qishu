@@ -14,6 +14,7 @@ import { i18n } from "./i18n";
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: "/tasks", component: () => import("./features/tasks/Tasks.vue") },
     {
       path: "/notifications",
       component: () => import("./features/auth/Notifications.vue"),

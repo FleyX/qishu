@@ -40,3 +40,9 @@ internal/database 使用 SQLite 与 sqlc，见[数据库升级与恢复](databas
 合成验证通过 make check。TestNotificationAccess 和 TestNotificationRetention 覆盖双账户、重复已读、重建服务、降权、审计回滚、脱敏和到期毫秒边界。HTTP 测试覆盖越权、伪造账户参数和撤销会话。Notifications.test.ts 覆盖加载、已读刷新、空、拒绝、部分失败、语言切换和已读操作的焦点保持。
 
 隔离桌面验收使用 Chromium 156（1366×768）、本地 HTTPS 测试服务、临时 SQLite 和合成通知。管理员与只读账户分别登录独立浏览器上下文，在中英和深浅主题四种组合下核对文案、表格背景和页面宽度。只读账户看不到管理员通知和发送记录，直接请求发送记录返回 403。Tab 定位后用 Enter 或空格标记已读，焦点留在操作格，刷新后本人计数保留，另一账户未读数不变。延迟写请求时按 Tab 移走焦点，刷新完成后未抢回。未覆盖其他浏览器或读屏软件，未向外部渠道发送通知。
+
+## TASK-001 和 HOME-001
+
+登录后 GET /api/tasks 查询[系统级计划任务](development.md#计划任务清单)，读取前后复核会话，不延长空闲时间。at 和 next 为 Unix 毫秒。items 按名称升序，upcoming 为同次读取的近期任务。partial 为 true 时空数组不证明没有任务。系统总线或两种枚举均不可用返回 503。
+
+owner 取 managed、external、unknown。active 和 boot 保留 systemd 状态，另用 na、unknown、readFailed 表示不适用、未知、读取失败，活动状态 failed 表示单元失败。schedule 和 nextState 取 known、na、unknown、failed，分别限定 rules 和 next。无已知时间时省略 next。无任务写接口和事件主题。

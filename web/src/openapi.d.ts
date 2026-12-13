@@ -58,6 +58,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 系统级定时器快照和按下次执行时间排序的近期任务 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: int64 */
+                                at: number;
+                                /** @enum {string} */
+                                mode: "native" | "mock";
+                                partial: boolean;
+                                items: {
+                                    name: string;
+                                    /** @enum {string} */
+                                    owner: "managed" | "external" | "unknown";
+                                    active: string;
+                                    boot: string;
+                                    rules: string[];
+                                    /** @enum {string} */
+                                    schedule: "known" | "unknown" | "failed" | "na";
+                                    /** @enum {string} */
+                                    nextState: "known" | "unknown" | "failed" | "na";
+                                    /** Format: int64 */
+                                    next?: number;
+                                }[];
+                                upcoming: {
+                                    name: string;
+                                    /** @enum {string} */
+                                    owner: "managed" | "external" | "unknown";
+                                    active: string;
+                                    boot: string;
+                                    rules: string[];
+                                    /** @enum {string} */
+                                    schedule: "known" | "unknown" | "failed" | "na";
+                                    /** @enum {string} */
+                                    nextState: "known" | "unknown" | "failed" | "na";
+                                    /** Format: int64 */
+                                    next?: number;
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/csrf": {
         parameters: {
             query?: never;

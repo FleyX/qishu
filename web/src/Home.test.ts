@@ -9,6 +9,16 @@ it("shows live metrics and only the current user's favorites", async () => {
   const client = new QueryClient();
   let username = "first";
   vi.stubGlobal("fetch", async (path: string) => {
+    if (path === "/api/tasks")
+      return Response.json({
+        data: {
+          mode: "native",
+          at: 900000,
+          items: [],
+          upcoming: [],
+          partial: false,
+        },
+      });
     if (path === "/api/monitor")
       return Response.json({
         data: {
@@ -68,6 +78,7 @@ it("shows live metrics and only the current user's favorites", async () => {
   try {
     await flushPromises();
     expect(page.text()).toContain("test-box");
+    expect(page.text()).toContain(i18n.global.t("noUpcoming"));
     expect(page.text()).toContain("first");
     expect(page.text()).not.toContain("hidden-app");
     page.unmount();

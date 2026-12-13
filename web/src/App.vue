@@ -13,6 +13,7 @@ import {
   Fold,
   Expand,
   House,
+  Timer,
   Grid,
   User,
   Document,
@@ -48,7 +49,9 @@ const title = computed(() =>
             ? "navigation"
             : route.path === "/notifications"
               ? "notifications"
-              : (page.value?.name ?? "home"),
+              : route.path === "/tasks"
+                ? "tasks"
+                : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -97,6 +100,10 @@ watchEffect(() => {
             :aria-label="t('navigation')"
             ><ElIcon :size="18"><Grid /></ElIcon
             ><span v-if="!collapsed">{{ t("navigation") }}</span></RouterLink
+          >
+          <RouterLink to="/tasks" :title="t('tasks')" :aria-label="t('tasks')"
+            ><ElIcon :size="18"><Timer /></ElIcon
+            ><span v-if="!collapsed">{{ t("tasks") }}</span></RouterLink
           >
           <template v-if="user.role === 'admin'">
             <RouterLink

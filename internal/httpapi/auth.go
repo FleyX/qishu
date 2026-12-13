@@ -15,6 +15,7 @@ import (
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/monitor"
+	"qishu/internal/modules/tasks"
 	"strconv"
 )
 
@@ -62,7 +63,7 @@ func authError(w http.ResponseWriter, err error) {
 	}
 }
 
-func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler) {
+func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s == nil {
@@ -209,6 +210,20 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 		case r.Method == "GET":
 			var data any
 			switch r.URL.Path {
+			case "/api/tasks":
+				if _, err = s.Observe(ctx, token, false); err == nil {
+					if inventory == nil {
+						failure(w, 503, "unavailable")
+						return
+					}
+					var readErr error
+					data, readErr = inventory(ctx)
+					_, err = s.Observe(ctx, token, false)
+					if err == nil && readErr != nil {
+						failure(w, 503, "unavailable")
+						return
+					}
+				}
 			case "/api/monitor/history":
 				if _, err = s.Observe(ctx, token, false); err == nil {
 					from, e1 := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
@@ -366,6 +381,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/events", handler)
 	r.Get("/api/operations", handler)
 	r.Post("/api/operations/{id}/cancel", handler)
+	r.Get("/api/tasks", handler)
 	r.Get("/api/monitor/history", handler)
 	r.Get("/api/monitor", handler)
 	r.Post("/api/monitor", handler)

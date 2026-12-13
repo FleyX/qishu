@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/monitor"
+	"qishu/internal/modules/tasks"
 )
 
 func TestAuthentication(t *testing.T) {
@@ -26,7 +28,7 @@ func TestAuthentication(t *testing.T) {
 	defer db.Close()
 	c := config.Config{Mode: "native", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 1}
 	s := auth.New(db, c)
-	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock")))
+	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock"), tasks.New("mock")))
 	const host = "https://127.0.0.1"
 	var cookie *http.Cookie
 	var csrf string
@@ -135,7 +137,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	at := sample.Points[0].At
 	defer live.StartHistory(dir)()
-	h := Access(c, New(nil, s, environment.New("mock"), live))
+	readTimers := tasks.New("mock")
+	h := Access(c, New(nil, s, environment.New("mock"), live, func(ctx context.Context) (tasks.Inventory, error) { return readTimers(ctx) }))
 	const host = "https://127.0.0.1"
 	var token, csrf string
 	call := func(path, body string, status int, code string) string {
@@ -291,6 +294,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	ownerToken, ownerCSRF := token, csrf
 	login("guest", "replacement")
 	guestToken := token
+	call("tasks", "", 200, "upcoming")
+	call("tasks", "{}", 405, "method_not_allowed")
 	call("monitor", "", 200, "points")
 	token, csrf = ownerToken, ownerCSRF
 	accounts, err := s.Accounts(ctx, token)
@@ -309,9 +314,24 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("accounts", string(body), 200, "ok")
 	token = guestToken
+	call("tasks", "", 401, "unauthorized")
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
 	call("navigation", "", 401, "unauthorized")
+	login("owner", "synthetic-secret")
+	readTimers = func(context.Context) (tasks.Inventory, error) {
+		return tasks.Inventory{}, fmt.Errorf("synthetic failure")
+	}
+	call("tasks", "", 503, "unavailable")
+	readTimers = func(ctx context.Context) (tasks.Inventory, error) {
+		if err := s.Logout(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+		return tasks.New("mock")(ctx)
+	}
+	if strings.Contains(call("tasks", "", 401, "unauthorized"), "demo.timer") {
+		t.Fatal("revoked during inventory")
+	}
 }
 
 func testNavigation(t *testing.T, call func(string, string, int, string) string, login func(string, string)) {

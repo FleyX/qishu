@@ -4,9 +4,10 @@ go 1.27.5
 
 require (
 	github.com/go-chi/chi/v5 v5.5.0
+	github.com/godbus/dbus/v5 v5.2.2
 	golang.org/x/crypto v0.61.0
-	golang.org/x/term v0.49.0
 	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0
 )
 
