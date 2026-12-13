@@ -8,6 +8,7 @@ import { request, ApiError } from "../../api";
 import type { paths } from "../../openapi";
 type Inventory =
   paths["/api/zfs/datasets"]["get"]["responses"][200]["content"]["application/json"]["data"];
+import Properties from "./Properties.vue";
 import { useCapacity } from "./capacity";
 const capacity = useCapacity();
 const { t } = useI18n();
@@ -104,6 +105,15 @@ const failure = computed(() => {
               <span>{{ t("dsReferenced") }} {{ capacity(d.referenced) }}</span>
             </span>
           </summary>
+          <Properties
+            v-if="
+              props.admin &&
+              data.mode === 'native' &&
+              d.kind === 'filesystem' &&
+              expanded.has(d.name)
+            "
+            :name="d.name"
+          />
           <table v-if="expanded.has(d.name)">
             <thead>
               <tr>

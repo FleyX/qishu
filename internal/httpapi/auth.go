@@ -180,6 +180,26 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			ok("status", "ok")
 			return
+		case r.URL.Path == "/api/zfs/properties":
+			var q zfs.Change
+			if r.URL.RawQuery != "" || !credentials(r, &q) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.Properties(ctx, token, q)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			switch out.Code {
+			case "preview", "ok", "partial", "unknown", "failed":
+				respond(w, 200, map[string]any{"data": out})
+			case "unavailable":
+				failure(w, 503, "dataset_unavailable")
+			default:
+				failure(w, 409, "dataset_"+out.Code)
+			}
+			return
 		case r.URL.Path == "/api/mounts":
 			var q disks.MountRequest
 			if !credentials(r, &q) {
@@ -581,6 +601,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/disks", handler)
 	r.Get("/api/zfs/pools", handler)
 	r.Post("/api/disks/check", handler)
+	r.Post("/api/zfs/properties", handler)
 	r.Post("/api/mounts", handler)
 	r.Get("/api/zfs/datasets", handler)
 	r.Get("/api/tasks", handler)

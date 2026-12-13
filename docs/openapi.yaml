@@ -71,6 +71,83 @@ paths:
                         maxItems: 5
                         items: *timer
         default: *error
+  /api/zfs/properties:
+    post:
+      security: *session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, name, values]
+              properties:
+                action: { type: string, enum: [create, edit] }
+                name: { type: string }
+                values: { type: object, additionalProperties: { type: string } }
+                version: { type: string }
+                confirmed: { type: boolean }
+      responses:
+        '200':
+          description: 预览或逐项核对报告，只有 ok 表示全部核实
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [preview, ok, partial, failed, unknown] }
+                      version: { type: string }
+                      risk: { type: boolean }
+                      changes:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, after]
+                          properties:
+                            name: { type: string }
+                            before: &property
+                              type: object
+                              required: [name, value, source]
+                              properties:
+                                name: { type: string }
+                                value: { type: string }
+                                source: { type: string }
+                                from: { type: string }
+                            after: *property
+                            actual: *property
+                            matched: { type: boolean }
+        '409':
+          description: 确认失效或操作不安全，重新核对后预览
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [dataset_unsafe, dataset_conflict, dataset_capacity, dataset_mount, dataset_unchanged, dataset_changed, dataset_poolChanged, dataset_parentChanged, dataset_targetChanged, dataset_treeChanged] }
+        '503':
+          description: 特权能力或服务不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [dataset_unavailable, unavailable] }
+        default: *error
   /api/zfs/datasets:
     get:
       security: *session

@@ -8,6 +8,7 @@ import (
 	"net"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/tasks"
+	"qishu/internal/modules/zfs"
 	"time"
 )
 
@@ -57,7 +58,17 @@ func Monitor(ctx context.Context) {
 const taskTimeout = 20 * time.Second
 const frameLimit = 256 << 10
 
+type datasetFrame struct {
+	Owner  string     `json:"owner"`
+	Change zfs.Change `json:"change"`
+}
+
+func Properties(ctx context.Context, q zfs.Change, owner string) zfs.Report {
+	return exchange(ctx, taskFrame{Dataset: &datasetFrame{owner, q}}, zfs.Report{Code: "unavailable"}, q.Confirmed, func(r *zfs.Report) *string { return &r.Code })
+}
+
 type taskFrame struct {
+	Dataset  *datasetFrame       `json:"dataset,omitempty"`
 	Mount    *disks.MountRequest `json:"mount,omitempty"`
 	Request  *tasks.Request      `json:"request"`
 	Deadline time.Time           `json:"deadline"`

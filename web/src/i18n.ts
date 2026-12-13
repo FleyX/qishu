@@ -257,7 +257,42 @@ export const i18n = createI18n({
       navigation: "应用导航",
       disks: "物理磁盘",
       datasets: "ZFS 数据集",
-      dsHint: "只读 · 展开查看属性。父级已用空间包含后代，请勿累加。",
+      partial: "部分生效",
+      datasetRequest: "数据集请求",
+      dataset_poolChanged: "池、成员、挂载或交换配置已变化。请刷新并重新预览。",
+      dataset_parentChanged: "父级身份或属性已变化。请刷新并重新核对继承值。",
+      dataset_targetChanged: "目标身份、挂载或属性已变化。请刷新并重新预览。",
+      dataset_treeChanged: "池内其他数据集或依赖已变化。请刷新并重新核对后代。",
+      dataset_create: "创建子数据集",
+      dataset_edit: "编辑属性",
+      dataset_unknown: "结果未知。请刷新并核对目标及后代属性，勿直接重试。",
+      dataset_ok: "属性与来源均已核实。",
+      dataset_partial: "仅部分生效，请逐项核对实际值。",
+      dataset_failed: "未核实到预期变更，请检查实际值。",
+      dataset_unsafe:
+        "池保护范围、身份或依赖无法核实。请检查系统盘、交换、共享、挂载及 ZFS 状态。",
+      dataset_unavailable: "Helper 不可用或忙碌，请稍后重新预览。",
+      dataset_changed:
+        "确认已过期或池、数据集身份、属性或依赖已变化。请刷新并重新预览。",
+      dataset_conflict: "名称冲突或目标不存在，请刷新后核对。",
+      dataset_capacity: "配额低于用量或预留空间，或父级可用空间不足。",
+      dataset_mount: "挂载冲突或目录不安全，请核对空目录和挂载配置。",
+      dataset_unchanged: "属性和来源均无变化。",
+      dsChild: "子集名称",
+      dsKeep: "保持原状或使用默认值",
+      dsInherit: "恢复继承",
+      dsPath: "/mnt 或 /srv 下的空目录、none，编辑可填 inherit",
+      dsAmount: "字节，0 表示取消限制或预留",
+      dsInput:
+        "空白项不设置。容量和记录大小以字节计。恢复继承请单独操作，挂载点输入 inherit。设置路径需使用 /mnt 或 /srv 下已有的安全空目录，也可填 none。",
+      dsPreview: "预览影响",
+      dsRisk: "写入保障降低。断电或崩溃可能丢失已确认的写入。",
+      dsMount: "本次不挂载或卸载。挂载点变化会影响后续挂载路径。",
+      dsActual: "实际",
+      dsMatch: "已核实",
+      dsVerify: "待核对",
+      dsClose: "关闭",
+      dsHint: "展开查看属性。父级已用空间包含后代，请勿累加。",
       dsError: "数据集查询失败，请检查权限和 ZFS 工具后重试。",
       dsSkipped: "无法排除唤醒磁盘的风险，已跳过池 {names}",
       dsPartial: "部分数据未能读取，缺失值显示为未知。",
@@ -947,8 +982,53 @@ export const i18n = createI18n({
       navigation: "App navigation",
       disks: "Physical disks",
       datasets: "ZFS datasets",
+      partial: "Partially applied",
+      datasetRequest: "Dataset request",
+      dataset_poolChanged:
+        "Pool, members, mounts or swap configuration changed. Refresh and preview again.",
+      dataset_parentChanged:
+        "Parent identity or properties changed. Refresh and check inherited values.",
+      dataset_targetChanged:
+        "Target identity, mount or properties changed. Refresh and preview again.",
+      dataset_treeChanged:
+        "Other datasets or dependencies changed. Refresh and check descendants.",
+      dataset_create: "Create child dataset",
+      dataset_edit: "Edit properties",
+      dataset_unknown:
+        "Outcome unknown. Refresh and check the target and descendants before retrying.",
+      dataset_ok: "Values and sources verified.",
+      dataset_partial: "Partially applied. Check each actual value.",
+      dataset_failed:
+        "Expected changes were not observed. Check actual values.",
+      dataset_unsafe:
+        "Cannot verify pool protection, identity or dependencies. Check system disks, swap, shares, mounts and ZFS status.",
+      dataset_unavailable: "Helper unavailable or busy. Preview again later.",
+      dataset_changed:
+        "Confirmation expired or pool, dataset identity, properties or dependencies changed. Refresh and preview again.",
+      dataset_conflict: "Name conflict or missing target. Refresh and check.",
+      dataset_capacity:
+        "Quota below usage or reservation, or insufficient parent space.",
+      dataset_mount:
+        "Mount conflict or unsafe directory. Check the empty directory and mount configuration.",
+      dataset_unchanged: "No change to values or sources.",
+      dsChild: "Child name",
+      dsKeep: "Keep or use default",
+      dsInherit: "Restore inheritance",
+      dsPath: "Empty directory under /mnt or /srv, none, or inherit on edit",
+      dsAmount: "Bytes, 0 clears quota or reservation",
+      dsInput:
+        "Leave unchanged fields blank. Sizes are in bytes. Restore one inherited property at a time. Enter inherit to restore a mountpoint. Use a safe empty directory under /mnt or /srv, or none.",
+      dsPreview: "Preview impact",
+      dsRisk:
+        "Reduced write guarantees. A crash or power loss may lose acknowledged writes.",
+      dsMount:
+        "No mount or unmount now. Mountpoint changes affect future mounts.",
+      dsActual: "Actual",
+      dsMatch: "Verified",
+      dsVerify: "Check required",
+      dsClose: "Close",
       dsHint:
-        "Read only · Expand for properties. Parent usage includes descendants. Do not add rows together.",
+        "Expand for properties. Parent usage includes descendants. Do not add rows together.",
       dsError:
         "Could not read datasets. Check permissions and ZFS tools, then retry.",
       dsSkipped: "Skipped pools to avoid waking disks: {names}",

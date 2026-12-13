@@ -145,6 +145,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/zfs/properties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "create" | "edit";
+                        name: string;
+                        values: {
+                            [key: string]: string;
+                        };
+                        version?: string;
+                        confirmed?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description 预览或逐项核对报告，只有 ok 表示全部核实 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                code: "preview" | "ok" | "partial" | "failed" | "unknown";
+                                version?: string;
+                                risk?: boolean;
+                                changes?: {
+                                    name: string;
+                                    before?: {
+                                        name: string;
+                                        value: string;
+                                        source: string;
+                                        from?: string;
+                                    };
+                                    after: {
+                                        name: string;
+                                        value: string;
+                                        source: string;
+                                        from?: string;
+                                    };
+                                    actual?: {
+                                        name: string;
+                                        value: string;
+                                        source: string;
+                                        from?: string;
+                                    };
+                                    matched?: boolean;
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 确认失效或操作不安全，重新核对后预览 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "dataset_unsafe" | "dataset_conflict" | "dataset_capacity" | "dataset_mount" | "dataset_unchanged" | "dataset_changed" | "dataset_poolChanged" | "dataset_parentChanged" | "dataset_targetChanged" | "dataset_treeChanged";
+                            };
+                        };
+                    };
+                };
+                /** @description 特权能力或服务不可用 */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "dataset_unavailable" | "unavailable";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/zfs/datasets": {
         parameters: {
             query?: never;

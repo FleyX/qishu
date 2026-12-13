@@ -202,6 +202,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/../etc"}`, 400, "invalid_request")
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/data","confirmed":true}`, 400, "invalid_request")
 	call("mounts", `{"action":"list","command":"bad"}`, 400, "invalid_request")
+	call("zfs/properties", `{"action":"edit","name":"tank/docs","values":{"mountpoint":"/etc"}}`, 400, "invalid_request")
+	call("zfs/properties", `{"action":"edit","name":"tank/docs","values":{"sync":"disabled"},"confirmed":true}`, 400, "invalid_request")
 	call("zfs/datasets", "", 200, "/srv/demo")
 	call("monitor", "", 200, "network")
 	const changeSampling = `{"previous":{"retentionDays":365,"historyDisabled":false,"activeSeconds":5,"idleSeconds":60},"policy":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120}}`
@@ -359,6 +361,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("disks/check", checkDisk, 403, "forbidden")
 	call("disks/check", `{"test":"long",`+checkDisk[1:], 403, "forbidden")
 	call("disks", "{}", 405, "method_not_allowed")
+	call("zfs/properties", `{"action":"create","name":"tank/docs","values":{}}`, 403, "forbidden")
+	call("zfs/properties", `{"action":"edit","name":"tank/docs","values":{"sync":"disabled"},"confirmed":true,"version":"`+strings.Repeat("1", 64)+`"}`, 403, "forbidden")
 	call("mounts", `{"action":"list"}`, 403, "forbidden")
 	call("mounts", `{"action":"unmount","device":"sdb","path":"/mnt/data","confirmed":true,"version":"`+strings.Repeat("1", 64)+`"}`, 403, "forbidden")
 	call("tasks", "", 200, "upcoming")
@@ -381,6 +385,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("tasks/editor", `{"action":"scheduleScrub","pool":"tank","allowWake":true,"confirmed":true}`, 400, "confirmation_required")
 	call("tasks/editor", `{"action":"startScrub","pool":"tank","allowWake":true,"confirmed":false}`, 400, "invalid_request")
+	call("audit", "", 200, `"actor":"guest","action":"dataset_edit","target":"tank/docs","result":"denied"`)
 	call("tasks/editor", `{"action":"save","confirmed":true,"draft":{"name":"qishu-demo.timer","user":"root"}}`, 400, "confirmation_required")
 	call("tasks/editor", `{"action":"save","authorizedTarget":"qishu-demo.timer"}`, 400, "invalid_request")
 	for _, action := range []string{"enable", "run", "import"} {

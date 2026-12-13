@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/tasks"
+	"qishu/internal/modules/zfs"
 	"strconv"
 	"syscall"
 	"time"
@@ -132,10 +133,13 @@ func (e endpoint) handle(c *net.UnixConn) {
 
 func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	var f taskFrame
-	if len(body) > frameLimit || json.Unmarshal(body, &f, json.RejectUnknownMembers(true)) != nil || !f.validAt(now) || (f.Mount == nil) == (f.Request == nil) {
+	if len(body) > frameLimit || json.Unmarshal(body, &f, json.RejectUnknownMembers(true)) != nil || !f.validAt(now) {
 		return taskFrame{}, false
 	}
-	return f, f.Mount == nil || f.Mount.Valid()
+	if f.Dataset != nil {
+		return f, f.Request == nil && f.Mount == nil && f.Dataset.Change.Valid() && len(f.Dataset.Owner) == 64
+	}
+	return f, (f.Mount == nil) != (f.Request == nil) && (f.Mount == nil || f.Mount.Valid())
 }
 func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	frame, ok := decodeEditor(body, time.Now())
@@ -154,7 +158,9 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	defer cancel()
 	c.SetDeadline(time.Now().Add(35 * time.Second))
 	var result any
-	if frame.Mount != nil {
+	if d := frame.Dataset; d != nil {
+		result = runDevice(ctx, diskSlot, func() zfs.Report { return datasetTickets.apply(ctx, *d, zfs.Properties) }, zfs.Report{Code: "unavailable"}, zfs.Report{Code: "unknown"})
+	} else if frame.Mount != nil {
 		result = runMount(ctx, diskSlot, func() disks.MountResult { return disks.Mount(ctx, *frame.Mount, true) })
 	} else {
 		result = tasks.Edit(ctx, *frame.Request)

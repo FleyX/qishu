@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"qishu/internal/modules/zfs"
 	"strings"
 	"testing"
 	"time"
@@ -173,5 +174,40 @@ func TestMountFrame(t *testing.T) {
 	}
 	if _, ok := decodeEditor([]byte(valid), now.Add(2*time.Second)); ok {
 		t.Fatal("expired frame")
+	}
+}
+
+func TestDatasetFrame(t *testing.T) {
+	now := time.Now()
+	prefix := `{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `","dataset":{"owner":"` + strings.Repeat("a", 64) + `","change":{"action":"edit","name":"tank/docs","values":{"compression":"lz4"}}}`
+	if _, ok := decodeEditor([]byte(prefix+"}"), now); !ok {
+		t.Fatal("valid")
+	}
+	for _, v := range []string{prefix + `,"mount":{"action":"list"}}`, prefix + `,"request":{}}`, strings.Replace(prefix, "compression", "exec", 1) + "}", strings.Replace(prefix, "tank/docs", "tank/..", 1) + "}"} {
+		if _, ok := decodeEditor([]byte(v), now); ok {
+			t.Fatal("invalid frame")
+		}
+	}
+}
+
+func TestDatasetTicket(t *testing.T) {
+	g := tickets{}
+	d := datasetFrame{Owner: strings.Repeat("a", 64)}
+	calls := 0
+	run := func(_ context.Context, q zfs.Change, _ string) zfs.Report {
+		if !q.Confirmed {
+			return zfs.Report{Code: "preview", Version: "baseline"}
+		}
+		calls++
+		if q.Version != "baseline" {
+			t.Fatal(q.Version)
+		}
+		return zfs.Report{Code: "ok"}
+	}
+	token := g.apply(t.Context(), d, run).Version
+	d.Change.Confirmed = true
+	d.Change.Version = token
+	if g.apply(t.Context(), d, run).Code != "ok" || g.apply(t.Context(), d, run).Code != "changed" || calls != 1 {
+		t.Fatal("replay")
 	}
 }
