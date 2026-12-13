@@ -9,7 +9,7 @@
 | make dev | 另一个终端启动 Vite，访问 http://127.0.0.1:5173 |
 | make fmt | 格式化 Go 与前端 |
 | make lint | gofmt、go vet、ESLint、Prettier 和类型检查 |
-| make test | Go 测试和 Vitest |
+| make test | Go 测试、Vitest 和[监控基准合成测试](monitor-validation.md)（需 Python 3.11+） |
 | make build | 构建 web/dist 再生成 bin/qishu |
 | make check | 检查、测试与构建 |
 | ./bin/qishu version | 输出开发版本 |

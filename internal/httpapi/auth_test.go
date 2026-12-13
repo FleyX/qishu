@@ -253,6 +253,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("password", `{"password":"reader-secret","newPassword":"replacement"}`, 200, "ok")
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
+	call("navigation", "", 401, "unauthorized")
 	call("session", "", 401, "unauthorized")
 	login("guest", "replacement")
 	if err = s.Logout(ctx, token); err != nil {
@@ -292,6 +293,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	token = guestToken
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
+	call("navigation", "", 401, "unauthorized")
 }
 
 func testNavigation(t *testing.T, call func(string, string, int, string) string, login func(string, string)) {
