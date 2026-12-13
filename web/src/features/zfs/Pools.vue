@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import Monitoring from "./Monitoring.vue";
 import Scrub from "./Scrub.vue";
+import Replacement from "./Replacement.vue";
 defineProps<{ admin?: boolean }>();
 
 import { ElButton } from "element-plus";
@@ -65,6 +66,11 @@ const failure = computed(() => {
           :scan="pool.scan"
           :pool="pool.name"
           :admin="admin"
+          @refresh="refetch()"
+        />
+        <Replacement
+          v-if="admin && data.mode === 'native'"
+          :pool="pool"
           @refresh="refetch()"
         />
         <p v-if="!pool.nodes.length">{{ t("poolNoTree") }}</p>

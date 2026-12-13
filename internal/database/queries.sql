@@ -61,7 +61,10 @@ SELECT count(*) FROM accounts WHERE disabled = 0 AND role = 'admin';
 INSERT INTO audit_events(actor, action, target, result, created_at) VALUES (?, ?, ?, ?, ?);
 
 -- name: ListAudit :many
-SELECT * FROM audit_events WHERE id < ? ORDER BY id DESC LIMIT 50;
+SELECT id, actor, action, target,
+       CAST(CASE WHEN action = 'replacementEvidence' THEN 'recorded' ELSE result END AS TEXT) AS result,
+       created_at
+FROM audit_events WHERE id < ? ORDER BY id DESC LIMIT 50;
 
 -- name: StartScan :exec
 INSERT INTO operations (id, kind, status, progress, result, updated_at) VALUES (?, 'scan', 'running', 0, 'pending', ?);
@@ -234,3 +237,17 @@ UPDATE deliveries SET result=?,reason=? WHERE id=?;
 -- name: CancelPendingAlerts :exec
 UPDATE alert_details SET phase='',suppression='disabled'
 WHERE phase='pending' AND delivery IN (SELECT delivery_id FROM delivery_instances WHERE instance=?);
+
+-- name: LatestReplacement :one
+SELECT a.target, a.created_at FROM audit_events a
+WHERE a.action = 'replaceDisk' AND a.result = 'pending'
+  AND instr(a.target, CAST(sqlc.arg(prefix) AS TEXT)) = 1
+  AND NOT EXISTS (
+    SELECT 1 FROM audit_events b WHERE b.id > a.id AND b.action = a.action
+      AND b.target = a.target AND b.result NOT IN ('accepted', 'unknown')
+  )
+ORDER BY a.id DESC LIMIT 1;
+
+-- name: ReplacementEvidence :one
+SELECT result FROM audit_events WHERE action = 'replacementEvidence' AND target = ?
+ORDER BY id DESC LIMIT 1;

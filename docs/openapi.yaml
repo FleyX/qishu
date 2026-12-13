@@ -71,6 +71,56 @@ paths:
                         maxItems: 5
                         items: *timer
         default: *error
+  /api/zfs/replace:
+    post:
+      security: *session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [change]
+              properties:
+                status: { type: boolean }
+                confirmName: { type: string }
+                password: { type: string, writeOnly: true }
+                change:
+                  type: object
+                  required: [pool]
+                  properties:
+                    pool: { type: string }
+                    position: { type: string }
+                    revision: { type: string }
+                    target: { type: string }
+                    allowWake: { type: boolean }
+                    poolId: { type: string }
+                    member: { type: string }
+                    ticket: { type: string }
+                    confirmed: { type: boolean }
+      responses:
+        '200':
+          description: 换盘预览、受理或最近一次换盘的原生核对结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [preview, accepted, none, running, complete, unknown, blocked, changed, targetChanged, poolChanged, occupied, unavailable] }
+                      ticket: { type: string }
+                      poolId: { type: string }
+                      position: { type: string }
+                      member: { type: string }
+                      target: { type: string }
+                      minimum: { type: integer }
+                      capacity: { type: integer }
+                      health: { type: string }
+        default: *error
   /api/zfs/properties:
     post:
       security: *session

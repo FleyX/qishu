@@ -222,9 +222,11 @@ func TestVolumeFrame(t *testing.T) {
 		t.Fatal("volume frame")
 	}
 	dataset := `"dataset":{"owner":"` + strings.Repeat("b", 64) + `","change":{"action":"edit","name":"tank/docs","values":{"compression":"lz4"}}}`
-	// 五类操作的全部 32 种组合都由同一互斥判断处理。
+	// 六类操作的全部 64 种组合都由同一互斥判断处理。
 	deletion := `"delete":{"name":"tank/docs","owner":"` + strings.Repeat("c", 64) + `"}`
-	actions := []string{fields, dataset, deletion, `"mount":{"action":"list"}`, `"request":{}`}
+	id := strings.Repeat("a", 64)
+	replacement := `"replacement":{"owner":"` + id + `","change":{"pool":"tank","position":"data.0.0","allowWake":true,"target":"` + id + `","revision":"` + id + `"}}`
+	actions := []string{replacement, fields, dataset, deletion, `"mount":{"action":"list"}`, `"request":{}`}
 	for mask := 0; mask < 1<<len(actions); mask++ {
 		var chosen []string
 		for i, a := range actions {

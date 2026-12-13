@@ -486,6 +486,29 @@ func (q *Queries) InitAdmin(ctx context.Context, arg InitAdminParams) (int64, er
 	return result.RowsAffected()
 }
 
+const latestReplacement = `-- name: LatestReplacement :one
+SELECT a.target, a.created_at FROM audit_events a
+WHERE a.action = 'replaceDisk' AND a.result = 'pending'
+  AND instr(a.target, CAST(?1 AS TEXT)) = 1
+  AND NOT EXISTS (
+    SELECT 1 FROM audit_events b WHERE b.id > a.id AND b.action = a.action
+      AND b.target = a.target AND b.result NOT IN ('accepted', 'unknown')
+  )
+ORDER BY a.id DESC LIMIT 1
+`
+
+type LatestReplacementRow struct {
+	Target    string
+	CreatedAt int64
+}
+
+func (q *Queries) LatestReplacement(ctx context.Context, prefix string) (LatestReplacementRow, error) {
+	row := q.db.QueryRowContext(ctx, latestReplacement, prefix)
+	var i LatestReplacementRow
+	err := row.Scan(&i.Target, &i.CreatedAt)
+	return i, err
+}
+
 const listAccounts = `-- name: ListAccounts :many
 SELECT id, username, role, disabled FROM accounts ORDER BY username
 `
@@ -526,18 +549,30 @@ func (q *Queries) ListAccounts(ctx context.Context) ([]ListAccountsRow, error) {
 }
 
 const listAudit = `-- name: ListAudit :many
-SELECT id, actor, "action", target, result, created_at FROM audit_events WHERE id < ? ORDER BY id DESC LIMIT 50
+SELECT id, actor, action, target,
+       CAST(CASE WHEN action = 'replacementEvidence' THEN 'recorded' ELSE result END AS TEXT) AS result,
+       created_at
+FROM audit_events WHERE id < ? ORDER BY id DESC LIMIT 50
 `
 
-func (q *Queries) ListAudit(ctx context.Context, id int64) ([]AuditEvent, error) {
+type ListAuditRow struct {
+	ID        int64
+	Actor     string
+	Action    string
+	Target    string
+	Result    string
+	CreatedAt int64
+}
+
+func (q *Queries) ListAudit(ctx context.Context, id int64) ([]ListAuditRow, error) {
 	rows, err := q.db.QueryContext(ctx, listAudit, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AuditEvent
+	var items []ListAuditRow
 	for rows.Next() {
-		var i AuditEvent
+		var i ListAuditRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Actor,
@@ -924,6 +959,18 @@ WHERE kind = 'scan' AND status IN ('running', 'cancelling')
 func (q *Queries) RecoverOperations(ctx context.Context, updatedAt int64) error {
 	_, err := q.db.ExecContext(ctx, recoverOperations, updatedAt)
 	return err
+}
+
+const replacementEvidence = `-- name: ReplacementEvidence :one
+SELECT result FROM audit_events WHERE action = 'replacementEvidence' AND target = ?
+ORDER BY id DESC LIMIT 1
+`
+
+func (q *Queries) ReplacementEvidence(ctx context.Context, target string) (string, error) {
+	row := q.db.QueryRowContext(ctx, replacementEvidence, target)
+	var result string
+	err := row.Scan(&result)
+	return result, err
 }
 
 const revoke = `-- name: Revoke :exec

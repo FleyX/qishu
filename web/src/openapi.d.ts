@@ -145,6 +145,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/zfs/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        status?: boolean;
+                        confirmName?: string;
+                        password?: string;
+                        change: {
+                            pool: string;
+                            position?: string;
+                            revision?: string;
+                            target?: string;
+                            allowWake?: boolean;
+                            poolId?: string;
+                            member?: string;
+                            ticket?: string;
+                            confirmed?: boolean;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description 换盘预览、受理或最近一次换盘的原生核对结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                code: "preview" | "accepted" | "none" | "running" | "complete" | "unknown" | "blocked" | "changed" | "targetChanged" | "poolChanged" | "occupied" | "unavailable";
+                                ticket?: string;
+                                poolId?: string;
+                                position?: string;
+                                member?: string;
+                                target?: string;
+                                minimum?: number;
+                                capacity?: number;
+                                health?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/zfs/properties": {
         parameters: {
             query?: never;

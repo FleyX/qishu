@@ -16,15 +16,6 @@ type Account struct {
 	Disabled     int64
 }
 
-type AuditEvent struct {
-	ID        int64
-	Actor     string
-	Action    string
-	Target    string
-	Result    string
-	CreatedAt int64
-}
-
 type Channel struct {
 	ID      int64
 	Kind    string

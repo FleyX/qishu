@@ -10,6 +10,13 @@ import AdminList from "../../components/ResultList.vue";
 type Events =
   paths["/api/audit"]["get"]["responses"][200]["content"]["application/json"]["data"];
 const { t, locale, te } = useI18n();
+function resultText(row: Events[number]) {
+  if (row.action === "replaceDisk" || row.action === "previewReplacement") {
+    const key = "replacementAudit_" + row.result;
+    if (te(key)) return t(key);
+  }
+  return te(row.result) ? t(row.result) : row.result;
+}
 const route = useRoute(),
   router = useRouter();
 const before = computed(() => route.query.before);
@@ -74,7 +81,7 @@ const { data, error, isPending, refetch } = useQuery({
         <td>{{ row.actor }}</td>
         <td>{{ te(row.action) ? t(row.action) : row.action }}</td>
         <td>{{ row.target }}</td>
-        <td>{{ te(row.result) ? t(row.result) : row.result }}</td>
+        <td>{{ resultText(row) }}</td>
       </tr>
     </tbody>
   </AdminList>

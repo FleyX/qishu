@@ -14,6 +14,7 @@ import (
 
 	"qishu/internal/config"
 	"qishu/internal/database"
+	"qishu/internal/database/schema"
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/environment"
@@ -212,6 +213,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/volumes", `{"action":"create","name":"tank/../v","mib":1}`, 400, "invalid_request")
 	call("zfs/volumes", `{"action":"grow","name":"tank/v","mib":1,"force":true}`, 400, "invalid_request")
 	call("mounts", `{"action":"list","command":"bad"}`, 400, "invalid_request")
+	call("zfs/replace", `{"change":{"pool":"tank","target":"/dev/sda"}}`, 400, "invalid_request")
+	call("zfs/replace", `{"change":{"pool":"tank"},"status":true}`, 200, "none")
 	call("zfs/properties", `{"action":"edit","name":"tank/docs","values":{"mountpoint":"/etc"}}`, 400, "invalid_request")
 	call("zfs/properties", `{"action":"edit","name":"tank/docs","values":{"sync":"disabled"},"confirmed":true}`, 400, "invalid_request")
 	call("zfs/datasets", "", 200, "/srv/demo")
@@ -383,6 +386,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("disks/check", checkDisk, 403, "forbidden")
 	call("disks/check", `{"test":"long",`+checkDisk[1:], 403, "forbidden")
 	call("disks", "{}", 405, "method_not_allowed")
+	call("zfs/replace", `{"change":{"pool":"tank","confirmed":true}}`, 403, "forbidden")
+	call("zfs/replace", `{"change":{"pool":"tank"},"status":true}`, 403, "forbidden")
 	call("zfs/properties", `{"action":"create","name":"tank/docs","values":{}}`, 403, "forbidden")
 	call("zfs/properties", `{"action":"edit","name":"tank/docs","values":{"sync":"disabled"},"confirmed":true,"version":"`+strings.Repeat("1", 64)+`"}`, 403, "forbidden")
 	call("zfs/volumes", `{"action":"create","name":"tank/v","mib":1}`, 403, "forbidden")
@@ -420,6 +425,18 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("tasks/editor", `{"action":"open"}`, 503, "editor_unavailable")
 	if strings.Contains(call("audit", "", 200, "taskEditor"), "synthetic-private") {
 		t.Fatal("task content in audit")
+	}
+	proof := "1780000000/90001/" + strings.Repeat("b", 64)
+	queries := schema.New(db)
+	if err := queries.RecordAudit(ctx, schema.RecordAuditParams{Actor: "owner", Action: "replacementEvidence", Target: "tank operation", Result: proof, CreatedAt: time.Now().UnixMilli()}); err != nil {
+		t.Fatal(err)
+	}
+	public := call("audit", "", 200, `"action":"replacementEvidence","target":"tank operation","result":"recorded"`)
+	if strings.Contains(public, proof) || strings.Contains(public, strings.Repeat("b", 64)) {
+		t.Fatal("replacement proof exposed")
+	}
+	if stored, err := queries.ReplacementEvidence(ctx, "tank operation"); err != nil || stored != proof {
+		t.Fatal("replacement proof lost", err)
 	}
 	accounts, err := s.Accounts(ctx, token)
 	if err != nil {

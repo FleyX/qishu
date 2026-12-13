@@ -146,6 +146,10 @@ var invalid = errors.New("invalid zpool status")
 var poolName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.:-]*$`)
 
 type record struct {
+	Whole    json.RawMessage `json:"whole_disk"`
+	Path     string          `json:"path"`
+	Class    string          `json:"class"`
+	Required *uint64         `json:"rep_dev_size,string"`
 	VdevGUID string          `json:"guid"`
 	GUID     string          `json:"pool_guid"`
 	Stats    json.RawMessage `json:"scan_stats"`

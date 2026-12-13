@@ -77,12 +77,13 @@ func Volume(ctx context.Context, q zfs.VolumeRequest, owner string) zfs.VolumeRe
 }
 
 type taskFrame struct {
-	Volume   *volumeFrame        `json:"volume,omitempty"`
-	Dataset  *datasetFrame       `json:"dataset,omitempty"`
-	Delete   *zfs.DeleteFrame    `json:"delete,omitempty"`
-	Mount    *disks.MountRequest `json:"mount,omitempty"`
-	Request  *tasks.Request      `json:"request"`
-	Deadline time.Time           `json:"deadline"`
+	Replacement *replacementFrame   `json:"replacement,omitempty"`
+	Volume      *volumeFrame        `json:"volume,omitempty"`
+	Dataset     *datasetFrame       `json:"dataset,omitempty"`
+	Delete      *zfs.DeleteFrame    `json:"delete,omitempty"`
+	Mount       *disks.MountRequest `json:"mount,omitempty"`
+	Request     *tasks.Request      `json:"request"`
+	Deadline    time.Time           `json:"deadline"`
 }
 
 func Task(ctx context.Context, q tasks.Request) tasks.Result {
