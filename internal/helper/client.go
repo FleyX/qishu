@@ -67,7 +67,17 @@ func Properties(ctx context.Context, q zfs.Change, owner string) zfs.Report {
 	return exchange(ctx, taskFrame{Dataset: &datasetFrame{owner, q}}, zfs.Report{Code: "unavailable"}, q.Confirmed, func(r *zfs.Report) *string { return &r.Code })
 }
 
+type volumeFrame struct {
+	Owner string            `json:"owner"`
+	Query zfs.VolumeRequest `json:"query"`
+}
+
+func Volume(ctx context.Context, q zfs.VolumeRequest, owner string) zfs.VolumeResult {
+	return exchange(ctx, taskFrame{Volume: &volumeFrame{owner, q}}, zfs.VolumeResult{Code: "unavailable"}, q.Confirmed, func(r *zfs.VolumeResult) *string { return &r.Code })
+}
+
 type taskFrame struct {
+	Volume   *volumeFrame        `json:"volume,omitempty"`
 	Dataset  *datasetFrame       `json:"dataset,omitempty"`
 	Mount    *disks.MountRequest `json:"mount,omitempty"`
 	Request  *tasks.Request      `json:"request"`

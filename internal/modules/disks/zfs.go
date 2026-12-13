@@ -18,7 +18,10 @@ func PoolDevices(ctx context.Context, members map[string]bool) (string, error) {
 	if e != nil || inv.Partial {
 		return "", os.ErrInvalid
 	}
-	f := os.DirFS("/")
+	return poolDevices(os.DirFS("/"), inv, members)
+}
+
+func poolDevices(f fs.FS, inv Inventory, members map[string]bool) (string, error) {
 	roots := map[string]string{}
 	partitions := map[string]swapPartition{}
 	ids := ""
@@ -66,6 +69,12 @@ func PoolDevices(ctx context.Context, members map[string]bool) (string, error) {
 	})
 	if !ok {
 		return "", os.ErrInvalid
+	}
+	// 挂载及交换核对期间也可能热插拔，不能沿用清单中的旧设备映射。
+	for _, d := range inv.Items {
+		if !sameInstance(f, d.Name, d.Sequence) {
+			return "", os.ErrInvalid
+		}
 	}
 	return fingerprint(ids + string(tab) + mounts + evidence), nil
 }

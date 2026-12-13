@@ -211,3 +211,42 @@ func TestDatasetTicket(t *testing.T) {
 		t.Fatal("replay")
 	}
 }
+
+func TestVolumeFrame(t *testing.T) {
+	now := time.Now()
+	wrap := func(fields string) []byte {
+		return []byte(`{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `",` + fields + `}`)
+	}
+	fields := `"volume":{"owner":"` + strings.Repeat("a", 64) + `","query":{"action":"grow","name":"tank/v","mib":16}}`
+	if _, ok := decodeEditor(wrap(fields), now); !ok {
+		t.Fatal("volume frame")
+	}
+	dataset := `"dataset":{"owner":"` + strings.Repeat("b", 64) + `","change":{"action":"edit","name":"tank/docs","values":{"compression":"lz4"}}}`
+	// 所有非空组合都应由同一个互斥判断处理，与字段顺序无关。
+	actions := []string{fields, dataset, `"mount":{"action":"list"}`, `"request":{}`}
+	for mask := 0; mask < 1<<len(actions); mask++ {
+		var chosen []string
+		for i, a := range actions {
+			if mask&(1<<i) != 0 {
+				chosen = append(chosen, a)
+			}
+		}
+		body := wrap(strings.Join(chosen, ","))
+		if mask == 0 {
+			body = []byte(strings.Replace(string(body), ",}", "}", 1))
+		}
+		if _, ok := decodeEditor(body, now); ok != (len(chosen) == 1) {
+			t.Fatalf("mask %d", mask)
+		}
+	}
+	for _, bad := range []string{
+		dataset + "," + fields,
+		strings.Replace(fields, "grow", "destroy", 1),
+		strings.Replace(fields, "16", `16,"confirmed":true`, 1),
+		strings.Replace(fields, "16", `16,"command":"bad"`, 1),
+	} {
+		if _, ok := decodeEditor(wrap(bad), now); ok {
+			t.Fatal("unsafe volume frame")
+		}
+	}
+}

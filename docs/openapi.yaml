@@ -148,6 +148,69 @@ paths:
                     properties:
                       code: { type: string, enum: [dataset_unavailable, unavailable] }
         default: *error
+  /api/zfs/volumes:
+    post:
+      security: *session
+      description: 管理员预览或确认创建、扩容。容量输入为整数 MiB，返回十进制字节串。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, name, mib]
+              properties:
+                action: { type: string, enum: [create, grow] }
+                name: { type: string, maxLength: 255 }
+                mib: { type: integer, minimum: 1, maximum: 8796093022207 }
+                ticket: { type: string, pattern: '^[a-f0-9]{64}$' }
+                confirmed: { type: boolean }
+      responses:
+        '200':
+          description: 预览含单次票据，确认后仅在原生容量核验通过时成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code, current, target, available]
+                    properties:
+                      code: { type: string, enum: [ok] }
+                      current: { type: string }
+                      target: { type: string }
+                      available: { type: string }
+                      ticket: { type: string }
+        '409':
+          description: 目标不安全、预览失效或容量不符合要求
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [zvol_unsafe, zvol_changed, zvol_identity, zvol_capacityChanged, zvol_configChanged, zvol_exists, zvol_size, zvol_space] }
+        '503':
+          description: 服务不可用或无法核实写入结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [unavailable, zvol_unavailable, zvol_unknown] }
+        default: *error
   /api/zfs/datasets:
     get:
       security: *session

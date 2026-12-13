@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -8,11 +8,19 @@ import { request, ApiError } from "../../api";
 import type { paths } from "../../openapi";
 type Inventory =
   paths["/api/zfs/datasets"]["get"]["responses"][200]["content"]["application/json"]["data"];
+import VolumeDialog from "./VolumeDialog.vue";
 import Properties from "./Properties.vue";
 import { useCapacity } from "./capacity";
 const capacity = useCapacity();
 const { t } = useI18n();
 const props = defineProps<{ admin: boolean }>();
+const selected = ref<{ name: string; grow: boolean }>();
+watch(
+  () => props.admin,
+  () => {
+    selected.value = undefined;
+  },
+);
 const expanded = reactive(new Set<string>());
 function toggle(name: string, event: Event) {
   if ((event.target as HTMLDetailsElement).open) expanded.add(name);
@@ -114,6 +122,13 @@ const failure = computed(() => {
             "
             :name="d.name"
           />
+          <ElButton
+            v-if="props.admin && data.mode === 'native' && expanded.has(d.name)"
+            @click="selected = { name: d.name, grow: d.kind === 'volume' }"
+            >{{
+              t(d.kind === "volume" ? "zvol_grow" : "zvol_create")
+            }}</ElButton
+          >
           <table v-if="expanded.has(d.name)">
             <thead>
               <tr>
@@ -138,6 +153,12 @@ const failure = computed(() => {
         </details>
       </div>
     </template>
+    <VolumeDialog
+      v-if="selected && props.admin"
+      v-bind="selected"
+      @close="selected = undefined"
+      @refresh="refetch()"
+    />
   </section>
 </template>
 <style scoped>

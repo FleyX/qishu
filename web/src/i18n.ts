@@ -297,6 +297,31 @@ export const i18n = createI18n({
       dsSkipped: "无法排除唤醒磁盘的风险，已跳过池 {names}",
       dsPartial: "部分数据未能读取，缺失值显示为未知。",
       dsFilesystem: "文件系统",
+      zvol_create: "创建 ZVOL",
+      zvol_grow: "扩容 ZVOL",
+      zvol_name: "卷名（字母、数字或下划线开头，可含点、冒号和连字符）",
+      zvol_sizeLabel: "目标容量（整数 MiB）",
+      zvol_preview: "预览",
+      zvol_close: "关闭",
+      zvol_capacity:
+        "当前 {current} B → 目标 {target} B，父级可用 {available} B。",
+      zvol_impact:
+        "可能占用池预留空间。只改变块卷，不扩展分区或文件系统。请暂停外部管理操作，2 分钟内确认。",
+      zvol_success: "卷容量已核实。",
+      zvol_unknown:
+        "结果未知。请刷新并核对上述卷名、实际容量和审计，勿重复提交。",
+      zvol_identity: "池、父级或卷的身份已变化。请刷新后重新选择目标。",
+      zvol_capacityChanged: "卷容量或父级可用空间已变化。请重新预览。",
+      zvol_configChanged: "池成员、拓扑或属性已变化。请刷新后重新预览。",
+      zvol_changed:
+        "已过期，或目标身份、配置、成员或可用容量已变化。请刷新后重新预览。",
+      zvol_exists: "同名卷已存在，请更换名称。",
+      zvol_size: "仅允许扩容，目标必须大于当前容量。",
+      zvol_space: "父级可用空间不足，请降低目标容量。",
+      zvol_unsafe:
+        "无法安全变更。请核对系统保护、池健康、卷类型、块对齐和依赖。",
+      zvol_unavailable: "特权服务不可用或繁忙，请检查 Helper。",
+      volumeRequest: "卷操作请求",
       dsVolume: "ZVOL",
       dsReferenced: "引用空间",
       dsProperty: "属性",
@@ -1047,6 +1072,35 @@ export const i18n = createI18n({
       dsPartial:
         "Some data could not be read. Missing values are shown as unknown.",
       dsFilesystem: "File system",
+      zvol_create: "Create ZVOL",
+      zvol_grow: "Grow ZVOL",
+      zvol_name:
+        "Volume name (start with a letter, digit or underscore; dots, colons and hyphens allowed)",
+      zvol_sizeLabel: "Target size (whole MiB)",
+      zvol_preview: "Preview",
+      zvol_close: "Close",
+      zvol_capacity:
+        "Current {current} B → target {target} B. Parent available {available} B.",
+      zvol_impact:
+        "May reserve pool space. Only the block volume changes. Partitions and filesystems do not grow. Pause external administration and confirm within 2 minutes.",
+      zvol_success: "Volume size verified.",
+      zvol_unknown:
+        "Outcome unknown. Refresh and verify this volume, its size and the audit before retrying.",
+      zvol_identity:
+        "Pool, parent or volume identity changed. Refresh and select the target again.",
+      zvol_capacityChanged:
+        "Volume size or parent space changed. Preview again.",
+      zvol_configChanged:
+        "Pool members, topology or properties changed. Refresh and preview again.",
+      zvol_changed:
+        "Preview expired or identity, configuration, members or free space changed. Refresh and preview again.",
+      zvol_exists: "Volume already exists. Choose another name.",
+      zvol_size: "Only growth is allowed. Increase the target size.",
+      zvol_space: "Insufficient parent space. Reduce target size.",
+      zvol_unsafe:
+        "Unsafe change. Check system protection, pool health, type, alignment and dependencies.",
+      zvol_unavailable: "Helper unavailable or busy. Check the service.",
+      volumeRequest: "Volume request",
       dsVolume: "ZVOL",
       dsReferenced: "Referenced",
       dsProperty: "Property",

@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestPoolProtection(t *testing.T) {
@@ -84,5 +85,44 @@ func TestSwapEvidence(t *testing.T) {
 	seq = "2"
 	if next, ok := swapEvidence(active, tab, identify); !ok || next == id {
 		t.Fatal("instance replaced")
+	}
+}
+
+func TestMemberInstance(t *testing.T) {
+	inv := Inventory{Items: []Disk{
+		{Name: "sda", Sequence: "1", Nodes: []Node{{Name: "sda1", Kind: "partition"}}},
+		{Name: "sdb", Sequence: "2", Identity: "known", Fingerprint: "original", State: "online", Nodes: []Node{{Name: "sdb", Kind: "disk"}}},
+	}}
+	f := fstest.MapFS{
+		"etc/fstab":                file(""),
+		"proc/self/mountinfo":      file("1 2 8:1 / / rw - ext4 /dev/sda1 rw"),
+		"proc/swaps":               file("Filename Type Size Used Priority"),
+		"sys/class/block/sda1/dev": file("8:1"), "sys/block/sda/sda1/dev": file("8:1"),
+		"sys/class/block/sdb/dev": file("8:16"), "sys/block/sda/diskseq": file("1"), "sys/block/sdb/diskseq": file("2"),
+	}
+	check := func() (string, bool) {
+		id, err := poolDevices(f, inv, map[string]bool{"sdb": true})
+		return id, err == nil
+	}
+	first, ok := check()
+	if !ok {
+		t.Fatal("verified pool member")
+	}
+	inv.Items[1].Fingerprint = "replaced"
+	if next, ok := check(); !ok || next == first {
+		t.Fatal("missing stable identity")
+	}
+	inv.Items[1].Fingerprint = "original"
+	f["sys/block/sdb/diskseq"] = file("3")
+	if _, ok := check(); ok {
+		t.Fatal("old instance")
+	}
+	inv.Items[1].Sequence = "3"
+	if next, ok := check(); !ok || next == first {
+		t.Fatal("missing sequence")
+	}
+	delete(f, "sys/block/sda/diskseq")
+	if _, ok := check(); ok {
+		t.Fatal("unknown system instance")
 	}
 }

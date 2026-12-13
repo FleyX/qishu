@@ -20,22 +20,30 @@ func invoke(ctx context.Context, bin string, args ...string) ([]byte, error) {
 	return buf.buf.Bytes(), err
 }
 
-func poolIdentity(ctx context.Context, pool string) (string, error) {
+// revision 包含成员标识、实例、拓扑和系统保护证据，排除正常写入会改变的空间统计。
+type poolBinding struct{ statusGUID, revision string }
+
+func poolIdentity(ctx context.Context, pool string) (poolBinding, error) {
 	inv, e := New("native")(ctx)
 	if e != nil || !inv.Available {
-		return "", invalid
+		return poolBinding{}, invalid
 	}
-	for _, p := range inv.Items {
+	for i, p := range inv.Items {
 		if p.Name != pool {
 			continue
 		}
+		for _, other := range inv.Items[i+1:] {
+			if other.Name == pool {
+				return poolBinding{}, invalid
+			}
+		}
 		if p.State != "ONLINE" || !safePool(p, os.ReadFile) {
-			return "", invalid
+			return poolBinding{}, invalid
 		}
 		members := map[string]bool{}
 		for _, n := range p.Nodes {
 			if n.State != "ONLINE" {
-				return "", invalid
+				return poolBinding{}, invalid
 			}
 			if n.Disk != "" {
 				members[n.Disk] = true
@@ -43,24 +51,38 @@ func poolIdentity(ctx context.Context, pool string) (string, error) {
 		}
 		ids, e := disks.PoolDevices(ctx, members)
 		if e != nil {
-			return "", e
+			return poolBinding{}, e
 		}
 		raw, e := invoke(ctx, "/usr/sbin/zpool", "get", "-Hp", "-o", "property,value", "guid,bootfs,readonly,altroot", pool)
 		if e != nil {
-			return "", e
+			return poolBinding{}, e
 		}
-		values := map[string]string{}
-		for l := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
-			k, v, _ := strings.Cut(l, "\t")
-			values[k] = v
-		}
-		guid, e := strconv.ParseUint(values["guid"], 10, 64)
-		if e != nil || guid == 0 || values["bootfs"] != "-" || values["readonly"] != "off" || values["altroot"] != "-" {
-			return "", invalid
-		}
-		return fingerprint([]any{pool, guid, ids, p.Nodes, len(inv.Items)}), nil
+		return bindPool(p, ids, len(inv.Items), raw)
 	}
-	return "", invalid
+	return poolBinding{}, invalid
+}
+
+func bindPool(p Pool, ids string, count int, raw []byte) (poolBinding, error) {
+	values := map[string]string{}
+	for l := range strings.SplitSeq(strings.TrimSpace(string(raw)), "\n") {
+		k, v, ok := strings.Cut(l, "\t")
+		if _, duplicate := values[k]; !ok || duplicate {
+			return poolBinding{}, invalid
+		}
+		values[k] = v
+	}
+	guid, e := strconv.ParseUint(values["guid"], 10, 64)
+	if e != nil || guid == 0 || values["bootfs"] != "-" || values["readonly"] != "off" || values["altroot"] != "-" {
+		return poolBinding{}, invalid
+	}
+	var statusGUID string
+	if p.Scan != nil {
+		statusGUID = p.Scan.GUID
+	}
+	if statusGUID != "" && statusGUID != values["guid"] {
+		return poolBinding{}, invalid
+	}
+	return poolBinding{statusGUID: statusGUID, revision: fingerprint([]any{p.Name, guid, ids, p.Nodes, count})}, nil
 }
 
 const extra = ",guid,mounted,canmount,sharenfs,sharesmb,encryption,refreservation,refquota,filesystem_limit,filesystem_count,receive_resume_token"
@@ -79,7 +101,7 @@ func snapshot(ctx context.Context, pool string) (treeState, error) {
 	if e != nil || after != id {
 		return s, invalid
 	}
-	return decodeState(raw, pool, id)
+	return decodeState(raw, pool, id.revision)
 }
 func decodeState(raw []byte, pool, id string) (treeState, error) {
 	s := treeState{Identity: id, Tree: map[string]resource{}}
