@@ -1,0 +1,37 @@
+x-test: &test
+  image: ${COMPOSE_PROJECT_NAME}:local
+  pull_policy: never
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  helper:
+    <<: *test
+    user: root:qishu
+    command: [qishu, helper]
+    network_mode: none
+    volumes:
+      - runtime:/run/qishu
+  web:
+    <<: *test
+    user: qishu:qishu
+    command: [qishu, serve]
+    environment:
+      QISHU_MODE: native
+    volumes:
+      - runtime:/run/qishu:ro
+      - state:/var/lib/qishu
+      - config:/etc/qishu
+    ports:
+      - "127.0.0.1::17380"
+  relay:
+    <<: *test
+    user: nobody:nogroup
+    network_mode: service:web
+    command: [fixture]
+
+volumes:
+  runtime:
+  state:
+  config:

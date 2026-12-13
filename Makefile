@@ -1,4 +1,4 @@
-GOFILES := cmd internal web/embed.go web/dev.go
+GOFILES := cmd internal tests/docker web/embed.go web/dev.go
 .PHONY: setup dev api build test lint fmt check
 setup:
 	go mod download
@@ -28,3 +28,7 @@ fmt:
 	cd web && pnpm format
 
 check: lint test build
+
+.PHONY: docker-up docker-rebuild docker-smoke docker-clean
+docker-up docker-rebuild docker-smoke docker-clean:
+	bash tests/docker/run.sh $(@:docker-%=%)

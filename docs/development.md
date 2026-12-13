@@ -47,6 +47,25 @@ native 默认允许回环、IPv4 私网、IPv6 唯一本地和链路本地地址
 
 先起 Web，再起、停、重启 Helper，反序复测。通过 `journalctl -u qishu-web` 核对 available 首值和变化。Web 每 5 秒新建连接，失败时仅特权诊断不可用，/api/health 始终只反映 HTTP 存活。持续失败时核对两端身份、目录和 ACL。若路径冲突，先停 Helper，确认占用来源，保留未知文件。
 
+## Docker 隔离测试
+
+CORE-004、CORE-008 使用本机 Linux Docker Engine 28+、Compose v2 或更新版、Bash、curl、OpenSSL 和上述构建工具。仅在隔离开发机使用合成数据。不要连接远程 Docker 或生产 NAS。每个工作区按绝对路径生成独立项目名，同一目录串行操作，移动目录前先清理。
+
+| 命令 | 行为 |
+|---|---|
+| make docker-up | 安装项目依赖、构建内嵌二进制和 Debian 13 镜像，启动后打印项目名及随机回环网址 |
+| make docker-smoke | 构建启动并从宿主回环读取健康接口和页面，检查权限及真实诊断，保留环境供浏览器复查 |
+| make docker-rebuild | 重新构建并拆除旧容器和网络后启动，复用配置和状态卷，适合同目录切换版本后重测 |
+| make docker-clean | 删除本项目容器、网络、卷和测试镜像，卷内数据不可恢复。保留基础镜像和构建缓存 |
+
+容器根文件系统只读，移除全部 Linux capabilities。Helper 以 root:qishu 运行，无网络。Web 以 qishu:qishu 运行 native，只读挂载共享运行卷，独占配置和状态卷。空卷从镜像初始化，已有内容不会重置。独立低权限转发进程共享 Web 网络命名空间，将测试端口的 TCP 流量送到容器回环 7380。宿主只发布到 127.0.0.1，禁止将其他容器接入测试网络。转发进程透传 TLS，Web 看到的是回环来源，此路径不验证真实客户端来源或可信代理。
+
+脚本通过本机 Docker 从 Web 容器提取公开证书，用 curl --cacert 校验 HTTPS 证书及回环 IP。不要复制含私钥的 https.pem。手工访问输出的 HTTPS 网址时，先核对浏览器展示的 SHA-256 证书指纹与命令输出一致，再检查桌面加载。指纹不符立即停止。
+
+先执行 make docker-smoke，再保持 Web 运行执行 make docker-rebuild。重建前后核对数据库和证书文件的 inode、创建时间及证书指纹，允许数据库原地升级。重建前 Web 未运行时仅做启动后冒烟。两次冒烟均检查 qishu.db 和 https.pem 由 Web 独占、权限 0600，同组其他账户无法读取。
+
+冒烟要求 Web 日志出现诊断成功，同时验证同组不同 UID 能连接却拿不到诊断结果。失败保留现场，使用 `docker compose -p <项目名> -f tests/docker/compose.yaml ps -a` 检查状态，按需用 `logs web helper` 替换 `ps -a` 在本机排查。若异常退出遗留套接字，先确认卷归属与占用，勿覆盖未知文件。需要全新环境时确认测试数据可丢弃后清理再启动。容器验证不替代隔离虚拟机上的 systemd 演练。
+
 ## 验证路径
 
 1. 启动开发双进程，确认 /api/health 经代理返回 ok。切换语言、主题和侧栏，刷新检查偏好。退出两个服务以释放端口。
