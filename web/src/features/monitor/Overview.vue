@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Health from "../disks/Health.vue";
 import { computed, ref, onUnmounted } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
@@ -486,15 +487,19 @@ const charts = computed(() =>
         <strong>{{ t("temperature") }}</strong>
         <span v-if="!data.sensors.length">{{ t("empty") }}</span>
         <span v-for="s in data.sensors" :key="s.name"
-          >{{ s.name }} ·
-          {{
-            s.state === "ok"
-              ? value(s.celsius, " °C")
-              : t(s.state === "failed" ? "ioFailed" : s.state)
-          }}
-          <template v-if="s.at !== undefined">
-            · {{ t(s.state === "sleeping" ? "lastPowerSample" : "lastSample") }}
-            {{ time(s.at) }}</template
+          >{{ s.name }} · <Health v-if="s.health" :health="s.health" /><template
+            v-else
+          >
+            {{
+              s.state === "ok"
+                ? value(s.celsius, " °C")
+                : t(s.state === "failed" ? "ioFailed" : s.state)
+            }}
+            <template v-if="s.at !== undefined">
+              ·
+              {{ t(s.state === "sleeping" ? "lastPowerSample" : "lastSample") }}
+              {{ time(s.at) }}</template
+            ></template
           ></span
         >
       </div>

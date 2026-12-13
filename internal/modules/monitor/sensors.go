@@ -4,38 +4,40 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"qishu/internal/modules/disks"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Sensor struct {
-	Name    string   `json:"name"`
-	State   string   `json:"state"`
-	At      *int64   `json:"at,omitempty"`
-	Celsius *float64 `json:"celsius,omitempty"`
-	Alarm   bool     `json:"alarm,omitempty"`
+	instance string
+	Health   *disks.Health `json:"health,omitempty"`
+	Name     string        `json:"name"`
+	State    string        `json:"state"`
+	At       *int64        `json:"at,omitempty"`
+	Celsius  *float64      `json:"celsius,omitempty"`
+	Alarm    bool          `json:"alarm,omitempty"`
 }
 
-func (s *Sampler) sensors(now int64, disks Group) []Sensor {
-	out := []Sensor{}
-	read := func(path string) (string, error) {
-		b, err := fs.ReadFile(s.sys, path)
-		return strings.TrimSpace(string(b)), err
+func (s *Sampler) diskSensor(name, id string, now int64) Sensor {
+	h := s.health(name, strings.TrimPrefix(id, name+":"), now)
+	v := Sensor{instance: id, Name: name, State: "unknown", Health: h}
+	switch h.Power {
+	case "failed":
+		v.State = "failed"
+	case "suspended":
+		v.State = "sleeping"
+		v.At = &now
 	}
-	for _, d := range disks.Devices {
-		// runtime active 不能证明盘片在转。只读取内核电源状态，绝不向磁盘发送温度请求。
-		base := "block/" + d.Name + "/"
-		v := Sensor{Name: d.Name, State: "unknown"}
-		status, err := read(base + "device/power/runtime_status")
-		seq, e := read(base + "diskseq")
-		switch {
-		case e != nil || d.ID != d.Name+":"+seq || err != nil && !errors.Is(err, fs.ErrNotExist):
-			v.State = "failed"
-		case status == "suspended":
-			v.State = "sleeping"
-			v.At = &now
-		}
-		out = append(out, v)
+	return v
+}
+
+func (s *Sampler) sensors(now int64, group Group) []Sensor {
+	out := []Sensor{}
+	for _, d := range group.Devices {
+		out = append(out, s.diskSensor(d.Name, d.ID, now))
 	}
 	entries, err := fs.ReadDir(s.sys, "class/hwmon")
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -96,4 +98,47 @@ func (s *Sampler) cpuSensor(name string, now int64) (Sensor, bool) {
 	threshold, err := read("temp1_crit")
 	v.Alarm = err == nil && threshold > 0 && n >= threshold
 	return v, true
+}
+
+func (s *Sampler) health(name, seq string, now int64) *disks.Health {
+	h := &disks.Health{PowerAt: now, Power: disks.Power(s.sys, name, seq)}
+	if r, ok := s.readings[name+":"+seq]; ok && h.Power != "failed" {
+		h.Last = &r
+	}
+	return h
+}
+func (s *Sampler) DiskHealth(v *disks.Inventory) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range v.Items {
+		d := &v.Items[i]
+		if v.Mode == "native" && d.State != "changed" {
+			d.Health = s.health(d.Name, d.Sequence, time.Now().UnixMilli())
+		}
+	}
+}
+func (s *Sampler) Remember(name, seq string, r disks.Reading) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.readings == nil {
+		s.readings = map[string]disks.Reading{}
+	}
+	for key := range s.readings {
+		if strings.HasPrefix(key, name+":") && key != name+":"+seq {
+			delete(s.readings, key)
+		}
+	}
+	id := name + ":" + seq
+	if prev, ok := s.readings[id]; ok && prev.At > r.At {
+		return
+	}
+	s.readings[id] = r
+	// 合并窗口内也发布新结果，避免改动告警队列中已发出的快照。
+	for i, v := range s.last.Sensors {
+		if v.instance == id {
+			s.last.Sensors = slices.Clone(s.last.Sensors)
+			s.last.Sensors[i] = s.diskSensor(name, id, time.Now().UnixMilli())
+			break
+		}
+	}
 }

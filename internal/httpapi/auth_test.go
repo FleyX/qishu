@@ -193,6 +193,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	login("owner", "synthetic-secret")
 	call("disks", "", 200, "fingerprint")
 	call("zfs/pools", "", 200, "demo")
+	checkDisk := `{"name":"sda","fingerprint":"` + strings.Repeat("a", 64) + `","confirmed":true,"ticket":"fake"}`
+	call("disks/check", checkDisk, 200, "unavailable")
+	call("disks/check", `{"confirmed":true}`, 400, "invalid_request")
 	call("monitor", "", 200, "network")
 	const changeSampling = `{"previous":{"retentionDays":365,"historyDisabled":false,"activeSeconds":5,"idleSeconds":60},"policy":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120}}`
 	call("monitor", changeSampling, 200, "ok")
@@ -340,6 +343,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/pools?admin=true", "", 400, "invalid_request")
 	call("zfs/pools", "{}", 405, "method_not_allowed")
 	call("disks?admin=true", "", 400, "invalid_request")
+	call("disks/check", checkDisk, 403, "forbidden")
 	call("disks", "{}", 405, "method_not_allowed")
 	call("tasks", "", 200, "upcoming")
 	if strings.Contains(call(history, "", 200, "unknown"), "progress") {

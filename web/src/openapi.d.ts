@@ -252,6 +252,17 @@ export interface paths {
                                     /** @enum {string} */
                                     identity?: "known" | "missing" | "conflict" | "changed";
                                     fingerprint?: string;
+                                    health?: {
+                                        powerAt: number;
+                                        /** @enum {string} */
+                                        power: "active" | "suspended" | "unknown" | "failed" | "standby";
+                                        last?: {
+                                            /** @enum {string} */
+                                            state: "good" | "bad" | "unknown";
+                                            at: number;
+                                            celsius?: number;
+                                        };
+                                    };
                                     nodes: {
                                         name: string;
                                         /** @enum {string} */
@@ -282,6 +293,70 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/disks/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        fingerprint: string;
+                        confirmed?: boolean;
+                        ticket?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 预览或单次 SMART 检测，ok 表示已读取，健康结论见磁盘清单 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                code: "ready" | "ok" | "changed" | "unavailable" | "failed" | "missing" | "unsupported" | "unknown";
+                                ticket: string;
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1014,6 +1089,17 @@ export interface paths {
                                     celsius?: number;
                                     at?: number;
                                     alarm?: boolean;
+                                    health?: {
+                                        powerAt: number;
+                                        /** @enum {string} */
+                                        power: "active" | "suspended" | "unknown" | "failed" | "standby";
+                                        last?: {
+                                            /** @enum {string} */
+                                            state: "good" | "bad" | "unknown";
+                                            at: number;
+                                            celsius?: number;
+                                        };
+                                    };
                                 }[];
                                 cores: {
                                     name: string;

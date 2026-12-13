@@ -3,6 +3,7 @@ package monitor
 import (
 	"context"
 	"io/fs"
+	"qishu/internal/modules/disks"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -86,5 +87,56 @@ func TestSleepingAndLocalFailures(t *testing.T) {
 	v = s.sample(6000).Sensors
 	if v[0].State != "unknown" || v[0].At != nil || !v[2].Alarm || *v[2].Celsius != 90 {
 		t.Fatal(v)
+	}
+}
+
+func TestHistoricalSMART(t *testing.T) {
+	f := fstest.MapFS{"block/sda/diskseq": {Data: []byte("1")}, "block/sda/device/power/runtime_status": {Data: []byte("suspended")}}
+	s := New("native")
+	s.sys = guardedFS{f, t}
+	s.Remember("sda", "1", disks.Reading{State: "bad", Celsius: new(0), At: 123})
+	v := disks.Inventory{Mode: "native", Items: []disks.Disk{{Name: "sda", Sequence: "1"}}}
+	for range 3 {
+		s.DiskHealth(&v)
+		h := v.Items[0].Health
+		a := s.sensors(1000, Group{Devices: []Device{{Name: "sda", ID: "sda:1"}}})[0]
+		if h.Power != "suspended" || a.Health.Power != h.Power || *a.Health.Last != *h.Last || a.Celsius != nil || *h.Last.Celsius != 0 || h.Last.At != 123 {
+			t.Fatal(h, a)
+		}
+	}
+	f["block/sda/diskseq"].Data = []byte("2")
+	s.DiskHealth(&v)
+	if v.Items[0].Health.Last != nil || v.Items[0].Health.Power != "failed" {
+		t.Fatal(v)
+	}
+	v.Items[0].Sequence = "2"
+	s.DiskHealth(&v)
+	if v.Items[0].Health.Last != nil {
+		t.Fatal(v)
+	}
+}
+
+func TestRememberRebuildsPowerState(t *testing.T) {
+	f := fstest.MapFS{"block/sda/diskseq": {Data: []byte("1")}, "block/sda/device/power/runtime_status": {Data: []byte("suspended")}}
+	s := New("native")
+	s.sys = guardedFS{f, t}
+	before := []Sensor{s.diskSensor("sda", "sda:1", 100)}
+	s.last.Sensors = before
+	v := disks.Inventory{Mode: "native", Items: []disks.Disk{{Name: "sda", Sequence: "1"}}}
+	for i, power := range []string{"active", "suspended", "active"} {
+		f["block/sda/device/power/runtime_status"].Data = []byte(power)
+		s.Remember("sda", "1", disks.Reading{At: int64(i + 1), State: "good"})
+		s.DiskHealth(&v)
+		a := s.last.Sensors[0]
+		h := v.Items[0].Health
+		if a.Health.Power != power || h.Power != power || a.Health.Last.At != h.Last.At || a.Health.Last.At != int64(i+1) {
+			t.Fatal(a, h)
+		}
+		if power == "active" && (a.At != nil || a.State != "unknown") || power == "suspended" && (a.At == nil || a.State != "sleeping" || *a.At != a.Health.PowerAt) {
+			t.Fatal(a)
+		}
+		if before[0].State != "sleeping" || *before[0].At != 100 || before[0].Health.Last != nil {
+			t.Fatal("mutated published sample")
+		}
 	}
 }

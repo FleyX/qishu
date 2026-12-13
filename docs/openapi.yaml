@@ -143,6 +143,19 @@ paths:
                             state: { type: string, enum: [online, offline, unknown, changed] }
                             identity: { type: string, enum: [known, missing, conflict, changed] }
                             fingerprint: { type: string }
+                            health: &diskHealth
+                              type: object
+                              required: [power, powerAt]
+                              properties:
+                                powerAt: { type: integer }
+                                power: { type: string, enum: [active, suspended, unknown, failed, standby] }
+                                last:
+                                  type: object
+                                  required: [state, at]
+                                  properties:
+                                    state: { type: string, enum: [good, bad, unknown] }
+                                    at: { type: integer }
+                                    celsius: { type: integer }
                             nodes:
                               type: array
                               items:
@@ -153,6 +166,37 @@ paths:
                                   kind: { type: string, enum: [disk, partition, logical] }
                                   targets: { type: array, items: { type: string } }
                                   mounts: { type: array, items: { type: integer } }
+        default: *error
+  /api/disks/check:
+    post:
+      security: *session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, fingerprint]
+              properties:
+                name: { type: string }
+                fingerprint: { type: string }
+                confirmed: { type: boolean }
+                ticket: { type: string }
+      responses:
+        '200':
+          description: 预览或单次 SMART 检测，ok 表示已读取，健康结论见磁盘清单
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code, ticket]
+                    properties:
+                      code: { type: string, enum: [ready, ok, changed, unavailable, failed, missing, unsupported, unknown] }
+                      ticket: { type: string }
         default: *error
   /api/tasks/logs:
     get:
@@ -456,6 +500,7 @@ paths:
                             celsius: { type: number }
                             at: { type: integer }
                             alarm: { type: boolean }
+                            health: *diskHealth
                       cores:
                         type: array
                         items:

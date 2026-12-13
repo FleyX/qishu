@@ -144,3 +144,9 @@ Debian 13.8 KVM 使用已有 OpenZFS 2.4.5 内核模块，在来宾临时目录�
 2.3.9 无池输出为 `pools: {}`。有池时 `vdevs` 下以池名为键的根节点包含数据镜像，池级另列 logs、special、dedup、l2cache、spares。叶节点省略 vdevs，未见空子对象。来宾临时 Go 测试用本模块解析三份原生快照，每份保留 13 个节点，核对容量、已分配量字段及路径脱敏。降级时池与镜像为 DEGRADED，原成员在 data.0.0.0 为 CANT_OPEN，未关联同名替代文件。
 
 文件成员无法验证真实块设备 by-id 关联及物理盘同名替换。尚未验证 2.3 内核模块、Helper 停止时的读取和物理盘休眠，保留未勾选。
+
+## DISK-002 与 MON-004 磁盘健康
+
+清单与概览传感器的 health 共用电源及历史读数格式。powerAt 与 last.at 均为 Unix 毫秒，分别对应运行时电源采样和上次成功读取 SMART 的时间。active、suspended 只描述运行时电源，不能证明盘片是否旋转。缺少来源为 unknown，采集错误或实例变化为 failed。standby 仅供确证的休眠状态使用，当前无可安全证明盘片停转的来源。保留概览的查看与空闲周期。清单按请求读取内核缓存，不启动额外后台探测。历史读数仅存在 Web 内存，按名称和 diskseq 隔离。名称或实例变化、服务重启后不推测旧值。缺少温度不按零显示，历史读数不进入实时温度告警。
+
+管理员向 `POST /api/disks/check` 提交 name、fingerprint 预览。ready 返回一分钟有效的单次 ticket。确认时提交原目标、ticket 和 confirmed=true，取消不发送执行请求。changed 表示授权、目标或依赖已变化，刷新清单并重新预览。missing 表示缺少 smartctl，unsupported 表示设备不支持，unavailable 表示特权能力不可用，failed 表示读取失败。ok 只表示读取完成，重新查询清单核对 good、bad 或 unknown 和时间。断线或 unknown 时核对该盘、历史读数时间与审计，不自动重放。长短自测另行交付。

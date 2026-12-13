@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Check from "./Check.vue";
+import Health from "./Health.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ElButton } from "element-plus";
@@ -118,6 +120,19 @@ function capacity(n?: number) {
             >{{ t("disk_" + disk.identity) }}</strong
           >
         </p>
+        <p v-if="disk.health"><Health :health="disk.health" /></p>
+        <Check
+          v-if="
+            admin &&
+            data.mode === 'native' &&
+            disk.fingerprint &&
+            disk.identity === 'known' &&
+            disk.state === 'online'
+          "
+          :key="disk.name + disk.fingerprint"
+          :name="disk.name"
+          :fingerprint="disk.fingerprint"
+        />
         <table v-if="disk.nodes.length">
           <thead>
             <tr>

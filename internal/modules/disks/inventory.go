@@ -19,6 +19,8 @@ type Inventory struct {
 	Items   []Disk `json:"items"`
 }
 type Disk struct {
+	Sequence    string  `json:"-"`
+	Health      *Health `json:"health,omitempty"`
 	Name        string  `json:"name"`
 	Model       string  `json:"model,omitempty"`
 	Capacity    *uint64 `json:"capacity,omitempty"`
@@ -147,7 +149,7 @@ func scan(ctx context.Context, f fs.FS, admin bool) (Inventory, error) {
 		kind := "logical"
 		if physical.MatchString(name) {
 			kind = "disk"
-			d := Disk{Name: name, State: "unknown", Nodes: []Node{}}
+			d := Disk{Sequence: seq, Name: name, State: "unknown", Nodes: []Node{}}
 			metadata(f, base, &d, admin)
 			if d.Capacity == nil || d.State == "unknown" {
 				out.Partial = true

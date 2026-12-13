@@ -122,6 +122,8 @@ func (e endpoint) handle(c *net.UnixConn) {
 		io.WriteString(c, success)
 	case "task":
 		serveEvidence(c, string(body))
+	case "disk":
+		e.serveDisk(c, body)
 	case "editor":
 		e.serveEditor(c, body)
 	}
@@ -133,8 +135,7 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 		return
 	}
 	// 账户重建后旧进程仍可能持有原 UID，禁止继续使用启动时的授权。
-	web, err := user.Lookup("qishu")
-	if err != nil || web.Uid != strconv.FormatUint(uint64(e.caller), 10) || web.Gid != strconv.FormatUint(uint64(e.group), 10) {
+	if !e.currentWeb() {
 		return
 	}
 	// 接收队列中的等待也消耗操作期限，不能为积压请求重置计时。
@@ -180,6 +181,9 @@ func readFrame(r io.Reader) (string, []byte, error) {
 		return "", nil, err
 	}
 	limit := 300
+	if first[0] == 'd' {
+		limit = 1024
+	}
 	if first[0] == '{' {
 		limit = frameLimit
 	}
@@ -193,6 +197,8 @@ func readFrame(r io.Reader) (string, []byte, error) {
 	switch {
 	case string(body) == request:
 		return "diagnose", body, nil
+	case bytes.HasPrefix(body, []byte("disk ")):
+		return "disk", body[5:], nil
 	case bytes.HasPrefix(body, []byte("task ")):
 		return "task", body, nil
 	case body[0] == '{':

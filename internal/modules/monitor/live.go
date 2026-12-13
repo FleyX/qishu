@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"qishu/internal/modules/disks"
 	"strconv"
 	"strings"
 	"sync"
@@ -62,6 +63,7 @@ func (s *Sampler) AlertSamples() <-chan Sample {
 }
 
 type Sampler struct {
+	readings map[string]disks.Reading
 	samples  chan Sample
 	sequence int64
 	db       *sql.DB

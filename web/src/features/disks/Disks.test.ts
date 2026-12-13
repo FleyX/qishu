@@ -121,3 +121,77 @@ it("keeps disk relationships separate from admin identity and drops stale result
     document.documentElement.classList.remove("dark");
   }
 });
+
+it("cancels without executing and submits only the selected one-time ticket", async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/disks", component: Disks }],
+  });
+  await router.push("/disks");
+  const client = new QueryClient();
+  const row = {
+    ...disk,
+    health: {
+      power: "suspended",
+      last: { state: "bad", at: 1000, celsius: 0 },
+    },
+  };
+  const fetch = vi.fn().mockResolvedValueOnce(snapshot([row]));
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Disks, {
+    props: { admin: true },
+    global: {
+      plugins: [router, i18n, [VueQueryPlugin, { queryClient: client }]],
+    },
+  });
+  try {
+    await flushPromises();
+    expect(page.text()).toContain("0 °C");
+    expect(page.text()).toContain(i18n.global.t("power_suspended"));
+    expect(page.text()).toContain(i18n.global.t("smart_bad"));
+    const button = async (key: string) => {
+      await page
+        .findAll("button")
+        .find((b) => b.text() === i18n.global.t(key))!
+        .trigger("click");
+      await flushPromises();
+    };
+    for (const ticket of ["first", "second"]) {
+      fetch
+        .mockResolvedValueOnce(Response.json({ data: { csrf: "csrf" } }))
+        .mockResolvedValueOnce(
+          Response.json({ data: { code: "ready", ticket } }),
+        );
+      await button("diskCheck");
+      expect(page.text()).toContain(
+        i18n.global.t("diskImpact", { name: "sda" }),
+      );
+      if (ticket === "first") {
+        await button("cancel");
+        expect(fetch).toHaveBeenCalledTimes(3);
+      }
+    }
+    fetch
+      .mockResolvedValueOnce(Response.json({ data: { csrf: "csrf" } }))
+      .mockResolvedValueOnce(
+        Response.json({ data: { code: "changed", ticket: "" } }),
+      )
+      .mockResolvedValueOnce(snapshot([row]));
+    await button("diskAllow");
+    expect(JSON.parse(fetch.mock.calls[6]![1].body)).toEqual({
+      name: "sda",
+      fingerprint: disk.fingerprint,
+      confirmed: true,
+      ticket: "second",
+    });
+    expect(page.text()).toContain(i18n.global.t("check_changed"));
+    fetch.mockResolvedValueOnce(snapshot([row]));
+    await page.setProps({ admin: false });
+    await flushPromises();
+    expect(page.text()).not.toContain(i18n.global.t("diskCheck"));
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});

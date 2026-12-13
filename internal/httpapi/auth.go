@@ -122,6 +122,22 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 		}
 		source := addr.Addr().WithZone("").Unmap().String()
 		switch {
+		case r.URL.Path == "/api/disks/check":
+			var q disks.Check
+			if r.URL.RawQuery != "" || !credentials(r, &q) {
+				authError(w, auth.Invalid)
+				return
+			}
+			result, err := s.DiskCheck(ctx, token, q)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			if live != nil && result.Reading != nil {
+				live.Remember(q.Name, result.Sequence, *result.Reading)
+			}
+			respond(w, 200, map[string]any{"data": map[string]string{"code": result.Code, "ticket": result.Ticket}})
+			return
 		case r.URL.Path == "/api/alerts" && r.Method == "POST":
 			var p auth.AlertPolicy
 			if !credentials(r, &p) {
@@ -320,7 +336,11 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				}
 				admin := user.Role == "admin"
 				var readErr error
-				data, readErr = disksRead(ctx, admin)
+				v, readErr := disksRead(ctx, admin)
+				if live != nil {
+					live.DiskHealth(&v)
+				}
+				data = v
 				_, err = s.Observe(ctx, token, admin)
 				if err == nil && readErr != nil {
 					failure(w, 503, "unavailable")
@@ -517,6 +537,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/operations/{id}/cancel", handler)
 	r.Get("/api/disks", handler)
 	r.Get("/api/zfs/pools", handler)
+	r.Post("/api/disks/check", handler)
 	r.Get("/api/tasks", handler)
 	r.Get("/api/tasks/history", handler)
 	r.Get("/api/tasks/logs", handler)

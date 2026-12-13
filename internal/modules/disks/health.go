@@ -1,0 +1,242 @@
+package disks
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json/v2"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+type Health struct {
+	PowerAt int64    `json:"powerAt"`
+	Power   string   `json:"power"`
+	Last    *Reading `json:"last,omitempty"`
+}
+type Reading struct {
+	State   string `json:"state"`
+	Celsius *int   `json:"celsius,omitempty"`
+	At      int64  `json:"at"`
+}
+
+// 运行时电源状态不能证明盘片是否停转。被动路径只读内核缓存。
+func Power(sys fs.FS, name, seq string) string {
+	base := "block/" + name + "/"
+	b, err := fs.ReadFile(sys, base+"device/power/runtime_status")
+	if seq == "" || read(sys, base+"diskseq") != seq || err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "failed"
+	}
+	switch v := strings.TrimSpace(string(b)); v {
+	case "active", "suspended":
+		return v
+	default:
+		return "unknown"
+	}
+}
+
+type Check struct {
+	Name        string `json:"name"`
+	Fingerprint string `json:"fingerprint"`
+	Ticket      string `json:"ticket,omitempty"`
+	Confirmed   bool   `json:"confirmed,omitempty"`
+}
+
+var digest = regexp.MustCompile("^[0-9a-f]{64}$")
+
+func (q Check) Valid() bool {
+	return physical.MatchString(q.Name) && len(q.Name) <= 32 && digest.MatchString(q.Fingerprint) && q.Confirmed == (q.Ticket != "")
+}
+
+type Result struct {
+	Code     string   `json:"code"`
+	Ticket   string   `json:"ticket,omitempty"`
+	Sequence string   `json:"sequence,omitempty"`
+	Reading  *Reading `json:"reading,omitempty"`
+}
+type target struct {
+	name, id, seq, kind, dev string
+	tool                     unix.Stat_t
+}
+
+const smartctl = "/usr/sbin/smartctl"
+
+func resolve(ctx context.Context, q Check) (target, string) {
+	v, err := New("native")(ctx, true)
+	if err != nil {
+		return target{}, "failed"
+	}
+	for _, d := range v.Items {
+		if d.Name != q.Name || d.Identity != "known" || d.Fingerprint != q.Fingerprint || d.State != "online" {
+			continue
+		}
+		base := "sys/block/" + d.Name + "/"
+		f := os.DirFS("/")
+		t := target{name: d.Name, id: d.Fingerprint, seq: d.Sequence, dev: read(f, base+"dev")}
+		if !deviceNumber.MatchString(t.dev) || read(f, base+"diskseq") != t.seq {
+			return target{}, "changed"
+		}
+		switch {
+		case strings.HasPrefix(d.Name, "nvme"):
+			t.kind = "nvme"
+		case strings.HasPrefix(d.Name, "sd") && read(f, base+"device/vendor") == "ATA":
+			t.kind = "sat"
+		default:
+			return target{}, "unsupported"
+		}
+		if err := unix.Lstat(smartctl, &t.tool); err == unix.ENOENT {
+			return target{}, "missing"
+		} else if err != nil || t.tool.Uid != 0 || t.tool.Mode&unix.S_IFMT != unix.S_IFREG || t.tool.Mode&0122 != 0100 {
+			return target{}, "failed"
+		}
+		t.tool.Atim = unix.Timespec{}
+		return t, ""
+	}
+	return target{}, "changed"
+}
+
+type grant struct {
+	disk  target
+	owner string
+	until time.Time
+}
+
+// Helper 串行处理请求。重启、过期或首次提交即失效，失败也不重试。
+type Grants map[string]grant
+
+func (g Grants) Run(ctx context.Context, q Check, owner string) Result {
+	return g.run(ctx, q, owner, resolve, probeSMART)
+}
+func (g Grants) run(ctx context.Context, q Check, owner string, lookup func(context.Context, Check) (target, string), probe func(context.Context, target) Result) Result {
+	changed := Result{Code: "changed"}
+	if !q.Valid() || !digest.MatchString(owner) || ctx.Err() != nil {
+		return changed
+	}
+	for k, v := range g {
+		if !time.Now().Before(v.until) {
+			delete(g, k)
+		}
+	}
+	prior := g[q.Ticket]
+	if q.Confirmed {
+		delete(g, q.Ticket)
+		if prior.owner != owner || prior.disk.name != q.Name || prior.disk.id != q.Fingerprint {
+			return changed
+		}
+	}
+	t, code := lookup(ctx, q)
+	if code != "" {
+		return Result{Code: code}
+	}
+	if !q.Confirmed {
+		if len(g) >= 128 {
+			return Result{Code: "unavailable"}
+		}
+		key := rand.Text()
+		g[key] = grant{t, owner, time.Now().Add(time.Minute)}
+		return Result{Code: "ready", Ticket: key}
+	}
+	if prior.disk != t || ctx.Err() != nil || !time.Now().Before(prior.until) {
+		return changed
+	}
+	r := probe(ctx, t)
+	if ctx.Err() != nil {
+		return Result{Code: "unknown"}
+	}
+	if after, code := lookup(ctx, q); code != "" || after != t {
+		return Result{Code: "unknown"}
+	}
+	r.Sequence = t.seq
+	return r
+}
+
+func probeSMART(ctx context.Context, t target) Result {
+	unknown := Result{Code: "unknown"}
+	// 打开节点可能唤醒磁盘，仅在授权后进行。固定句柄并复核内核实例号。
+	node, err := unix.Open("/dev/"+t.name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return Result{Code: "failed"}
+	}
+	defer unix.Close(node)
+	var st unix.Stat_t
+	if unix.Fstat(node, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFBLK || strconv.Itoa(int(unix.Major(st.Rdev)))+":"+strconv.Itoa(int(unix.Minor(st.Rdev))) != t.dev || ctx.Err() != nil {
+		return Result{Code: "changed"}
+	}
+	f, err := os.OpenFile("/proc/self/fd/"+strconv.Itoa(node), os.O_RDONLY|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return Result{Code: "failed"}
+	}
+	defer f.Close()
+	fd := int(f.Fd())
+	seq, err := unix.IoctlGetUint64(fd, unix.BLKGETDISKSEQ)
+	if ctx.Err() != nil || err != nil || strconv.FormatUint(seq, 10) != t.seq {
+		return unknown
+	}
+	cmd := exec.CommandContext(ctx, smartctl, "-j", "-H", "-A", "-d", t.kind, "/proc/self/fd/3")
+	cmd.ExtraFiles = []*os.File{f}
+	cmd.Env = []string{"LC_ALL=C"}
+	return runSMART(ctx, cmd)
+}
+
+const smartLimit = 256 << 10
+
+func runSMART(ctx context.Context, cmd *exec.Cmd) Result {
+	unknown := Result{Code: "unknown"}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		return unknown
+	}
+	// 超限时不能等待管道写端自行退出，也不解析截断的健康结论。
+	b, err := io.ReadAll(io.LimitReader(stdout, smartLimit+1))
+	if err != nil || len(b) > smartLimit {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return unknown
+	}
+	err = cmd.Wait()
+	if ctx.Err() != nil || cmd.ProcessState == nil || err != nil && !cmd.ProcessState.Exited() {
+		return unknown
+	}
+	return decodeSMART(b, cmd.ProcessState.ExitCode())
+}
+
+func decodeSMART(b []byte, status int) Result {
+	var v struct {
+		SMART struct {
+			Passed *bool `json:"passed"`
+		} `json:"smart_status"`
+		Support struct {
+			Available *bool `json:"available"`
+		} `json:"smart_support"`
+		Temp struct {
+			Current *int `json:"current"`
+		} `json:"temperature"`
+	}
+	failed := Result{Code: "failed"}
+	if json.Unmarshal(b, &v) != nil || status < 0 || status&3 != 0 {
+		return failed
+	}
+	if v.Support.Available != nil && !*v.Support.Available {
+		return Result{Code: "unsupported"}
+	}
+	r := &Reading{At: time.Now().UnixMilli(), State: "unknown", Celsius: v.Temp.Current}
+	switch {
+	case status&24 != 0 || v.SMART.Passed != nil && !*v.SMART.Passed:
+		r.State = "bad"
+	case status&4 != 0:
+		return failed
+	case v.SMART.Passed != nil:
+		r.State = "good"
+	case r.Celsius == nil:
+		return failed
+	}
+	return Result{Code: "ok", Reading: r}
+}
