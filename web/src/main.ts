@@ -19,6 +19,11 @@ const router = createRouter({
       component: () => import("./features/zfs/Schedules.vue"),
     },
     {
+      path: "/replication",
+      name: "replication",
+      component: () => import("./features/zfs/Replication.vue"),
+    },
+    {
       path: "/zfs/snapshots",
       component: () => import("./features/zfs/Snapshots.vue"),
     },

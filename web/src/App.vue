@@ -34,6 +34,7 @@ const { user, failure, isPending, refetch, busy, notice, submit } =
 const route = useRoute();
 const disconnected = useEvents(user);
 const adminPages = [
+  { name: "replication", icon: List },
   { name: "cloud", icon: Upload },
   { name: "diagnostics", icon: Monitor },
   { name: "operations", icon: List },
@@ -247,6 +248,7 @@ watchEffect(() => {
             v-else-if="
               [
                 '/cloud',
+                '/replication',
                 '/disks',
                 '/zfs/datasets',
                 '/zfs/snapshots',

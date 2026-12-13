@@ -219,7 +219,7 @@ func (r *Run) event(m map[string]any, at int64) {
 }
 
 // 非结构化输出可包含裸凭据。仅放行有限的进度、阶段和级别，其他整行隐藏。
-var progress = regexp.MustCompile(`(?i)^(snapshot_(window|scope|failed|unknown|verified)|attempt ([1-9]|1[01])|exit [0-9]{1,3}|progress( [0-9]{1,3}%)?|starting|started|finished|done|ok|success|failed|warning|error|running|stopped)$`)
+var progress = regexp.MustCompile(`(?i)^(snapshot_(window|scope|failed|unknown|verified)|replication_verified|outside_window|interrupted|replication_conflict_or_unknown|attempt ([1-9]|1[01])|exit [0-9]{1,3}|progress( [0-9]{1,3}%)?|starting|started|finished|done|ok|success|failed|warning|error|running|stopped)$`)
 
 func redact(s string) string {
 	// Debian 的 C 与 C.UTF-8 环境使用不同的引号，只识别固定命令。
@@ -258,4 +258,29 @@ func journal(ctx context.Context, args []string, visit func(map[string]any)) err
 		return errors.New("journal incomplete")
 	}
 	return err
+}
+
+// 手动复制单元回收后已无 Timer.Unit，只接受 PID 1 的失败结束事件。
+var manualReplicaUnit = regexp.MustCompile(`^qishu-replica_[0-9a-f]{20}_[0-9a-f]{12}\.service$`)
+
+func replicaFailure(m map[string]any) (Evidence, bool) {
+	unit, id := field(m, "UNIT"), field(m, "INVOCATION_ID")
+	at, err := strconv.ParseInt(field(m, "__REALTIME_TIMESTAMP"), 10, 64)
+	if err != nil || at < 1000 || m["_PID"] != "1" || !manualReplicaUnit.MatchString(unit) || !invocation.MatchString(id) || id == strings.Repeat("0", 32) {
+		return Evidence{}, false
+	}
+	r := Run{ID: id, Result: "unknown"}
+	r.event(m, at/1000)
+	return Evidence{Service: unit, Runs: []Run{r}}, r.Result == "failed"
+}
+
+func ReplicaFailures(ctx context.Context) ([]Evidence, error) {
+	var failures []Evidence
+	args := []string{"--system", "--quiet", "--no-pager", "-o", "json", "-n", "3999", "--output-fields=_PID,UNIT,INVOCATION_ID,MESSAGE_ID,UNIT_RESULT", "_PID=1", "MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c"}
+	err := journal(ctx, args, func(m map[string]any) {
+		if e, ok := replicaFailure(m); ok {
+			failures = append(failures, e)
+		}
+	})
+	return failures, err
 }

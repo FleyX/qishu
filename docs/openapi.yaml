@@ -932,9 +932,17 @@ paths:
               type: object
               required: [action, draft, confirmed]
               properties:
-                action: { type: string, enum: [open, preview, compare, save, previewImport, import, inspect, enable, disable, run, stop, delete, inspectScrub, previewScrub, startScrub, scheduleScrub, openSchedule, previewSchedule, saveSchedule] }
+                action: { type: string, enum: [open, preview, compare, save, previewImport, import, inspect, enable, disable, run, stop, delete, inspectScrub, previewScrub, startScrub, scheduleScrub, openSchedule, previewSchedule, saveSchedule, previewReplication, reviewReplication, runReplication, scheduleReplication] }
+                replication:
+                  type: object
+                  required: [source, target, recursive, window]
+                  properties:
+                    source: { type: string }
+                    target: { type: string }
+                    recursive: { type: boolean }
+                    window: { type: string }
                 pool: { type: string }
-                allowWake: { type: boolean, description: 仅同意本次巡检或策略预览请求读取指定池，可能唤醒磁盘 }
+                allowWake: { type: boolean, description: 仅同意本次巡检、策略或复制请求读取指定池，可能唤醒磁盘 }
                 version: { type: string }
                 confirmName: { type: string }
                 password: { type: string, writeOnly: true }
@@ -993,7 +1001,21 @@ paths:
                     properties:
                       code: { type: string, enum: [ok] }
                       scheduleId: { type: string }
+                      replicaFailure: { type: integer, format: int64, description: 同名目标最近可见的手动复制失败时间（Unix 毫秒） }
+                      replicaBlocked: { type: boolean }
                       schedule: *snapshotSchedule
+                      replication:
+                        type: array
+                        items:
+                          type: object
+                          required: [source, target, point, guid, mode, baseline]
+                          properties:
+                            source: { type: string }
+                            target: { type: string }
+                            point: { type: string }
+                            guid: { type: string }
+                            mode: { type: string, enum: [full, incremental, resume, verified] }
+                            baseline: { type: string }
                       scrub:
                         type: object
                         required: [blocked, external, managed]

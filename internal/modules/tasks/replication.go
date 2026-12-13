@@ -1,0 +1,204 @@
+package tasks
+
+import (
+	"context"
+	"crypto/rand"
+	_ "embed"
+	"encoding/base64"
+	"encoding/json"
+	"os/exec"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed replication.py
+var replicationBody string
+
+type Replication struct {
+	Source    string `json:"source"`
+	Target    string `json:"target"`
+	Recursive bool   `json:"recursive"`
+	Window    string `json:"window"`
+}
+
+type ReplicationItem struct {
+	Source   string `json:"source"`
+	Target   string `json:"target"`
+	Point    string `json:"point"`
+	GUID     string `json:"guid"`
+	Mode     string `json:"mode"`
+	Baseline string `json:"baseline"`
+}
+
+type replicationPlan struct {
+	Items    []ReplicationItem `json:"items"`
+	Anchor   string            `json:"anchor"`
+	Revision string            `json:"revision"`
+}
+
+type replicaConfig struct {
+	Replication
+	Anchor   string `json:"anchor,omitempty"`
+	Revision string `json:"revision,omitempty"`
+}
+
+func (c replicaConfig) encoded() string {
+	b, _ := json.Marshal(c)
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+var replicaName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.:-]*(/[A-Za-z0-9_][A-Za-z0-9_.:-]*)*$`)
+var hours = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+func (p Replication) Valid() bool {
+	src, _, _ := strings.Cut(p.Source, "/")
+	dst, _, child := strings.Cut(p.Target, "/")
+	return child && src != dst && len(p.Source) <= 255 && len(p.Target) <= 255 &&
+		replicaName.MatchString(p.Source) && replicaName.MatchString(p.Target) &&
+		(p.Window == "" || hours.MatchString(p.Window) && p.Window[:5] != p.Window[6:])
+}
+
+func (q Request) ReplicaChange() bool {
+	return q.Action == "runReplication" || q.Action == "scheduleReplication"
+}
+
+func (q Request) IsReplica() bool {
+	return q.Replication != nil || q.ReplicaChange() || q.Action == "previewReplication" || q.Action == "reviewReplication"
+}
+
+const replicaMarker = "# qishu-replica "
+
+func (q Request) ValidReplica() bool {
+	d, p := q.Draft, q.Replication
+	if q.Schedule != nil || p == nil || !p.Valid() || !q.AllowWake || q.Pool != "" || q.Version != "" || len(q.Owner) != 64 ||
+		d != (Draft{Calendar: d.Calendar, Revision: d.Revision, Success: d.Success}) ||
+		!d.validPolicy() || d.Calendar == "" && (p.Window != "" || d.Success != "") {
+		return false
+	}
+	switch q.Action {
+	case "previewReplication", "reviewReplication":
+		return !q.Confirmed && q.AuthorizedTarget == "" && d.Revision == ""
+	case "runReplication":
+		return q.Confirmed && q.AuthorizedTarget == "" && d.Calendar == "" && d.Revision != ""
+	case "scheduleReplication":
+		return q.Confirmed && q.AuthorizedTarget == p.Target && d.Calendar != "" && d.Revision != ""
+	}
+	return false
+}
+
+type replicaGrant struct {
+	ticket, spec, revision string
+	expires                time.Time
+}
+
+var replicaTickets = map[string]replicaGrant{}
+var replicaLock sync.Mutex
+
+// 先消费授权再访问磁盘，避免旧确认在失败或替换目标后重复唤醒。
+func takeReplica(owner string) replicaGrant {
+	replicaLock.Lock()
+	defer replicaLock.Unlock()
+	old := replicaTickets[owner]
+	delete(replicaTickets, owner)
+	if !time.Now().Before(old.expires) {
+		return replicaGrant{}
+	}
+	return old
+}
+
+func issueReplica(owner, spec, revision string) string {
+	replicaLock.Lock()
+	defer replicaLock.Unlock()
+	now := time.Now()
+	for k, v := range replicaTickets {
+		if !now.Before(v.expires) {
+			delete(replicaTickets, k)
+		}
+	}
+	ticket := rand.Text()
+	replicaTickets[owner] = replicaGrant{ticket, spec, revision, now.Add(2 * time.Minute)}
+	return ticket
+}
+
+func replicate(ctx context.Context, q Request) Result {
+	if !q.ValidReplica() {
+		return Result{Code: "invalid"}
+	}
+	p, d := *q.Replication, q.Draft
+	spec := (replicaConfig{Replication: p}).encoded() + "|" + d.Calendar + "|" + d.Success
+	grant := takeReplica(q.Owner)
+	if q.ReplicaChange() && (grant.ticket != d.Revision || grant.spec != spec) {
+		return Result{Code: "conflict"}
+	}
+	name := "qishu-replica_" + hash(p.Target)[:20]
+	r := Result{Code: "ok"}
+	if q.Action == "reviewReplication" {
+		// 历史失败只属于目标名，不能替代当前恢复点身份核验。
+		failures, err := ReplicaFailures(ctx)
+		if err == nil {
+			for _, e := range failures {
+				if strings.HasPrefix(e.Service, name+"_") {
+					r.ReplicaFailure = max(r.ReplicaFailure, e.Runs[0].End)
+				}
+			}
+		}
+	}
+	if d.Calendar != "" && q.Action != "reviewReplication" {
+		r = preview(ctx, d)
+		if r.Code != "ok" {
+			return r
+		}
+	}
+	// 手动预览单次授权，时间窗口只限制独立调度。
+	config := replicaConfig{Replication: p}
+	config.Window = ""
+	cmd := exec.CommandContext(ctx, "/usr/bin/python3", "-I", "-c", replicationBody, "preview", config.encoded())
+	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin", "LC_ALL=C"}
+	out, err := cmd.Output()
+	var plan replicationPlan
+	if err != nil || json.Unmarshal(out, &plan) != nil || plan.Anchor == "" || len(plan.Items) > 0 && plan.Revision == "" {
+		if q.Action == "reviewReplication" {
+			r.ReplicaBlocked = true
+			return r
+		}
+		return Result{Code: "conflict"}
+	}
+	if len(plan.Items) == 0 {
+		if q.ReplicaChange() {
+			return Result{Code: "conflict"}
+		}
+		return r
+	}
+	r.Replication = plan.Items
+	if q.Action == "reviewReplication" {
+		return r
+	}
+	config.Window = p.Window
+	config.Anchor = plan.Anchor
+	config.Revision = plan.Revision
+	if !q.ReplicaChange() {
+		r.Draft = Draft{Revision: issueReplica(q.Owner, spec, plan.Revision), Calendar: d.Calendar, Success: d.Success}
+		return r
+	}
+	if grant.revision != plan.Revision || !time.Now().Before(grant.expires) {
+		return Result{Code: "conflict"}
+	}
+	if q.Action == "scheduleReplication" {
+		config.Revision = ""
+		d.Name = name + ".timer"
+		d.User = "root"
+		d.Revision = ""
+		d.Script = replicaMarker + "local\nexec /usr/bin/python3 -I - run " + config.encoded() + " <<'PY'\n" + replicationBody + "PY\n"
+		saved := edit(ctx, Request{Action: "save", Confirmed: true, AuthorizedTarget: d.Name, Draft: d}, replicaEdit)
+		saved.Draft = Draft{Name: d.Name}
+		return saved
+	}
+	// 传输由 PID 1 接管，Helper 的短期限只覆盖提交。
+	run := exec.CommandContext(ctx, "/usr/bin/systemd-run", "--no-block", "--collect", "--expand-environment=no", "--unit="+name+"_"+hash(grant.ticket)[:12], "/usr/bin/python3", "-I", "-c", replicationBody, "run", config.encoded())
+	if run.Run() != nil {
+		return Result{Code: "unknown"}
+	}
+	return Result{Code: "ok"}
+}

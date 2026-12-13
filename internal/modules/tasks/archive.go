@@ -11,10 +11,11 @@ import (
 )
 
 type Archive struct {
-	DB   *sql.DB
-	Days int
-	Read func(context.Context, string, string) (Evidence, error)
-	Now  func() time.Time
+	ReplicaFailures func(context.Context) ([]Evidence, error)
+	DB              *sql.DB
+	Days            int
+	Read            func(context.Context, string, string) (Evidence, error)
+	Now             func() time.Time
 }
 type History struct {
 	Items   []Run `json:"items"`
@@ -33,7 +34,11 @@ func (a Archive) Cutoff() int64 {
 	return a.Now().Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
 }
 func (a Archive) save(ctx context.Context, timer string, e Evidence) error {
-	if len(e.Runs) == 0 {
+	return a.saveBatch(ctx, timer, []Evidence{e})
+}
+
+func (a Archive) saveBatch(ctx context.Context, timer string, batch []Evidence) error {
+	if len(batch) == 0 || len(batch) == 1 && len(batch[0].Runs) == 0 {
 		return nil
 	}
 	tx, err := a.DB.BeginTx(ctx, nil)
@@ -43,16 +48,18 @@ func (a Archive) save(ctx context.Context, timer string, e Evidence) error {
 	defer tx.Rollback()
 	q := schema.New(tx)
 	cutoff := a.Cutoff()
-	for _, r := range e.Runs {
-		if max(r.Start, r.End) < cutoff {
-			continue
-		}
-		row := schema.SaveRunParams{Timer: timer, Service: e.Service, Invocation: r.ID, Started: r.Start, Ended: r.End, Result: r.Result}
-		if r.Exit != nil {
-			row.ExitCode = sql.NullInt64{Int64: *r.Exit, Valid: true}
-		}
-		if err = q.SaveRun(ctx, row); err != nil {
-			return err
+	for _, e := range batch {
+		for _, r := range e.Runs {
+			if max(r.Start, r.End) < cutoff {
+				continue
+			}
+			row := schema.SaveRunParams{Timer: timer, Service: e.Service, Invocation: r.ID, Started: r.Start, Ended: r.End, Result: r.Result}
+			if r.Exit != nil {
+				row.ExitCode = sql.NullInt64{Int64: *r.Exit, Valid: true}
+			}
+			if err = q.SaveRun(ctx, row); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()
@@ -137,6 +144,13 @@ func (a Archive) Collect(ctx context.Context, inventory Reader, reconcile func(c
 	for {
 		if err := schema.New(a.DB).ExpireRuns(ctx, a.Cutoff()); err != nil && ctx.Err() == nil {
 			slog.Error("task history cleanup failed")
+		}
+		if a.ReplicaFailures != nil {
+			// 手动执行没有定时器。空 timer 不与现有计划混用，也不能用于查询任意日志。
+			failures, err := a.ReplicaFailures(ctx)
+			if (err != nil || a.saveBatch(ctx, "", failures) != nil) && ctx.Err() == nil {
+				slog.Error("manual replication history unavailable")
+			}
 		}
 		if inventory != nil && a.Read != nil {
 			a.refresh(ctx, inventory)

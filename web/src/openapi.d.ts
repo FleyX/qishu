@@ -1743,9 +1743,15 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule";
+                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule" | "previewReplication" | "reviewReplication" | "runReplication" | "scheduleReplication";
+                        replication?: {
+                            source: string;
+                            target: string;
+                            recursive: boolean;
+                            window: string;
+                        };
                         pool?: string;
-                        /** @description 仅同意本次巡检或策略预览请求读取指定池，可能唤醒磁盘 */
+                        /** @description 仅同意本次巡检、策略或复制请求读取指定池，可能唤醒磁盘 */
                         allowWake?: boolean;
                         version?: string;
                         confirmName?: string;
@@ -1797,6 +1803,12 @@ export interface paths {
                                 /** @enum {string} */
                                 code: "ok";
                                 scheduleId?: string;
+                                /**
+                                 * Format: int64
+                                 * @description 同名目标最近可见的手动复制失败时间（Unix 毫秒）
+                                 */
+                                replicaFailure?: number;
+                                replicaBlocked?: boolean;
                                 schedule?: {
                                     dataset: string;
                                     recursive: boolean;
@@ -1811,6 +1823,15 @@ export interface paths {
                                         state: string;
                                     }[];
                                 };
+                                replication?: {
+                                    source: string;
+                                    target: string;
+                                    point: string;
+                                    guid: string;
+                                    /** @enum {string} */
+                                    mode: "full" | "incremental" | "resume" | "verified";
+                                    baseline: string;
+                                }[];
                                 scrub?: {
                                     blocked: boolean;
                                     external: boolean;

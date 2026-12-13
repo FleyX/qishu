@@ -298,3 +298,26 @@ func TestScheduleFrame(t *testing.T) {
 		t.Fatal("expired frame")
 	}
 }
+
+func TestReplicationFrame(t *testing.T) {
+	now := time.Now().UTC()
+	frame := `{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `","request":{"action":"previewReplication","owner":"` + strings.Repeat("a", 64) + `","allowWake":true,"replication":{"source":"tank","target":"backup/copy"}}}`
+	if _, ok := decodeEditor([]byte(frame), now); !ok {
+		t.Fatal("valid preview")
+	}
+	for _, bad := range []string{
+		strings.Replace(frame, "true", "false", 1),
+		strings.Replace(frame, "backup/copy", "tank/copy", 1),
+		strings.Replace(frame, "previewReplication", "runReplication", 1),
+		strings.Replace(frame, `"replication":`, `"schedule":{},"replication":`, 1),
+		strings.Replace(frame, "previewReplication", "save", 1),
+		strings.Replace(frame, "owner", "unknown", 1),
+	} {
+		if _, ok := decodeEditor([]byte(bad), now); ok {
+			t.Fatal("unsafe request")
+		}
+	}
+	if _, ok := decodeEditor([]byte(frame), now.Add(time.Minute)); ok {
+		t.Fatal("expired")
+	}
+}

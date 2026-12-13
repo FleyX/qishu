@@ -32,12 +32,14 @@ const (
 	ordinaryEdit editSource = iota
 	cloudEdit
 	scheduleEdit
+	replicaEdit
 )
 
 // 恢复历史版本也要检查替换后的脚本，不能只按定时器名称判断归属。
 func (source editSource) permits(old, next Draft) bool {
 	for _, script := range []string{old.Script, next.Script} {
-		if source != cloudEdit && strings.HasPrefix(script, "# qishu-cloud ") ||
+		if source != replicaEdit && strings.HasPrefix(script, replicaMarker) ||
+			source != cloudEdit && strings.HasPrefix(script, "# qishu-cloud ") ||
 			source != scheduleEdit && strings.HasPrefix(script, scheduleMarker) {
 			return false
 		}
@@ -46,6 +48,9 @@ func (source editSource) permits(old, next Draft) bool {
 }
 
 func edit(ctx context.Context, q Request, source editSource) Result {
+	if q.IsReplica() {
+		return replicate(ctx, q)
+	}
 	if q.IsSchedule() {
 		return scheduleSnapshot(ctx, q)
 	}

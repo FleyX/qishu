@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,4 +72,63 @@ func TestScheduleAuthorization(t *testing.T) {
 	grant()
 	*now = now.Add(8 * 24 * time.Hour)
 	check(Unauthorized)
+}
+
+func TestReplicationAuthorization(t *testing.T) {
+	s, now := fixture(t)
+	ctx := t.Context()
+	admin := signedIn(t, s, "test")
+	if err := s.Manage(ctx, admin, "loopback", Mutation{Action: "create", Role: "reader", Username: "other", NewPassword: "synthetic"}); err != nil {
+		t.Fatal(err)
+	}
+	m := TaskChange{Action: "previewReplication", Replication: &tasks.Replication{Source: "tank", Target: "backup/copy"}, AllowWake: true}
+	check := func(token string, want error) {
+		t.Helper()
+		if _, err := s.TaskEditor(ctx, token, "loopback", m); err != want {
+			t.Fatalf("want %v got %v", want, err)
+		}
+	}
+	check(signedIn(t, s, "other"), Forbidden)
+	m.Schedule = &tasks.SnapshotSchedule{}
+	check(admin, Invalid)
+	m.Schedule = nil
+	m.AllowWake = false
+	check(admin, Invalid)
+	m.AllowWake = true
+	m.Action = "scheduleReplication"
+	m.Confirmed = true
+	m.Draft = tasks.Draft{Calendar: "daily", Revision: "ticket"}
+	check(admin, Confirmation)
+	m.ConfirmName = "backup/copy"
+	m.Password = "wrong"
+	check(admin, Denied)
+	*now = now.Add(8 * 24 * time.Hour)
+	check(admin, Unauthorized)
+}
+
+func TestManualReplicaAlert(t *testing.T) {
+	s, now := fixture(t)
+	token := signedIn(t, s, "test")
+	p := defaultAlerts()
+	p.Rules["task"] = AlertRule{true, 0, 0, "critical"}
+	p.Routes["critical"] = Route{Inbox: true}
+	p.Bypass = true
+	if err := s.ChangeAlerts(t.Context(), token, p); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Second)
+	const unit = "qishu-replica_0123456789abcdef0123_123456789abc.service"
+	s.TaskArchive.Now = s.now
+	s.TaskArchive.ReplicaFailures = func(context.Context) ([]tasks.Evidence, error) {
+		return []tasks.Evidence{{Service: unit, Runs: []tasks.Run{{ID: strings.Repeat("a", 32), Result: "failed", End: now.UnixMilli()}}}}, nil
+	}
+	for range 2 {
+		ctx, cancel := context.WithCancel(t.Context())
+		s.TaskArchive.Collect(ctx, nil, func(ctx context.Context) { s.ReconcileFailures(ctx); cancel() })
+		cancel()
+	}
+	box, err := s.Inbox(t.Context(), token, 0)
+	if err != nil || len(box.Items) != 1 || !strings.Contains(box.Items[0].Content, unit) {
+		t.Fatal(box, err)
+	}
 }
