@@ -1,0 +1,16 @@
+[Unit]
+Description=Qishu helper
+
+[Service]
+Type=exec
+Group=qishu
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+User=root
+RuntimeDirectory=qishu
+RuntimeDirectoryMode=0710
+ExecStart=/usr/local/bin/qishu helper
+
+[Install]
+WantedBy=multi-user.target

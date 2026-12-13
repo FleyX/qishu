@@ -23,7 +23,7 @@ make build
 - 系统持有业务配置。通过 SSH 修改后，面板重新核对状态再写入。
 - 使用 systemd 独立运行任务。停止或卸载面板时保留共享、任务和数据。
 - 按需采集，避免唤醒休眠磁盘。优先验证低负载下的常驻开销。
-- Go + Chi 提供内部接口，Vue 3 + Element Plus 提供桌面界面。计划采用 SQLite 与独立的特权辅助进程。
+- Go + Chi 提供内部接口，Vue 3 + Element Plus 提供桌面界面。已提供[独立 Helper 与双服务单元](docs/development.md#双服务)，计划采用 SQLite。
 
 ## 项目导航
 

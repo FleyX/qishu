@@ -25,15 +25,19 @@ func run(args []string) error {
 		case "version":
 			fmt.Println("qishu dev")
 			return nil
-		case "helper":
-			return helper.Run()
-		case "serve":
+		case "helper", "serve":
+			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer cancel()
+			if args[0] == "helper" {
+				return helper.Run(ctx)
+			}
 			c, err := config.Load()
 			if err != nil {
 				return err
 			}
-			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-			defer cancel()
+			if c.Mode == "native" {
+				go helper.Monitor(ctx)
+			}
 			return app.Serve(ctx, c)
 		}
 	}

@@ -17,7 +17,7 @@
 
 ## 启动配置
 
-默认普通账户运行 mock，不读取系统配置，也不使用私密目录。QISHU_MODE=native 时默认读取 /etc/qishu/config.json。可用 QISHU_CONFIG 显式指定文件，两个模式都检查指定的文件。最终模式为 native 时状态目录默认 /var/lib/qishu，可用 QISHU_DATA_DIR 指定，mock 也检查显式指定的目录。当前模式只影响启动配置与日志，尚无采集、持久化或 Helper 服务。
+默认普通账户运行 mock，不读取系统配置，也不使用私密目录。QISHU_MODE=native 时默认读取 /etc/qishu/config.json。可用 QISHU_CONFIG 显式指定文件，两个模式都检查指定的文件。最终模式为 native 时状态目录默认 /var/lib/qishu，可用 QISHU_DATA_DIR 指定，mock 也检查显式指定的目录。仅 native 模式探测 Helper，尚无系统采集和持久化。
 
 配置文件为不超过 64 KiB 的 JSON 对象。可选字符串字段 mode 取 mock 或 native，listen 默认 127.0.0.1:7380，仅支持无区域标识的回环 IP 和非零端口。Vite 代理固定指向默认地址。文件校验通过后，非空 QISHU_MODE 和 QISHU_LISTEN 覆盖对应字段。未知键、重复键和无效值会阻止启动。请保留原件，另备有效文件后重新指定路径。
 
@@ -35,6 +35,14 @@
 ```
 
 使用规范绝对路径。配置文件须由 Web 账户持有，权限为 0400 或 0600。状态目录须由该账户持有、可读写和进入，权限为 0700 且无默认 ACL。遇到拒绝时核对属主、各级父目录和 ACL，见[启动边界](security.md#web-启动边界)。普通账户运行 go test ./internal/config，ACL 用例需 setfacl 和 getfacl。
+
+## 双服务
+
+仅在隔离 Debian 13 测试机操作。准备专用普通账户 qishu 和同名主组，按上节准备 /etc/qishu/config.json 与 /var/lib/qishu。确认 /run/qishu 未被占用，仅供 systemd 创建和清理。将 bin/qishu 安装为 root 持有的 /usr/local/bin/qishu（0755），将 [两个单元](../deploy/systemd/) 放入 /etc/systemd/system（root 持有，0644），执行 `systemctl daemon-reload`。
+
+分别对 qishu-web 和 qishu-helper 使用 `systemctl start|status|stop|restart` 中的一项。两者无启动依赖。用 `ps -o user,group,args -p "$(systemctl show -p MainPID --value qishu-helper)"` 核对 root:qishu，换成 qishu-web 核对 qishu:qishu。检查 /run/qishu 为 root:qishu 0710，套接字见[诊断边界](security.md#helper-诊断)。
+
+先起 Web，再起、停、重启 Helper，反序复测。通过 `journalctl -u qishu-web` 核对 available 首值和变化。Web 每 5 秒新建连接，失败时仅特权诊断不可用，/api/health 始终只反映 HTTP 存活。持续失败时核对两端身份、目录和 ACL。若路径冲突，先停 Helper，确认占用来源，保留未知文件。
 
 ## 验证路径
 

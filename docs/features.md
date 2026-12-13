@@ -12,8 +12,8 @@
 
 - [x] CORE-001 P0 面板配置加载、校验和本地数据目录权限（见[启动配置](development.md#启动配置)）
 - [ ] CORE-002 P0 SQLite、sqlc、迁移及升级失败恢复
-- [ ] CORE-003 P0 Unix Socket 对端校验与特权动作白名单
-- [ ] CORE-004 P0 双服务运行身份、生命周期与隔离测试（已限制 Web 启动身份，待验证双服务）
+- [ ] CORE-003 P0 Unix Socket 对端校验与特权动作白名单（已实现[端点诊断](security.md#helper-诊断)，待跨账户验证）
+- [ ] CORE-004 P0 双服务运行身份、生命周期与隔离测试（已提供[双服务](development.md#双服务)，待隔离系统演练）
 - [ ] CORE-005 P0 后台操作 ID、状态查询、取消边界和跨页进度
 - [ ] CORE-006 P0 SSE 多主题订阅、重连和快照恢复
 - [ ] CORE-007 P0 内部 OpenAPI 契约与前端类型生成

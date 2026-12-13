@@ -1,0 +1,15 @@
+[Unit]
+Description=Qishu web
+
+[Service]
+Type=exec
+Group=qishu
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+User=qishu
+Environment=QISHU_MODE=native
+ExecStart=/usr/local/bin/qishu serve
+
+[Install]
+WantedBy=multi-user.target
