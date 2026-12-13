@@ -71,6 +71,8 @@ CORE-011、AUTH-004、AUTH-005。仅在隔离环境操作。保留本机终端�
 
 ## 双服务
 
+[手动部署](deployment.md)使用独立配置子目录与 Web 单元覆盖文件，避免 Web 获得任务目录写权限。
+
 仅在隔离 Debian 13 测试机操作。准备专用普通账户 qishu 和同名主组，按上节准备 /etc/qishu/config.json 与 /var/lib/qishu。确认 /run/qishu 未被占用，仅供 systemd 创建和清理。将 bin/qishu 安装为 root 持有的 /usr/local/bin/qishu（0755），将 [两个单元](../deploy/systemd/) 放入 /etc/systemd/system（root 持有，0644），执行 `systemctl daemon-reload`。
 
 分别对 qishu-web 和 qishu-helper 使用 `systemctl start|status|stop|restart` 中的一项。两者无启动依赖。用 `ps -o user,group,args -p "$(systemctl show -p MainPID --value qishu-helper)"` 核对 root:qishu，换成 qishu-web 核对 qishu:qishu。检查 /run/qishu 为 root:qishu 0710，套接字见[诊断边界](security.md#helper-诊断)。
@@ -86,6 +88,7 @@ CORE-004、CORE-008 使用本机 Linux Docker Engine 28+、Compose v2 或更新�
 | make docker-up | 安装项目依赖、构建内嵌二进制和 Debian 13 镜像，启动后打印项目名及随机回环网址 |
 | make docker-smoke | 构建启动并从宿主回环读取健康接口和页面，检查权限及真实诊断，保留环境供浏览器复查 |
 | make docker-rebuild | 重新构建并拆除旧容器和网络后启动，复用配置和状态卷，适合同目录切换版本后重测 |
+| make docker-validate | 独立随机项目完成冒烟及集成验收，含真实 120 秒超时，成功自动清理 |
 | make docker-clean | 删除本项目容器、网络、卷和测试镜像，卷内数据不可恢复。保留基础镜像和构建缓存 |
 
 容器根文件系统只读，移除全部 Linux capabilities。Helper 以 root:qishu 运行，无网络。Web 以 qishu:qishu 运行 native，只读挂载共享运行卷，独占配置和状态卷。空卷从镜像初始化，已有内容不会重置。独立低权限转发进程共享 Web 网络命名空间，将测试端口的 TCP 流量送到容器回环 7380。宿主只发布到 127.0.0.1，禁止将其他容器接入测试网络。转发进程透传 TLS，Web 看到的是回环来源，此路径不验证真实客户端来源或可信代理。
@@ -95,6 +98,12 @@ CORE-004、CORE-008 使用本机 Linux Docker Engine 28+、Compose v2 或更新�
 先执行 make docker-smoke，再保持 Web 运行执行 make docker-rebuild。重建前后核对数据库和证书文件的 inode、创建时间及证书指纹，允许数据库原地升级。重建前 Web 未运行时仅做启动后冒烟。两次冒烟均检查 qishu.db 和 https.pem 由 Web 独占、权限 0600，同组其他账户无法读取。
 
 冒烟要求 Web 日志出现诊断成功，同时验证同组不同 UID 能连接却拿不到诊断结果。失败保留现场，使用 `docker compose -p <项目名> -f tests/docker/compose.yaml ps -a` 检查状态，按需用 `logs web helper` 替换 `ps -a` 在本机排查。若异常退出遗留套接字，先确认卷归属与占用，勿覆盖未知文件。需要全新环境时确认测试数据可丢弃后清理再启动。容器验证不替代隔离虚拟机上的 systemd 演练。
+
+### 一次性集成验收
+
+运行 `make docker-validate`，另需 Python 3.11+（sqlite3 支持 serialize 和 deserialize）以及 curlimages/curl:latest。脚本在独立项目生成随机口令，验证 Helper 离线与恢复、账户授权、登录撤销、重扫、进度及审计。停服保留卷，在合成库退回 v1 后用仅测试镜像内的故障二进制触发迁移回滚，再恢复配置并由正常二进制升级。预期出现未决备份、迁移失败和配置损坏错误。测试期间临时允许项目桥上的独立 curl 客户端直连候选监听，验证伪造转发头被拒。不要将其他容器接入。
+
+失败保留现场。核对输出中带随机后缀的项目名、卷和镜像标签，确认测试数据可丢弃后执行 `docker compose --env-file /dev/null -p "$project" -f tests/docker/compose.yaml down -v` 和 `docker image rm "$project:local"`。常规 docker-clean 不处理随机项目。浏览器演练另用 docker-smoke，执行 `docker compose -p "$project" -f tests/docker/compose.yaml exec web qishu admin-init owner`，交互输入合成口令，按上文和[验收记录](validation.md)复核。
 
 ## 验证路径
 

@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 project=qishu-test-$(pwd -P | sha256sum | cut -c1-16)
+if [[ ${1:-} == validate ]]; then project+=-$(openssl rand -hex 8); fi
 image=$project:local
 compose=(docker compose --env-file /dev/null -p "$project" -f tests/docker/compose.yaml)
 unset COMPOSE_REMOVE_ORPHANS
@@ -31,7 +32,7 @@ case ${1:-} in
             docker image rm "$image"
         fi
         exit ;;
-    up|rebuild|smoke) ;;
+    up|rebuild|smoke|validate) ;;
     *) exit 2 ;;
 esac
 
@@ -41,6 +42,11 @@ context=$(mktemp -d)
 trap 'rm -rf "$context"' EXIT
 cp bin/qishu tests/docker/Dockerfile "$context/"
 CGO_ENABLED=0 go build -trimpath -o "$context/fixture" ./tests/docker
+if [[ $1 == validate ]]; then
+    # 仅在一次性镜像注入先写后失败的迁移，验证原库逐字节恢复。
+    CGO_ENABLED=0 go build -trimpath -ldflags "-X 'qishu/internal/database.indexes=DELETE FROM accounts; SELECT * FROM absent;'" -o "$context/fault" ./cmd/qishu
+    echo 'COPY fault /usr/local/bin/' >>"$context/Dockerfile"
+fi
 docker build --builder default --network none --label "qishu.test=$project" -t "$image" "$context"
 web=("${compose[@]}" exec -T web)
 # 数据库升级可能改变内容，核对文件身份和创建时间，允许原地迁移。
@@ -106,3 +112,9 @@ done
     fixture probe
 '
 echo '冒烟测试通过'
+
+if [[ $1 == validate ]]; then
+    python3 tests/docker/validate.py "$project" "$url" "$cert"
+    "${compose[@]}" down -v
+    docker image rm "$image"
+fi

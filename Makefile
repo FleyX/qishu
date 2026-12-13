@@ -30,6 +30,6 @@ fmt:
 
 check: lint test build
 
-.PHONY: docker-up docker-rebuild docker-smoke docker-clean
-docker-up docker-rebuild docker-smoke docker-clean:
+.PHONY: docker-up docker-rebuild docker-smoke docker-validate docker-clean
+docker-up docker-rebuild docker-smoke docker-validate docker-clean:
 	bash tests/docker/run.sh $(@:docker-%=%)
