@@ -197,3 +197,18 @@ func TestNotificationDays(t *testing.T) {
 		t.Fatal(c.NotificationDays, err)
 	}
 }
+
+func TestTaskDays(t *testing.T) {
+	fixture(t, "{}")
+	for _, raw := range []string{"0", "3651", "one"} {
+		t.Setenv("QISHU_TASK_DAYS", raw)
+		if _, err := Load(); err == nil {
+			t.Fatal(raw)
+		}
+	}
+	t.Setenv("QISHU_TASK_DAYS", "14")
+	c, err := Load()
+	if err != nil || c.TaskDays != 14 {
+		t.Fatal(c.TaskDays, err)
+	}
+}

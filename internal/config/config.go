@@ -12,6 +12,7 @@ import (
 
 type Config struct {
 	NotificationDays int            `json:"-"`
+	TaskDays         int            `json:"-"`
 	HistoryLimit     int            `json:"historyLimit"`
 	IdleSeconds      int            `json:"idleSeconds"`
 	LifetimeSeconds  int            `json:"lifetimeSeconds"`
@@ -75,6 +76,13 @@ func loadFrom(uid, euid int, read func(string, int) ([]byte, error)) (Config, er
 			return Config{}, errors.New("QISHU_NOTIFICATION_DAYS 须为 1 至 3650 的整数")
 		}
 		c.NotificationDays = days
+	}
+	if raw := os.Getenv("QISHU_TASK_DAYS"); raw != "" {
+		days, err := strconv.Atoi(raw)
+		if err != nil || days < 1 || days > 3650 {
+			return Config{}, errors.New("QISHU_TASK_DAYS 须为 1 至 3650 的整数")
+		}
+		c.TaskDays = days
 	}
 	c.DataDir = os.Getenv("QISHU_DATA_DIR")
 	if c.DataDir == "" && c.Mode == "native" {

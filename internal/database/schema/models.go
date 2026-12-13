@@ -4,6 +4,10 @@
 
 package schema
 
+import (
+	"database/sql"
+)
+
 type Account struct {
 	ID           int64
 	Username     string
@@ -35,4 +39,15 @@ type Operation struct {
 	Progress  int64
 	Result    string
 	UpdatedAt int64
+}
+
+type TaskRun struct {
+	Timer      string
+	Service    string
+	Invocation string
+	Started    int64
+	Ended      int64
+	Result     string
+	ExitCode   sql.NullInt64
+	HasLogs    int64
 }

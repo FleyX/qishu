@@ -1,0 +1,228 @@
+package tasks
+
+import (
+	"bufio"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/godbus/dbus/v5"
+)
+
+type Run struct {
+	ID     string `json:"id"`
+	Start  int64  `json:"start,omitempty"`
+	End    int64  `json:"end,omitempty"`
+	Result string `json:"result"`
+	Exit   *int64 `json:"exit,omitempty"`
+}
+type Line struct {
+	At   int64  `json:"at"`
+	Text string `json:"text"`
+}
+type Evidence struct {
+	Service string
+	Runs    []Run
+	Lines   []Line
+	Partial bool
+}
+
+var timerName = regexp.MustCompile(`^[a-zA-Z0-9_@:.\\-]+\.timer$`)
+var serviceName = regexp.MustCompile(`^[a-zA-Z0-9_@:.\\-]+\.service$`)
+var invocation = regexp.MustCompile(`^[a-f0-9]{32}$`)
+
+func Valid(timer, id string) bool {
+	return len(timer) <= 255 && timerName.MatchString(timer) && !strings.HasSuffix(timer, "@.timer") && (id == "" || invocation.MatchString(id))
+}
+
+var ErrTarget = errors.New("task target unavailable")
+
+// 只接受定时器，从总线复核实际触发的服务，拒绝别名和未加载的目标。
+func target(ctx context.Context, c *dbus.Conn, name string) (dbus.BusObject, error) {
+	var path dbus.ObjectPath
+	if err := c.Object(systemd, "/org/freedesktop/systemd1").CallWithContext(ctx, manager+"LoadUnit", 0, name).Store(&path); err != nil {
+		return nil, err
+	}
+	o := c.Object(systemd, path)
+	if property(o, "Unit.Id") != name || property(o, "Unit.LoadState") != "loaded" {
+		return nil, ErrTarget
+	}
+	return o, nil
+}
+func property(o dbus.BusObject, key string) any {
+	v, err := o.GetProperty(systemd + "." + key)
+	if err != nil {
+		return nil
+	}
+	return v.Value()
+}
+
+func ReadEvidence(ctx context.Context, timer, id string) (Evidence, error) {
+	var out Evidence
+	if !Valid(timer, id) {
+		return out, ErrTarget
+	}
+	c, err := dbus.Connect("unix:path=/run/dbus/system_bus_socket", dbus.WithContext(ctx))
+	if err != nil {
+		return out, err
+	}
+	defer c.Close()
+	t, err := target(ctx, c, timer)
+	if err != nil {
+		return out, err
+	}
+	service, _ := property(t, "Timer.Unit").(string)
+	if !serviceName.MatchString(service) {
+		return out, ErrTarget
+	}
+	o, err := target(ctx, c, service)
+	if err != nil {
+		return out, err
+	}
+	out.Service = service
+	runs := map[string]*Run{}
+	args := []string{"--system", "--no-pager", "--quiet", "-o", "json"}
+	if id == "" {
+		args = append(args, "-n", "4000", "--output-fields=_PID,UNIT,INVOCATION_ID,MESSAGE_ID,COMMAND,EXIT_CODE,EXIT_STATUS,JOB_TYPE,JOB_RESULT,UNIT_RESULT", "_PID=1", "UNIT="+service)
+	} else {
+		args = append(args, "-n", "200", "--output-fields=_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID,MESSAGE", "_SYSTEMD_UNIT="+service, "_SYSTEMD_INVOCATION_ID="+id)
+	}
+	err = journal(ctx, args, func(m map[string]any) {
+		at, _ := strconv.ParseInt(field(m, "__REALTIME_TIMESTAMP"), 10, 64)
+		if at <= 0 {
+			out.Partial = true
+			return
+		}
+		if id != "" {
+			if m["_SYSTEMD_UNIT"] == service && m["_SYSTEMD_INVOCATION_ID"] == id {
+				out.Lines = append(out.Lines, Line{at / 1000, redact(field(m, "MESSAGE"))})
+			}
+			return
+		}
+		if m["_PID"] != "1" || m["UNIT"] != service {
+			return
+		}
+		key := field(m, "INVOCATION_ID")
+		if !invocation.MatchString(key) {
+			out.Partial = true
+			return
+		}
+		if runs[key] == nil {
+			runs[key] = &Run{ID: key, Result: "unknown"}
+		}
+		runs[key].event(m, at/1000)
+	})
+	if id != "" && err != nil {
+		return Evidence{}, err
+	}
+	out.Partial = out.Partial || err != nil
+	if id == "" {
+		// ExecMainStatus 只有在同一次执行且正常退出时才是退出码。
+		raw, _ := property(o, "Unit.InvocationID").([]byte)
+		key := hex.EncodeToString(raw)
+		if len(raw) == 16 && key != strings.Repeat("0", 32) {
+			start, _ := property(o, "Service.ExecMainStartTimestamp").(uint64)
+			end, _ := property(o, "Service.ExecMainExitTimestamp").(uint64)
+			code, _ := property(o, "Service.ExecMainCode").(int32)
+			status, ok := property(o, "Service.ExecMainStatus").(int32)
+			after, _ := property(o, "Unit.InvocationID").([]byte)
+			if start > 0 && key == hex.EncodeToString(after) {
+				r := runs[key]
+				if r == nil {
+					r = &Run{ID: key, Result: "unknown"}
+					runs[key] = r
+				}
+				if r.Start == 0 {
+					r.Start = int64(start / 1000)
+				}
+				if end >= start && code == 1 && ok {
+					v := int64(status)
+					r.Exit = &v
+				}
+			}
+		}
+		for _, r := range runs {
+			if r.Start != 0 || r.End != 0 {
+				out.Runs = append(out.Runs, *r)
+			} else {
+				out.Partial = true
+			}
+		}
+	}
+	if property(t, "Timer.Unit") != service {
+		return Evidence{}, ErrTarget
+	}
+	return out, nil
+}
+func field(m map[string]any, k string) string { s, _ := m[k].(string); return s }
+func (r *Run) event(m map[string]any, at int64) {
+	switch m["MESSAGE_ID"] {
+	case "98e322203f7a4ed290d09fe03c09fe15":
+		if m["COMMAND"] == "ExecStart" && m["EXIT_CODE"] == "exited" {
+			if v, err := strconv.ParseInt(field(m, "EXIT_STATUS"), 10, 16); err == nil && v >= 0 && v <= 255 {
+				r.Exit = &v
+			}
+		}
+	case "7d4958e842da4a758f6c1cdc7b36dcc5":
+		r.Start = at
+	case "7ad2d189f7e94e70a38c781354912448":
+		if r.Result == "unknown" {
+			r.Result = "success"
+			r.End = at
+		}
+	case "d9b373ed55a64feb8242e02dbe79a49c":
+		if r.Result != "stopped" {
+			r.Result = "failed"
+			r.End = at
+		}
+	case "9d1aaa27d60140bd96365438aad20286":
+		if m["JOB_TYPE"] == "stop" && m["JOB_RESULT"] == "done" {
+			r.Result = "stopped"
+			r.End = at
+		}
+	}
+}
+
+// 非结构化输出可包含裸凭据。仅放行有限的进度、阶段和级别，其他整行隐藏。
+var progress = regexp.MustCompile(`(?i)^(progress( [0-9]{1,3}%)?|starting|started|finished|done|ok|success|failed|warning|error|running|stopped)$`)
+
+func redact(s string) string {
+	if progress.MatchString(s) {
+		return s
+	}
+	return "[REDACTED]"
+}
+func journal(ctx context.Context, args []string, visit func(map[string]any)) error {
+	cmd := exec.CommandContext(ctx, "/usr/bin/journalctl", args...)
+	cmd.Env = []string{"LC_ALL=C", "SYSTEMD_COLORS=0"}
+	p, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	limit := &io.LimitedReader{R: p, N: 4 << 20}
+	scanner := bufio.NewScanner(limit)
+	n := 0
+	for scanner.Scan() {
+		var m map[string]any
+		if json.Unmarshal(scanner.Bytes(), &m) != nil {
+			err = ErrTarget
+			break
+		}
+		visit(m)
+		n++
+	}
+	p.Close()
+	if cmd.Wait() != nil || scanner.Err() != nil || limit.N == 0 || n >= 4000 {
+		return errors.New("journal incomplete")
+	}
+	return err
+}

@@ -143,6 +143,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    timer: string;
+                    id: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 指定任务的执行证据 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                state: "available" | "expired" | "missing";
+                                lines: {
+                                    at: number;
+                                    text: string;
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    timer: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 指定任务的执行证据 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                partial: boolean;
+                                items: {
+                                    id: string;
+                                    start?: number;
+                                    end?: number;
+                                    exit?: number;
+                                    /** @enum {string} */
+                                    result: "success" | "failed" | "stopped" | "unknown";
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/csrf": {
         parameters: {
             query?: never;

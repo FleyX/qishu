@@ -177,3 +177,28 @@ DELETE FROM channels WHERE id=?;
 
 -- name: AddInstanceDelivery :exec
 INSERT INTO delivery_instances(delivery_id,instance,trial) VALUES(last_insert_rowid(),?,?);
+
+-- name: SaveRun :exec
+INSERT INTO task_runs(timer,service,invocation,started,ended,result,exit_code)
+VALUES(?,?,?,?,?,?,?)
+ON CONFLICT(timer,service,invocation) DO UPDATE SET
+ started=CASE WHEN started=0 THEN excluded.started ELSE started END,
+ ended=max(ended,excluded.ended),
+ result=CASE WHEN result='stopped' OR excluded.result='unknown' THEN result ELSE excluded.result END,
+ exit_code=coalesce(excluded.exit_code,exit_code)
+WHERE (started=0 AND excluded.started>0) OR ended<excluded.ended
+ OR (exit_code IS NULL AND excluded.exit_code IS NOT NULL)
+ OR (result='unknown' AND excluded.result!='unknown') OR (result!='stopped' AND excluded.result='stopped');
+
+-- name: TaskRuns :many
+SELECT * FROM task_runs WHERE timer=? AND (sqlc.arg(target)='' OR service=sqlc.arg(target)) AND max(started,ended)>=sqlc.arg(cutoff)
+ORDER BY max(started,ended) DESC, invocation LIMIT 501;
+
+-- name: ExpireRuns :exec
+DELETE FROM task_runs WHERE max(started,ended)<sqlc.arg(cutoff);
+
+-- name: MarkLogs :exec
+UPDATE task_runs SET has_logs=1 WHERE timer=? AND service=? AND invocation=? AND has_logs=0;
+
+-- name: RunForLogs :one
+SELECT * FROM task_runs WHERE timer=? AND invocation=? AND max(started,ended)>=sqlc.arg(cutoff);

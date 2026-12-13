@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"qishu/internal/config"
 	"qishu/internal/database/schema"
+	"qishu/internal/modules/tasks"
 )
 
 var (
@@ -28,6 +29,7 @@ var (
 
 type Service struct {
 	sender           channelSender
+	TaskArchive      tasks.Archive
 	notificationDays int
 	samplingMu       sync.Mutex
 	SwitchAccess     func(config.Config, string) error
@@ -57,7 +59,7 @@ func New(db *sql.DB, c config.Config) *Service {
 	if days == 0 {
 		days = 90
 	}
-	return &Service{notificationDays: days, db: db, policy: c, now: time.Now, failures: make(map[string]failure)}
+	return &Service{TaskArchive: tasks.Archive{DB: db, Days: c.TaskDays, Now: time.Now}, notificationDays: days, db: db, policy: c, now: time.Now, failures: make(map[string]failure)}
 }
 
 func hash(password string) (string, error) {

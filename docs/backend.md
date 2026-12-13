@@ -64,3 +64,9 @@ enable、disable、delete 和 test 只传 action、id 和 confirmed=true。试�
 返修前（20b41dc）普通账户以临时状态目录运行 mock 嵌入构建。Chromium 1280 × 720 下交叉切换中文、英文与深浅主题，使用 Enter 新增、Tab 移动、空格打开试发和 Escape 取消，四组均通过且无横向溢出。本轮新增的未发送提示通过组件测试核对，未重跑浏览器验收。未接触真实收件人，未验证公网服务商兼容性。
 
 本次 `make check` 通过，包括 Go 全包、3 项 Python 测试、前端测试及嵌入构建。`go test -race -count=1 ./internal/modules/auth -run Channel` 通过。
+
+## TASK-006、TASK-007 执行历史与日志
+
+两种角色均可 GET /api/tasks/history?timer=定时器名。返回目标服务最近 500 次可核实执行，按已知起止时间中的较晚者降序。id 为 systemd 执行 ID，start、end 为 Unix 毫秒，二者齐全且有序时相减得到耗时。exit 仅在正常退出且有证据时返回。result 为 success、failed、stopped、unknown。partial 表示数据源异常、记录不完整或超出展示范围。读取失败或不完整且保留期内没有可用摘要时返回 503。有可用摘要时返回 200 并标记 partial。只有完整读取且无记录时返回空列表。
+
+管理员 GET /api/tasks/logs?timer=定时器名&id=执行ID，返回最近 200 条脱敏输出，lines 包含 at（Unix 毫秒）和 text。state 为 available、missing 或 expired。只有先前查到输出、本次成功查询为空时才报告过期。两接口均在每次查询前后只读核验会话，不延长空闲期。参数错误返回 400，未登录或已撤权返回 401，只读用户读取日志返回 403，执行不匹配或超出保留期返回 404，日志读取中断返回 503。

@@ -181,3 +181,28 @@ func TestFreshStart(t *testing.T) {
 		t.Fatal("空库初始化不应备份")
 	}
 }
+
+func TestUpgradeFromChannels(t *testing.T) {
+	dir := t.TempDir()
+	old, err := open(t.Context(), dir, migrations[:8])
+	must(t, err)
+	_, err = old.Exec(`
+INSERT INTO channels VALUES(3,'webhook',1,'synthetic');
+INSERT INTO deliveries VALUES(5,123,'webhook','failed','timeout');
+INSERT INTO delivery_instances VALUES(5,3,1);`)
+	must(t, err)
+	must(t, old.Close())
+
+	db, err := Open(t.Context(), dir)
+	must(t, err)
+	defer db.Close()
+	var n int
+	must(t, db.QueryRow(`SELECT count(*) FROM channels c
+JOIN delivery_instances i ON i.instance=c.id JOIN deliveries d ON d.id=i.delivery_id
+WHERE c.id=3 AND c.kind='webhook' AND c.enabled=1 AND c.config='synthetic'
+AND d.id=5 AND d.created_at=123 AND d.channel='webhook' AND d.result='failed'
+AND d.reason='timeout' AND i.trial=1 AND NOT EXISTS (SELECT 1 FROM task_runs)`).Scan(&n))
+	if n != 1 {
+		t.Fatal("升级未保留渠道和试发记录，或执行摘要未正确初始化")
+	}
+}

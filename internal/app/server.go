@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"qishu/internal/config"
 	"qishu/internal/database"
+	"qishu/internal/helper"
 	"qishu/internal/httpapi"
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/environment"
@@ -43,6 +44,11 @@ func Serve(ctx context.Context, c config.Config) error {
 		}
 		defer db.Close()
 		service = auth.New(db, c)
+		if c.Mode == "native" {
+			service.TaskArchive.Read = helper.Evidence
+		} else {
+			service.TaskArchive.Read = func(context.Context, string, string) (tasks.Evidence, error) { return tasks.Evidence{}, nil }
+		}
 		if err = service.ApplyPolicy(ctx); err != nil {
 			return err
 		}
@@ -98,6 +104,13 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		defer func() { stop(); workers.Wait() }()
 		workers.Go(func() { live.Run(workerCtx) })
 		workers.Go(func() { service.RunNotificationCleanup(workerCtx) })
+		workers.Go(func() {
+			var inventory tasks.Reader
+			if c.Mode == "native" {
+				inventory = tasks.New(c.Mode)
+			}
+			service.TaskArchive.Collect(workerCtx, inventory)
+		})
 		if err := service.RecoverScans(ctx); err != nil {
 			return err
 		}

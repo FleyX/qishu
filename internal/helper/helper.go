@@ -106,12 +106,20 @@ func (e endpoint) serve(ctx context.Context, l *net.UnixListener) error {
 }
 
 func (e endpoint) handle(c *net.UnixConn) {
-	if c.SetDeadline(time.Now().Add(timeout)) != nil || !peer(c, e.caller) || !exact(c, request) {
+	if c.SetDeadline(time.Now().Add(timeout)) != nil || !peer(c, e.caller) {
 		return
 	}
 	// 只检查自身受保护的端点，绝不把请求字段拼入路径。
 	if e.safeDir() && e.matches(e.path, os.ModeSocket|0660) {
-		io.WriteString(c, success)
+		b, err := io.ReadAll(io.LimitReader(c, 301))
+		if err != nil || len(b) > 300 {
+			return
+		}
+		if string(b) == request {
+			io.WriteString(c, success)
+		} else {
+			serveEvidence(c, string(b))
+		}
 	}
 }
 

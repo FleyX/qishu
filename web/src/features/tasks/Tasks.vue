@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import History from "./History.vue";
 import { useRoute } from "vue-router";
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -14,6 +15,7 @@ const route = props.recent ? undefined : useRoute();
 const { t, te, locale } = useI18n();
 const { data, isPending, isFetching, error, refetch } = useQuery({
   queryKey: ["tasks"],
+  enabled: computed(() => typeof route?.query.timer !== "string"),
   retry: false,
   gcTime: 0,
   queryFn: async ({ signal }) => {
@@ -73,7 +75,12 @@ function next(task: Task) {
 }
 </script>
 <template>
-  <section class="tasks">
+  <History
+    v-if="route && typeof route.query.timer === 'string'"
+    :timer="route.query.timer"
+    :key="route.query.timer"
+  />
+  <section v-else class="tasks">
     <div class="heading">
       <strong>{{ t(recent ? "upcoming" : "tasks") }}</strong>
       <RouterLink v-if="recent" to="/tasks">{{ t("allTasks") }}</RouterLink>
@@ -107,7 +114,13 @@ function next(task: Task) {
         </thead>
         <tbody>
           <tr v-for="item in rows" :key="item.name">
-            <td>{{ item.name }}</td>
+            <td>
+              <RouterLink
+                v-if="route"
+                :to="{ query: { ...route.query, timer: item.name } }"
+                >{{ item.name }} · {{ t("runHistory") }}</RouterLink
+              ><template v-else>{{ item.name }}</template>
+            </td>
             <td>{{ label(item.owner) }}</td>
             <template v-if="!recent"
               ><td>{{ label(item.active) }}</td>

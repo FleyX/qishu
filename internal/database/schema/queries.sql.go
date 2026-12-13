@@ -344,6 +344,15 @@ func (q *Queries) EnableChannel(ctx context.Context, arg EnableChannelParams) er
 	return err
 }
 
+const expireRuns = `-- name: ExpireRuns :exec
+DELETE FROM task_runs WHERE max(started,ended)<?1
+`
+
+func (q *Queries) ExpireRuns(ctx context.Context, cutoff int64) error {
+	_, err := q.db.ExecContext(ctx, expireRuns, cutoff)
+	return err
+}
+
 const favorite = `-- name: Favorite :execrows
 INSERT INTO favorites(account_id, link_id) SELECT ?, id FROM app_links WHERE id = ?
 ON CONFLICT(account_id, link_id) DO NOTHING
@@ -608,6 +617,21 @@ func (q *Queries) ListScans(ctx context.Context, cursor string) ([]Operation, er
 	return items, nil
 }
 
+const markLogs = `-- name: MarkLogs :exec
+UPDATE task_runs SET has_logs=1 WHERE timer=? AND service=? AND invocation=? AND has_logs=0
+`
+
+type MarkLogsParams struct {
+	Timer      string
+	Service    string
+	Invocation string
+}
+
+func (q *Queries) MarkLogs(ctx context.Context, arg MarkLogsParams) error {
+	_, err := q.db.ExecContext(ctx, markLogs, arg.Timer, arg.Service, arg.Invocation)
+	return err
+}
+
 const markRead = `-- name: MarkRead :execrows
 UPDATE notification_receipts SET seen=1 WHERE account_id=? AND notification_id=? AND notification_id IN
 (SELECT id FROM notifications WHERE created_at>=? AND (audience='all' OR ?4='admin'))
@@ -774,6 +798,32 @@ func (q *Queries) RevokeAll(ctx context.Context, accountID int64) error {
 	return err
 }
 
+const runForLogs = `-- name: RunForLogs :one
+SELECT timer, service, invocation, started, ended, result, exit_code, has_logs FROM task_runs WHERE timer=? AND invocation=? AND max(started,ended)>=?3
+`
+
+type RunForLogsParams struct {
+	Timer      string
+	Invocation string
+	Cutoff     int64
+}
+
+func (q *Queries) RunForLogs(ctx context.Context, arg RunForLogsParams) (TaskRun, error) {
+	row := q.db.QueryRowContext(ctx, runForLogs, arg.Timer, arg.Invocation, arg.Cutoff)
+	var i TaskRun
+	err := row.Scan(
+		&i.Timer,
+		&i.Service,
+		&i.Invocation,
+		&i.Started,
+		&i.Ended,
+		&i.Result,
+		&i.ExitCode,
+		&i.HasLogs,
+	)
+	return i, err
+}
+
 const sampling = `-- name: Sampling :one
 SELECT active_seconds, idle_seconds FROM sampling_policy WHERE id = 1
 `
@@ -788,6 +838,42 @@ func (q *Queries) Sampling(ctx context.Context) (SamplingRow, error) {
 	var i SamplingRow
 	err := row.Scan(&i.ActiveSeconds, &i.IdleSeconds)
 	return i, err
+}
+
+const saveRun = `-- name: SaveRun :exec
+INSERT INTO task_runs(timer,service,invocation,started,ended,result,exit_code)
+VALUES(?,?,?,?,?,?,?)
+ON CONFLICT(timer,service,invocation) DO UPDATE SET
+ started=CASE WHEN started=0 THEN excluded.started ELSE started END,
+ ended=max(ended,excluded.ended),
+ result=CASE WHEN result='stopped' OR excluded.result='unknown' THEN result ELSE excluded.result END,
+ exit_code=coalesce(excluded.exit_code,exit_code)
+WHERE (started=0 AND excluded.started>0) OR ended<excluded.ended
+ OR (exit_code IS NULL AND excluded.exit_code IS NOT NULL)
+ OR (result='unknown' AND excluded.result!='unknown') OR (result!='stopped' AND excluded.result='stopped')
+`
+
+type SaveRunParams struct {
+	Timer      string
+	Service    string
+	Invocation string
+	Started    int64
+	Ended      int64
+	Result     string
+	ExitCode   sql.NullInt64
+}
+
+func (q *Queries) SaveRun(ctx context.Context, arg SaveRunParams) error {
+	_, err := q.db.ExecContext(ctx, saveRun,
+		arg.Timer,
+		arg.Service,
+		arg.Invocation,
+		arg.Started,
+		arg.Ended,
+		arg.Result,
+		arg.ExitCode,
+	)
+	return err
 }
 
 const scanStatus = `-- name: ScanStatus :one
@@ -906,6 +992,49 @@ type StartScanParams struct {
 func (q *Queries) StartScan(ctx context.Context, arg StartScanParams) error {
 	_, err := q.db.ExecContext(ctx, startScan, arg.ID, arg.UpdatedAt)
 	return err
+}
+
+const taskRuns = `-- name: TaskRuns :many
+SELECT timer, service, invocation, started, ended, result, exit_code, has_logs FROM task_runs WHERE timer=? AND (?2='' OR service=?2) AND max(started,ended)>=?3
+ORDER BY max(started,ended) DESC, invocation LIMIT 501
+`
+
+type TaskRunsParams struct {
+	Timer  string
+	Target interface{}
+	Cutoff int64
+}
+
+func (q *Queries) TaskRuns(ctx context.Context, arg TaskRunsParams) ([]TaskRun, error) {
+	rows, err := q.db.QueryContext(ctx, taskRuns, arg.Timer, arg.Target, arg.Cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskRun
+	for rows.Next() {
+		var i TaskRun
+		if err := rows.Scan(
+			&i.Timer,
+			&i.Service,
+			&i.Invocation,
+			&i.Started,
+			&i.Ended,
+			&i.Result,
+			&i.ExitCode,
+			&i.HasLogs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const tightenSessions = `-- name: TightenSessions :exec

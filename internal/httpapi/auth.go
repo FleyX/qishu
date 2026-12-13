@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"qishu/internal/config"
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/environment"
@@ -210,6 +211,36 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 		case r.Method == "GET":
 			var data any
 			switch r.URL.Path {
+			case "/api/tasks/history", "/api/tasks/logs":
+				admin := r.URL.Path == "/api/tasks/logs"
+				if _, err = s.Observe(ctx, token, admin); err != nil {
+					break
+				}
+				q, bad := url.ParseQuery(r.URL.RawQuery)
+				timer, id := q.Get("timer"), q.Get("id")
+				if bad != nil || len(q["timer"]) != 1 || !tasks.Valid(timer, id) || (admin && (len(q) != 2 || len(q["id"]) != 1 || id == "")) || (!admin && len(q) != 1) {
+					err = auth.Invalid
+					break
+				}
+				a := s.TaskArchive
+				if a.Read == nil {
+					failure(w, 503, "unavailable")
+					return
+				}
+				var readErr error
+				if admin {
+					data, readErr = a.Logs(ctx, timer, id)
+				} else {
+					data, readErr = a.History(ctx, timer)
+				}
+				if _, err = s.Observe(ctx, token, admin); err == nil && readErr != nil {
+					if readErr == tasks.ErrTarget {
+						failure(w, 404, "not_found")
+					} else {
+						failure(w, 503, "unavailable")
+					}
+					return
+				}
 			case "/api/tasks":
 				if _, err = s.Observe(ctx, token, false); err == nil {
 					if inventory == nil {
@@ -398,6 +429,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/operations", handler)
 	r.Post("/api/operations/{id}/cancel", handler)
 	r.Get("/api/tasks", handler)
+	r.Get("/api/tasks/history", handler)
+	r.Get("/api/tasks/logs", handler)
 	r.Get("/api/monitor/history", handler)
 	r.Get("/api/monitor", handler)
 	r.Post("/api/monitor", handler)

@@ -99,7 +99,7 @@ it("paginates read-only timer fields and distinguishes gaps", async () => {
     expect(page.findAll("tbody tr")).toHaveLength(50);
     for (const key of ["task_unknown", "task_na", "ioFailed"])
       expect(page.text()).toContain(i18n.global.t(key));
-    await page.get("a").trigger("click");
+    await page.get('a[href*="page=2"]').trigger("click");
     await flushPromises();
     expect(page.text()).toContain("50.timer");
     expect(page.findAll("tbody tr")).toHaveLength(1);

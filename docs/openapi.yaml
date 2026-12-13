@@ -70,6 +70,66 @@ paths:
                         maxItems: 5
                         items: *timer
         default: *error
+  /api/tasks/logs:
+    get:
+      security: *session
+      parameters:
+        - { in: query, name: timer, required: true, schema: { type: string } }
+        - { in: query, name: id, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 指定任务的执行证据
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [state, lines]
+                    properties:
+                      state: { type: string, enum: [available, expired, missing] }
+                      lines:
+                        type: array
+                        items:
+                          type: object
+                          required: [at, text]
+                          properties:
+                            at: { type: integer }
+                            text: { type: string }
+        default: *error
+  /api/tasks/history:
+    get:
+      security: *session
+      parameters:
+        - { in: query, name: timer, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 指定任务的执行证据
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [partial, items]
+                    properties:
+                      partial: { type: boolean }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, result]
+                          properties:
+                            id: { type: string }
+                            start: { type: integer }
+                            end: { type: integer }
+                            exit: { type: integer }
+                            result: { type: string, enum: [success, failed, stopped, unknown] }
+        default: *error
   /api/csrf:
     get:
       responses:

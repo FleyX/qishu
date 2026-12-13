@@ -304,7 +304,32 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	ownerToken, ownerCSRF := token, csrf
 	login("guest", "replacement")
 	guestToken := token
+	const history = "tasks/history?timer=test.timer"
+	const logs = "tasks/logs?timer=test.timer&id=11111111111111111111111111111111"
+	revoke := false
+	evidence := tasks.Evidence{Service: "test.service"}
+	s.TaskArchive.Read = func(ctx context.Context, timer, id string) (tasks.Evidence, error) {
+		if revoke {
+			if err := s.Logout(ctx, token); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return evidence, nil
+	}
+	call(history, "", 200, `"items":[],"partial":false`)
+	evidence.Partial = true
+	call(history, "", 503, "unavailable")
+	evidence.Runs = []tasks.Run{{ID: strings.Repeat("1", 32), Start: time.Now().UnixMilli(), Result: "unknown"}}
+	evidence.Lines = []tasks.Line{{At: 1, Text: "progress"}}
 	call("tasks", "", 200, "upcoming")
+	if strings.Contains(call(history, "", 200, "unknown"), "progress") {
+		t.Fatal("log leaked")
+	}
+	evidence.Runs = nil
+	call(history, "", 200, `"partial":true`)
+	evidence.Partial = false
+	call(logs, "", 403, "forbidden")
+	call(history+"&timer=x.timer", "", 400, "invalid_request")
 	call("tasks", "{}", 405, "method_not_allowed")
 	call("monitor", "", 200, "points")
 	token, csrf = ownerToken, ownerCSRF
@@ -325,9 +350,18 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", string(body), 200, "ok")
 	token = guestToken
 	call("tasks", "", 401, "unauthorized")
+	call(logs, "", 401, "unauthorized")
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
 	call("navigation", "", 401, "unauthorized")
+	login("owner", "synthetic-secret")
+	call(logs, "", 200, "progress")
+	call(strings.Replace(logs, "test.timer", "other.timer", 1), "", 404, "not_found")
+	revoke = true
+	if strings.Contains(call(logs, "", 401, "unauthorized"), "progress") {
+		t.Fatal("revoked while reading logs")
+	}
+	revoke = false
 	login("owner", "synthetic-secret")
 	readTimers = func(context.Context) (tasks.Inventory, error) {
 		return tasks.Inventory{}, fmt.Errorf("synthetic failure")
