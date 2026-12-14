@@ -233,6 +233,15 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	if !strings.Contains(result, "pending") || !strings.Contains(result, "success") || strings.Contains(result, strings.Repeat("t", 26)) {
 		t.Fatal("missing or unsafe audit")
 	}
+	call("shares", `{"action":"preview"}`, 503, "unavailable")
+	call("shares", `{"action":"preview","path":"/etc"}`, 400, "invalid_request")
+	share := `{"action":"smb","confirmed":true,"ticket":"` + strings.Repeat("c6", 32) + `","confirmTarget":"/etc/samba/smb.conf"`
+	call("shares", share+"}", 400, "confirmation_required")
+	if log := call("audit", "", 200, "shareRequest"); strings.Contains(log, strings.Repeat("c6", 32)) || strings.Contains(log, "synthetic-secret") {
+		t.Fatal("sensitive share audit")
+	}
+	call("shares", share+`,"password":"synthetic-secret"}`, 503, "unavailable")
+
 	call("remotes", `{"action":"list"}`, 503, "remote_unavailable")
 	transfer := `{"action":"transfer","name":"demo","mode":"sync","direction":"upload","local":"/srv/qishu-sync/data","path":"album","allowWake":true,"version":"` + strings.Repeat("a", 64) + `"`
 	call("remotes", transfer+"}", 503, "remote_unavailable")
@@ -449,6 +458,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("identities", identity+`,"confirmTarget":"family","password":"synthetic-private"}`, 403, "forbidden")
 	call("identities", `{"action":"user","name":"guest","primary":"family"}`, 403, "forbidden")
 	call("remotes", transfer+"}", 403, "forbidden")
+	call("shares", `{"action":"preview"}`, 403, "forbidden")
 	call("remotes", `{"action":"list"}`, 403, "forbidden")
 	call("remotes", `{"action":"create","name":"demo","provider":"sftp","user":"guest","endpoint":"example.invalid:22","secret":"synthetic-private"}`, 403, "forbidden")
 	call("mounts", `{"action":"list"}`, 403, "forbidden")
@@ -516,6 +526,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", string(body), 200, "ok")
 	token, csrf = guestToken, guestCSRF
 	call("identities", `{"action":"list"}`, 401, "unauthorized")
+	call("shares", `{"action":"preview"}`, 401, "unauthorized")
 	call("remotes", `{"action":"list"}`, 401, "unauthorized")
 	call("disks", "", 401, "unauthorized")
 	call("zfs/snapshots/restore", `{"action":"rollback","source":"tank/data@s"}`, 401, "unauthorized")

@@ -2075,6 +2075,57 @@ paths:
       responses:
         '200': *ok
         default: *error
+  /api/shares:
+    post:
+      description: SHARE-001 管理员统一预览，独立确认一个协议的首次接入
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [preview, smb, nfs] }
+                confirmed: { type: boolean }
+                ticket: { type: string }
+                confirmTarget: { type: string }
+                password: { type: string, writeOnly: true }
+      responses:
+        '200':
+          description: 配置接入预览或操作结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [preview, ok, conflict, invalid, failed, restored, unknown] }
+                      ticket: { type: string }
+                      smb: &shareStatus
+                        type: object
+                        required: [state, service, entries, missing]
+                        properties:
+                          state: { type: string, enum: [ready, managed, conflict, denied, unreadable, invalid, missing] }
+                          service: { type: string, enum: [active, unavailable, denied, missing] }
+                          entries: { type: array, items: { type: string } }
+                          missing: { type: array, items: { type: string } }
+                      nfs: *shareStatus
+                      references:
+                        type: object
+                        required: [users, groups, uids, gids, complete]
+                        properties:
+                          users: { type: array, items: { type: string } }
+                          groups: { type: array, items: { type: string } }
+                          uids: { type: array, items: { type: integer } }
+                          gids: { type: array, items: { type: integer } }
+                          complete: { type: boolean }
+        default: *error
 components:
   securitySchemes:
     cookie: { type: apiKey, in: cookie, name: __Host-qishu, description: 回环开发使用 qishu }

@@ -19,6 +19,7 @@ import (
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/remotes"
+	"qishu/internal/modules/shares"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
 	"strconv"
@@ -267,6 +268,26 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				q.Request.ID = *q.ID
 			}
 			out, err := s.Identities(ctx, token, source, q.Password, q.Confirm, q.Request)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			if out.Code == "unavailable" {
+				failure(w, 503, "unavailable")
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
+			return
+		case r.URL.Path == "/api/shares":
+			var q struct {
+				shares.Request
+				Password string `json:"password"`
+			}
+			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 4096) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.Share(ctx, token, source, q.Password, q.Request)
 			if err != nil {
 				authError(w, err)
 				return
@@ -802,6 +823,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/zfs/replace", handler)
 	r.Post("/api/zfs/properties", handler)
 	r.Post("/api/identities", handler)
+	r.Post("/api/shares", handler)
 	r.Post("/api/remotes", handler)
 	r.Post("/api/zfs/volumes", handler)
 	r.Post("/api/zfs/snapshots/restore", handler)

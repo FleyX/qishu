@@ -594,6 +594,10 @@ export const i18n = createI18n({
       repQueued: "已提交，尚未核实完成。请稍后只读核对。",
       repConflict:
         "无法核实范围、基线或目标状态，或任务正在执行。请只读核对。证据不足时保留现场，联系系统管理员核查或换用新位置重新预览。",
+      shares: "共享",
+      shareRequest: "共享配置预览",
+      shareOnboard: "共享配置接入",
+      restored: "已恢复",
       cloud: "云同步",
       remote_personal: "个人",
       remote_business: "商业",
@@ -1865,6 +1869,10 @@ export const i18n = createI18n({
       repQueued: "Submitted. Inspect later to verify completion.",
       repConflict:
         "Cannot verify scope, baseline or destination, or a job is running. Inspect first. Preserve uncertain state for administrator review or preview a new destination.",
+      shares: "Shares",
+      shareRequest: "Share preview",
+      shareOnboard: "Share setup",
+      restored: "Restored",
       cloud: "Cloud sync",
       remote_personal: "Personal",
       remote_business: "Business",

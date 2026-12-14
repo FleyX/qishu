@@ -9,6 +9,7 @@ import (
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/remotes"
+	"qishu/internal/modules/shares"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
 	"time"
@@ -91,7 +92,17 @@ func Identities(ctx context.Context, f identities.Frame) identities.Result {
 	return exchange(ctx, taskFrame{Identity: &f}, identities.Result{Code: "unavailable"}, f.Query.Ticket != "", func(r *identities.Result) *string { return &r.Code })
 }
 
+type shareFrame struct {
+	Owner string         `json:"owner"`
+	Query shares.Request `json:"query"`
+}
+
+func Share(ctx context.Context, q shares.Request, owner string) shares.Result {
+	return exchange(ctx, taskFrame{Share: &shareFrame{owner, q}}, shares.Result{Code: "unavailable"}, q.Confirmed, func(r *shares.Result) *string { return &r.Code })
+}
+
 type taskFrame struct {
+	Share       *shareFrame         `json:"share,omitempty"`
 	Identity    *identities.Frame   `json:"identity,omitempty"`
 	Remote      *remoteFrame        `json:"remote,omitempty"`
 	Replacement *replacementFrame   `json:"replacement,omitempty"`

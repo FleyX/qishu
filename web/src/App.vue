@@ -43,7 +43,11 @@ const adminPages = [
   { name: "audit", icon: Document },
   { name: "settings", icon: Setting },
 ];
-const page = computed(() => adminPages.find((p) => p.name === route.name));
+const page = computed(() =>
+  route.name === "shares"
+    ? { name: "shares" }
+    : adminPages.find((p) => p.name === route.name),
+);
 const title = computed(() =>
   isPending.value
     ? "loading"
@@ -181,6 +185,14 @@ watchEffect(() => {
             ><ElIcon :size="18"><List /></ElIcon
             ><span v-if="!collapsed">{{ t("linuxGroups") }}</span></RouterLink
           >
+          <RouterLink
+            v-if="user.role === 'admin'"
+            to="/shares"
+            :title="t('shares')"
+            :aria-label="t('shares')"
+            ><ElIcon :size="18"><FolderOpened /></ElIcon
+            ><span v-if="!collapsed">{{ t("shares") }}</span></RouterLink
+          >
           <RouterLink to="/tasks" :title="t('tasks')" :aria-label="t('tasks')"
             ><ElIcon :size="18"><Timer /></ElIcon
             ><span v-if="!collapsed">{{ t("tasks") }}</span></RouterLink
@@ -279,6 +291,7 @@ watchEffect(() => {
             v-else-if="
               [
                 '/protection',
+                '/shares',
                 '/cloud',
                 '/replication',
                 '/linux/users',

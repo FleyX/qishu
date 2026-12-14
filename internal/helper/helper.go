@@ -14,6 +14,7 @@ import (
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/remotes"
+	"qishu/internal/modules/shares"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
 	"strconv"
@@ -145,7 +146,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	}
 	// 多类操作共享一帧，先排除混合请求，避免按分支顺序静默忽略其余操作。
 	count := 0
-	for _, present := range []bool{f.Identity != nil, f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
+	for _, present := range []bool{f.Identity != nil, f.Share != nil, f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
 		if present {
 			count++
 		}
@@ -156,6 +157,8 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	switch {
 	case f.Identity != nil:
 		return f, f.Identity.Valid()
+	case f.Share != nil:
+		return f, len(f.Share.Owner) == 64 && f.Share.Query.Valid()
 	case f.Remote != nil:
 		return f, len(f.Remote.Owner) == 64 && f.Remote.Query.Valid()
 	case f.Replacement != nil:
@@ -184,6 +187,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 var snapshotGrants zfs.SnapshotGrants
 var deleteGrants zfs.DeleteGrants
 var identityManager = identities.Native()
+var shareManager = shares.Native()
 var remoteManager = remotes.Native()
 var volumes zfs.VolumeManager
 
@@ -206,6 +210,8 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	var result any
 	if d := frame.Identity; d != nil {
 		result = identityManager.Apply(ctx, *d)
+	} else if d := frame.Share; d != nil {
+		result = shareManager.Apply(ctx, d.Owner, d.Query)
 	} else if d := frame.Remote; d != nil {
 		result = remoteManager.Apply(ctx, d.Owner, d.Query)
 	} else if d := frame.Replacement; d != nil {

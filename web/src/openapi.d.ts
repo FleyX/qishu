@@ -4464,6 +4464,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description SHARE-001 管理员统一预览，独立确认一个协议的首次接入 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "preview" | "smb" | "nfs";
+                        confirmed?: boolean;
+                        ticket?: string;
+                        confirmTarget?: string;
+                        password?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 配置接入预览或操作结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                code: "preview" | "ok" | "conflict" | "invalid" | "failed" | "restored" | "unknown";
+                                ticket?: string;
+                                smb?: {
+                                    /** @enum {string} */
+                                    state: "ready" | "managed" | "conflict" | "denied" | "unreadable" | "invalid" | "missing";
+                                    /** @enum {string} */
+                                    service: "active" | "unavailable" | "denied" | "missing";
+                                    entries: string[];
+                                    missing: string[];
+                                };
+                                nfs?: {
+                                    /** @enum {string} */
+                                    state: "ready" | "managed" | "conflict" | "denied" | "unreadable" | "invalid" | "missing";
+                                    /** @enum {string} */
+                                    service: "active" | "unavailable" | "denied" | "missing";
+                                    entries: string[];
+                                    missing: string[];
+                                };
+                                references?: {
+                                    users: string[];
+                                    groups: string[];
+                                    uids: number[];
+                                    gids: number[];
+                                    complete: boolean;
+                                };
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {

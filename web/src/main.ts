@@ -15,6 +15,11 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: "/shares",
+      name: "shares",
+      component: () => import("./features/shares/Shares.vue"),
+    },
+    {
       path: "/protection",
       component: () => import("./features/zfs/Protection.vue"),
     },
