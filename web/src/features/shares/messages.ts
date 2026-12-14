@@ -7,6 +7,23 @@ export const messages = {
     dualPeer: "现有 {protocol} 授权",
     dualRisk:
       "SMB 使用本地账户和组，NFS 按客户端 UID/GID 判断身份，root_squash 将 root 映射为匿名身份。编号不一致、创建掩码或底层权限可能阻止另一方读写，同号身份也可能获得意外访问。移除一种协议会保留另一协议、目录权限和文件。请另行核对外部配置。",
+    shadow: "SMB 历史版本",
+    shadowNote:
+      "仅支持 ZFS 数据集根。预览会读取快照，可能唤醒磁盘。授权用户可按快照当时的文件权限访问旧内容。请从客户端复制到新文件，并核对副本和原文件。",
+    shadowFormat:
+      "名称格式（detect 自动识别，utc 或 auto- 加 16 位小写十六进制代次）",
+    shadow_ready:
+      "{format} · 已匹配 {count} 个快照，跳过 {skipped} 个。已抽查只读挂载，请重新连接验证历史版本。",
+    shadow_dataset: "共享路径必须是已核实的 ZFS 数据集根目录。",
+    shadow_empty: "此数据集没有快照，无法启用历史版本。",
+    shadow_naming:
+      "没有匹配的快照。需要 UTC 时间 YYYYMMDD-HHMMSS，可带定时快照代次前缀。",
+    shadow_ambiguous:
+      "发现多种命名格式。请核对已有快照并填写 utc 或指定 auto- 代次。",
+    shadow_access:
+      "无法核实 .zfs/snapshot 目录或只读快照挂载，请检查访问权限。",
+    shadow_module: "无法核实 shadow_copy2。请手动检查 samba-vfs-modules。",
+    shadow_unreadable: "无法读取快照清单，请检查 ZFS 状态和权限后重试。",
     managedShares: "受管 SMB 共享",
     name: "共享名",
     path: "已有数据目录",
@@ -83,6 +100,26 @@ export const messages = {
     dualPeer: "Current {protocol} access",
     dualRisk:
       "SMB uses local users and groups. NFS uses client UID/GID values and root_squash maps root to an anonymous identity. Mismatched IDs, creation masks or filesystem permissions may block access. Matching IDs can grant unintended access. Removing one protocol keeps the other, directory permissions and files. Check external rules separately.",
+    shadow: "SMB previous versions",
+    shadowNote:
+      "ZFS dataset roots only. Preview reads snapshots and may wake disks. Authorized users may access older data under historical file permissions. Copy to a new file from the client and verify both files.",
+    shadowFormat:
+      "Naming format (detect, utc or auto- and 16 lowercase hexadecimal generation digits)",
+    shadow_ready:
+      "{format} · {count} matched, {skipped} skipped. A read-only mount was sampled. Reconnect to verify previous versions.",
+    shadow_dataset: "Use a verified ZFS dataset root as the share path.",
+    shadow_empty:
+      "This dataset has no snapshots. Previous versions cannot be enabled.",
+    shadow_naming:
+      "No matching snapshots. Use existing UTC YYYYMMDD-HHMMSS names with an optional schedule generation prefix.",
+    shadow_ambiguous:
+      "Multiple formats found. Check existing names and specify utc or an auto- generation.",
+    shadow_access:
+      "Cannot verify .zfs/snapshot or a read-only mount. Check access permissions.",
+    shadow_module:
+      "Cannot verify shadow_copy2. Check samba-vfs-modules manually.",
+    shadow_unreadable:
+      "Cannot read snapshots. Check ZFS and permissions, then retry.",
     managedShares: "Managed SMB shares",
     name: "Share name",
     path: "Existing data directory",

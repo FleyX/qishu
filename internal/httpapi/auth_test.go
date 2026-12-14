@@ -282,7 +282,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	if strings.Contains(result, "synthetic-private") || !strings.Contains(result, "identity_resetPassword") || !strings.Contains(result, "pending") || !strings.Contains(result, "success") || strings.Contains(result, strings.Repeat("t", 26)) {
 		t.Fatal("missing or unsafe audit")
 	}
-	managedSMB := `{"action":"shareCreate","share":{"revision":"` + strings.Repeat("6a", 32) + `","value":{"name":"privateBooks","path":"/srv/mybooks","readers":"alice","readOnly":true,"createMask":"0640","directoryMask":"0750","writers":"","inherit":false,"browseable":true,"comment":""}}`
+	managedSMB := `{"action":"shareCreate","share":{"revision":"` + strings.Repeat("6a", 32) + `","value":{"name":"privateBooks","shadow":"detect","path":"/srv/mybooks","readers":"alice","readOnly":true,"createMask":"0640","directoryMask":"0750","writers":"","inherit":false,"browseable":true,"comment":""}}`
 	for _, path := range []string{dir, filepath.Dir(dir), filepath.Join(dir, "sub")} {
 		call("shares", strings.Replace(managedSMB, "/srv/mybooks", path, 1)+"}", 403, "forbidden")
 	}

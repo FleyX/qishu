@@ -39,9 +39,10 @@ func (r Request) Valid() bool {
 }
 
 type Result struct {
-	Checks []ExportCheck `json:"checks,omitempty"`
-	Code   string        `json:"code"`
-	Ticket string        `json:"ticket,omitempty"`
+	Checks      []ExportCheck `json:"checks,omitempty"`
+	ShadowCheck *ShadowCheck  `json:"shadowCheck,omitempty"`
+	Code        string        `json:"code"`
+	Ticket      string        `json:"ticket,omitempty"`
 	*View
 }
 type grant struct {
@@ -50,6 +51,7 @@ type grant struct {
 	baseline [32]byte
 }
 type Manager struct {
+	shadowProbe   func(context.Context, Share) (ShadowCheck, string)
 	ExportProof   func(context.Context, string) (string, error)
 	IdentityProof func([]string) (string, error)
 	host

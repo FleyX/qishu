@@ -2182,6 +2182,7 @@ paths:
                         inherit: { type: boolean }
                         readers: { type: string }
                         writers: { type: string }
+                        shadow: { type: string, pattern: '^(detect|utc|auto-[0-9a-f]{16})$' }
                 export:
                   type: object
                   additionalProperties: false
@@ -2221,6 +2222,14 @@ paths:
                       code: { type: string, enum: [preview, ok, conflict, invalid, failed, restored, unknown] }
                       ticket: { type: string }
                       shareRevision: { type: string }
+                      shadowCheck:
+                        type: object
+                        required: [state, count, skipped]
+                        properties:
+                          state: { type: string, enum: [ready, dataset, empty, naming, ambiguous, access, module, unreadable] }
+                          format: { type: string }
+                          count: { type: integer }
+                          skipped: { type: integer }
                       shares: { type: array, items: *managedShare }
 
                       exportRevision: { type: string }

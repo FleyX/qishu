@@ -26,6 +26,7 @@ type Share struct {
 	Inherit       bool   `json:"inherit"`
 	Readers       string `json:"readers"`
 	Writers       string `json:"writers"`
+	Shadow        string `json:"shadow,omitempty"`
 }
 type ShareChange struct {
 	Revision string `json:"revision"`
@@ -39,7 +40,7 @@ var digest = regexp.MustCompile("^[a-f0-9]{64}$")
 
 func (s Share) subjects() []string { return strings.Fields(s.Readers + " " + s.Writers) }
 func (s Share) valid() bool {
-	if !shareName.MatchString(s.Name) || slices.Contains([]string{"homes", "global", "printers", "ipc", "admin"}, strings.ToLower(s.Name)) || !mask.MatchString(s.CreateMask) || !mask.MatchString(s.DirectoryMask) || len(s.Path) > 512 || len(s.Comment) > 160 || !filepath.IsAbs(s.Path) || filepath.Clean(s.Path) != s.Path {
+	if !shadowName.MatchString(s.Shadow) || !shareName.MatchString(s.Name) || slices.Contains([]string{"homes", "global", "printers", "ipc", "admin"}, strings.ToLower(s.Name)) || !mask.MatchString(s.CreateMask) || !mask.MatchString(s.DirectoryMask) || len(s.Path) > 512 || len(s.Comment) > 160 || !filepath.IsAbs(s.Path) || filepath.Clean(s.Path) != s.Path {
 		return false
 	}
 	for _, v := range []string{s.Path, s.Comment} {
@@ -76,7 +77,7 @@ func yes(v bool) string {
 
 // 默认只读，只有 write list 可以写。+ 明确限定 Unix 组，避免同名网络组歧义。
 func (s Share) options() [][2]string {
-	return [][2]string{
+	opts := [][2]string{
 		{"path", s.Path},
 		{"comment", s.Comment},
 		{"browseable", yes(s.Browseable)},
@@ -97,6 +98,7 @@ func (s Share) options() [][2]string {
 		{"force directory mode", "0000"},
 		{"follow symlinks", "No"},
 	}
+	return append(opts, s.shadowOptions()...)
 }
 func render(list []Share) string {
 	var b strings.Builder
@@ -117,7 +119,7 @@ func (v *snapshot) loadShares() bool {
 			continue
 		}
 		var s Share
-		if len(list) >= 32 || json.Unmarshal([]byte(strings.TrimPrefix(line, "# share ")), &s) != nil || !s.valid() || v.taken(s.Name, list) {
+		if len(list) >= 32 || json.Unmarshal([]byte(strings.TrimPrefix(line, "# share ")), &s) != nil || !s.valid() || s.Shadow == "detect" || v.taken(s.Name, list) {
 			return false
 		}
 		list = append(list, s)
@@ -190,7 +192,22 @@ func effectiveSMB(data string, list []Share) bool {
 		if sec == nil {
 			return false
 		}
-		checks := append(s.options(), [2]string{"vfs objects", ""}, [2]string{"root preexec", ""}, [2]string{"root postexec", ""}, [2]string{"preexec", ""}, [2]string{"postexec", ""}, [2]string{"inherit owner", "no"}, [2]string{"inherit acls", "No"}, [2]string{"wide links", "No"}, [2]string{"printable", "No"}, [2]string{"available", "Yes"})
+		checks := s.options()
+		if s.Shadow == "" {
+			checks = append(checks, [2]string{"vfs objects", ""})
+		} else {
+			if sections["global"]["vfs objects"] != "" {
+				return false
+			}
+			for _, section := range []map[string]string{sections["global"], sec} {
+				for k := range section {
+					if strings.HasPrefix(strings.ToLower(k), "shadow:") && (!slices.Contains(checks, [2]string{k, section[k]}) || sections["global"][k] != "") {
+						return false
+					}
+				}
+			}
+		}
+		checks = append(checks, [2]string{"root preexec", ""}, [2]string{"root postexec", ""}, [2]string{"preexec", ""}, [2]string{"postexec", ""}, [2]string{"inherit owner", "no"}, [2]string{"inherit acls", "No"}, [2]string{"wide links", "No"}, [2]string{"printable", "No"}, [2]string{"available", "Yes"})
 		for _, kv := range checks {
 			got, ok := sec[kv[0]]
 			if !ok {
@@ -242,14 +259,46 @@ func (m *Manager) changeSMB(ctx context.Context, owner string, q Request) Result
 	if !ok || ctx.Err() != nil {
 		return conflict
 	}
-	baseline := sha256.Sum256([]byte(fmt.Sprintf("%x%q%#v%q", v.baseline(), q.Action, *q.Share, proof)))
+	var check *ShadowCheck
+	var shadowProof string
+	target := q.Share.Value
+	if target.Shadow != "" && q.Action != "shareDelete" {
+		if m.shadowProbe == nil {
+			return conflict
+		}
+		report, evidence := m.shadowProbe(ctx, target)
+		if report.State != "ready" || ctx.Err() != nil {
+			if q.Confirmed {
+				return conflict
+			}
+			return Result{Code: "invalid", ShadowCheck: &report}
+		}
+		check = &report
+		shadowProof = evidence
+		for i := range next {
+			if next[i].Name == target.Name {
+				next[i].Shadow = report.Format
+			}
+		}
+	}
+	baseline := sha256.Sum256([]byte(fmt.Sprintf("%x%q%#v%q", v.baseline(), q.Action, *q.Share, proof+"|"+shadowProof)))
 	if !q.Confirmed {
-		return m.issue(owner, baseline, Result{Code: "preview", View: &v.View})
+		return m.issue(owner, baseline, Result{Code: "preview", View: &v.View, ShadowCheck: check})
 	}
 	if baseline != g.baseline || !time.Now().Before(g.expires) {
 		return conflict
 	}
-	stable := func(ctx context.Context) bool { got, ok := m.proof(ctx, all); return ok && got == proof }
+	stable := func(ctx context.Context) bool {
+		got, ok := m.proof(ctx, all)
+		if !ok || got != proof {
+			return false
+		}
+		if check == nil {
+			return true
+		}
+		report, evidence := m.shadowProbe(ctx, target)
+		return report == *check && evidence == shadowProof
+	}
 	return Result{Code: m.publishSMB(ctx, v, next, stable)}
 }
 func (h host) publishSMB(ctx context.Context, v snapshot, next []Share, proof func(context.Context) bool) string {

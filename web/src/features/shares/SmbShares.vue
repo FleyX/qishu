@@ -23,6 +23,7 @@ const action = ref<Action>("shareCreate"),
   password = ref(""),
   preview = ref<Result>(),
   ticket = computed(() => preview.value?.ticket),
+  shadowCheck = computed(() => preview.value?.shadowCheck),
   busy = ref(false),
   error = ref("");
 const locked = computed(
@@ -43,6 +44,8 @@ const valid = computed(() => {
     s &&
     s.name &&
     s.path &&
+    (s.shadow === undefined ||
+      /^(detect|utc|auto-[0-9a-f]{16})$/.test(s.shadow)) &&
     /^0[0-7]{3}$/.test(s.createMask) &&
     /^0[0-7]{3}$/.test(s.directoryMask) &&
     (s.readOnly ? s.readers.trim() : s.writers.trim())
@@ -98,7 +101,9 @@ async function submit() {
     if (!confirmed) {
       if (r.code === "preview" && r.ticket) {
         preview.value = r;
-      } else error.value = t("smbRejected");
+      } else if (r.shadowCheck)
+        error.value = t("shadow_" + r.shadowCheck.state);
+      else error.value = t("smbRejected");
     } else {
       clear();
       emit("complete", "result_share_" + r.code);
@@ -136,6 +141,7 @@ async function submit() {
         {{ t("readers") }} · {{ s.readers || "—" }}　{{ t("writers") }} ·
         {{ s.writers || "—" }}
       </p>
+      <p v-if="s.shadow">{{ t("shadow") }} · {{ s.shadow }}</p>
       <template v-if="data.smb?.service === 'active' && data.shareRevision">
         <ElButton @click="open('shareUpdate', s)">{{
           common("shareUpdate")
@@ -185,6 +191,40 @@ async function submit() {
           t("inherit")
         }}</ElCheckbox>
         <p v-if="draft.inherit">{{ t("inheritNote") }}</p>
+        <div>
+          <ElCheckbox
+            :model-value="draft.shadow !== undefined"
+            :disabled="locked"
+            @change="
+              (enabled) => {
+                if (draft) draft.shadow = enabled ? 'detect' : undefined;
+                error = '';
+              }
+            "
+            >{{ t("shadow") }}</ElCheckbox
+          >
+          <template v-if="draft.shadow !== undefined">
+            <p>{{ t("shadowNote") }}</p>
+            <label v-if="action !== 'shareDelete' && !ticket"
+              >{{ t("shadowFormat") }}
+              <ElInput
+                v-model="draft.shadow"
+                :disabled="locked"
+                :aria-label="t('shadowFormat')"
+                @input="error = ''"
+              />
+            </label>
+            <p v-if="ticket && shadowCheck?.state === 'ready'" role="status">
+              {{
+                t("shadow_ready", {
+                  format: shadowCheck.format,
+                  count: shadowCheck.count,
+                  skipped: shadowCheck.skipped,
+                })
+              }}
+            </p>
+          </template>
+        </div>
         <p v-if="ticket">{{ t("smbRisk") }}</p>
         <template v-if="ticket">
           <DualAccess

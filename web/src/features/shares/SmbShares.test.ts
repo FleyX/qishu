@@ -20,8 +20,22 @@ it.each(["en", "zh-CN"] as const)(
         return Response.json({
           data:
             requests.length === 1
-              ? { code: "preview", ticket: "proof" }
-              : { code: "restored" },
+              ? {
+                  code: "invalid",
+                  shadowCheck: { state: "empty", count: 0, skipped: 0 },
+                }
+              : requests.length === 2
+                ? {
+                    code: "preview",
+                    ticket: "proof",
+                    shadowCheck: {
+                      state: "ready",
+                      format: "utc",
+                      count: 3,
+                      skipped: 2,
+                    },
+                  }
+                : { code: "restored" },
         });
       }),
     );
@@ -51,26 +65,41 @@ it.each(["en", "zh-CN"] as const)(
       await inputs[0]!.setValue("docs");
       await inputs[1]!.setValue("/srv/docs");
       await inputs[5]!.setValue("alice +family");
+      const shadow = page.findAll("input[type=checkbox]").at(-1)!;
+      await shadow.setValue(true);
+      await page.get("form").trigger("submit");
+      await flushPromises();
+      expect(page.get("[role=alert]").text()).toContain(
+        messages[locale].shadow_empty,
+      );
+      expect(shadow.attributes("disabled")).toBeUndefined();
       await page.get("form").trigger("submit");
       await flushPromises();
       expect(requests[0]).toMatchObject({
         action: "shareCreate",
         share: {
           revision: "baseline",
-          value: { name: "docs", readOnly: true, readers: "alice +family" },
+          value: {
+            name: "docs",
+            shadow: "detect",
+            readOnly: true,
+            readers: "alice +family",
+          },
         },
       });
+      expect(page.get("[role=status]").text()).toContain("utc");
+      expect(shadow.attributes("disabled")).toBeDefined();
       expect(requests[0]).not.toHaveProperty("password");
       expect(inputs[0]!.attributes("disabled")).toBeDefined();
       const confirm = page.findAll("form > label input:not([type=checkbox])");
       await confirm[0]!.setValue("other");
       await confirm[1]!.setValue("synthetic");
       await page.get("form").trigger("submit");
-      expect(requests).toHaveLength(1);
+      expect(requests).toHaveLength(2);
       await confirm[0]!.setValue("docs");
       await page.get("form").trigger("submit");
       await flushPromises();
-      expect(requests[1]).toMatchObject({
+      expect(requests[2]).toMatchObject({
         ...requests[0],
         ticket: "proof",
         confirmTarget: "docs",

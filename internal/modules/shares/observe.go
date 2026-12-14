@@ -75,7 +75,10 @@ type host struct {
 }
 
 func (h host) path(name string) string { return filepath.Join(h.root, name) }
-func Native() *Manager                 { return &Manager{host: host{root: "/", run: command}} }
+func Native() *Manager {
+	h := host{root: "/", run: command}
+	return &Manager{host: h, shadowProbe: h.shadow}
+}
 
 type output struct{ data bytes.Buffer }
 
@@ -89,8 +92,8 @@ func command(ctx context.Context, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/usr/bin/"+name, args...)
-	if name == "exportfs" {
-		cmd.Path = "/usr/sbin/exportfs"
+	if name == "exportfs" || name == "zfs" || name == "smbd" {
+		cmd.Path = "/usr/sbin/" + name
 	}
 	cmd.Env = []string{"LANG=C", "PATH=/usr/sbin:/usr/bin"}
 	cmd.WaitDelay = time.Second

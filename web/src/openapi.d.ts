@@ -4629,6 +4629,7 @@ export interface paths {
                                 inherit: boolean;
                                 readers: string;
                                 writers: string;
+                                shadow?: string;
                             };
                         };
                         export?: {
@@ -4664,6 +4665,13 @@ export interface paths {
                                 code: "preview" | "ok" | "conflict" | "invalid" | "failed" | "restored" | "unknown";
                                 ticket?: string;
                                 shareRevision?: string;
+                                shadowCheck?: {
+                                    /** @enum {string} */
+                                    state: "ready" | "dataset" | "empty" | "naming" | "ambiguous" | "access" | "module" | "unreadable";
+                                    format?: string;
+                                    count: number;
+                                    skipped: number;
+                                };
                                 shares?: {
                                     name: string;
                                     path: string;
@@ -4675,6 +4683,7 @@ export interface paths {
                                     inherit: boolean;
                                     readers: string;
                                     writers: string;
+                                    shadow?: string;
                                 }[];
                                 exportRevision?: string;
                                 exports?: {
