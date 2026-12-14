@@ -3,11 +3,23 @@ package zfs
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 
 	"qishu/internal/modules/disks"
 )
+
+// 对比提交前后的位置与成员，防止首次取证时把并发变化一同签入。
+func (t topology) surroundings(pos string) string {
+	other := map[string][]string{}
+	for key, n := range t.nodes {
+		if key != pos && !strings.HasPrefix(key, pos+".") {
+			other[key] = []string{n.Kind, n.VdevGUID, n.ID, n.Name, n.Path}
+		}
+	}
+	return fingerprint(other)
+}
 
 // 受理时与恢复时均从原生树重建凭据。重建中的 replacing 子树收敛到最终位置，
 // 其他叶节点的 GUID 和 devid 也须保持一致，不能借用同池其他换盘的进度。
@@ -23,6 +35,10 @@ func (t topology) evidence(q Replacement, target string, resolve func(string) st
 	guids := map[string]bool{}
 	ids := map[string]bool{}
 	peers := map[string]string{}
+	raidz := t.nodes["data.0.0"].Kind == "raidz"
+	if raidz {
+		peers["data.0.0"] = t.nodes["data.0.0"].VdevGUID
+	}
 	for key, n := range t.nodes {
 		if !guid(n.VdevGUID) || guids[n.VdevGUID] {
 			return "", ""
@@ -57,6 +73,9 @@ func (t topology) evidence(q Replacement, target string, resolve func(string) st
 		}
 		if key != q.Position && !strings.HasPrefix(key, q.Position+".") {
 			peers[key] = n.VdevGUID + "/" + n.ID
+			if raidz && !healthyPeer(n) {
+				return "", ""
+			}
 		}
 	}
 	if matches != 1 {
@@ -66,6 +85,13 @@ func (t topology) evidence(q Replacement, target string, resolve func(string) st
 	switch s.State {
 	case "SCANNING":
 		if oldCount != 1 || t.nodes[pos].Kind != "replacing" || t.nodes[pos+".0"].VdevGUID != q.Member || t.nodes[pos+".0"].Kind != "disk" {
+			return "", ""
+		}
+		final := topology{pool: t.pool, nodes: maps.Clone(t.nodes)}
+		final.nodes[pos] = t.nodes[pos+".1"]
+		delete(final.nodes, pos+".0")
+		delete(final.nodes, pos+".1")
+		if !final.supported() {
 			return "", ""
 		}
 		pos += ".1"
@@ -82,6 +108,9 @@ func (t topology) evidence(q Replacement, target string, resolve func(string) st
 	}
 	n := t.nodes[pos]
 	if n.Kind != "disk" || n.State != "ONLINE" || n.Vdevs != nil || resolve(n.ID) != target || n.VdevGUID == q.Member {
+		return "", ""
+	}
+	if raidz && state == "complete" && (!healthyPeer(n) || t.nodes["data.0"].State != "ONLINE" || t.nodes["data.0.0"].State != "ONLINE") {
 		return "", ""
 	}
 	return fmt.Sprintf("%d/%s/%s", s.Started, n.VdevGUID, fingerprint([]any{q.PoolID, q.Position, q.Member, q.Target, n.ID, peers})), state

@@ -92,9 +92,9 @@ func readTopology(ctx context.Context, pool string) (topology, error) {
 
 // 绑定所有成员及其状态，排除会随普通读写变化的空间统计。
 func (t topology) identity() string {
-	nodes := map[string][]string{}
+	nodes := map[string][]any{}
 	for pos, n := range t.nodes {
-		nodes[pos] = []string{n.Kind, n.ID, n.VdevGUID, n.State, n.Name, n.Path, n.Class}
+		nodes[pos] = []any{n.Kind, n.ID, n.VdevGUID, n.State, n.Name, n.Path, n.Class, n.Required, n.Total}
 	}
 	return fingerprint(nodes)
 }
@@ -107,26 +107,43 @@ func (t topology) check(q Replacement, resolve func(string) string) (map[string]
 		return nil, 0, false
 	}
 	parent := q.Position[:strings.LastIndex(q.Position, ".")]
-	minimum := old.Total
-	if parent != "data.0" {
-		group := t.nodes[parent]
-		if group.Kind != "mirror" {
+	if old.Required == nil || *old.Required == 0 || *old.Required > 1<<63 {
+		return nil, 0, false
+	}
+	// 叶节点的 rep_dev_size 已含标签，整盘另为 GPT 和保留分区留空间。
+	minimum := *old.Required + (10 << 20)
+	group := t.nodes[parent]
+	if group.Kind == "raidz" {
+		// RAIDZ 的顶层容量跨越多块盘，不能用于判断单盘是否足够。
+		expected := "ONLINE"
+		if old.State != "ONLINE" {
+			expected = "DEGRADED"
+		}
+		if p.State != expected || group.State != expected || t.nodes["data.0"].State != expected {
 			return nil, 0, false
 		}
-		minimum = group.Total
-	}
-	if minimum == nil || *minimum == 0 || *minimum > 1<<63 {
-		return nil, 0, false
+	} else {
+		total := old.Total
+		if group.Kind == "mirror" {
+			total = group.Total
+		}
+		if total == nil || *total == 0 || *total > 1<<63 {
+			return nil, 0, false
+		}
+		minimum = max(minimum, *total+(16<<20))
 	}
 	members := map[string]bool{}
 
 	peer := false
 	for pos, n := range t.nodes {
-		if pos == "data.0" || n.Kind == "mirror" {
+		if pos == "data.0" || n.Kind == "mirror" || n.Kind == "raidz" {
 			if n.Vdevs == nil || n.State != "ONLINE" && n.State != "DEGRADED" {
 				return nil, 0, false
 			}
 			continue
+		}
+		if group.Kind == "raidz" && pos != q.Position && !healthyPeer(n) {
+			return nil, 0, false
 		}
 		name := resolve(n.ID)
 		if name != resolve(n.Name+"-part1") {
@@ -147,11 +164,12 @@ func (t topology) check(q Replacement, resolve func(string) string) (map[string]
 			peer = true
 		}
 	}
-	// 整盘模式需要为 GPT、保留分区和 ZFS 标签留出空间。
-	if old.Required == nil || *old.Required == 0 || *old.Required > 1<<63 {
-		return nil, 0, false
-	}
-	return members, max(*minimum+(16<<20), *old.Required+(10<<20)), parent == "data.0" || peer
+	return members, minimum, parent == "data.0" || peer
+}
+
+func healthyPeer(n record) bool {
+	return n.State == "ONLINE" && n.Read != nil && *n.Read == 0 &&
+		n.Write != nil && *n.Write == 0 && n.Checksum != nil && *n.Checksum == 0
 }
 
 func Replace(ctx context.Context, q Replacement) ReplacementReport {
@@ -210,7 +228,10 @@ func Replace(ctx context.Context, q Replacement) ReplacementReport {
 		return ReplacementReport{Code: "occupied"}
 	}
 	after, e := readTopology(ctx, q.Pool)
-	if e != nil || scan(after.pool).Revision != q.Revision || !after.supported() || after.identity() != t.identity() || !exclusiveTarget(ctx, after, d.Name) {
+	if e != nil || after.identity() != t.identity() || !exclusiveTarget(ctx, after, d.Name) {
+		return ReplacementReport{Code: "poolChanged"}
+	}
+	if _, _, ok := after.check(q, resolve); !ok {
 		return ReplacementReport{Code: "poolChanged"}
 	}
 	again, e := disks.PoolDevices(ctx, members)
@@ -233,7 +254,7 @@ func Replace(ctx context.Context, q Replacement) ReplacementReport {
 		// 只能在提交后立即取证。断线恢复时不得用更晚的扫描补签。
 		if current, err := readTopology(ctx, q.Pool); err == nil {
 			s := scan(current.pool)
-			if s.Started >= start && s.Started > scan(t.pool).Started && s.Started <= time.Now().Unix() {
+			if current.surroundings(q.Position) == t.surroundings(q.Position) && s.Started >= start && s.Started > scan(t.pool).Started && s.Started <= time.Now().Unix() {
 				r.Proof, _ = current.observe(ctx, q)
 			}
 		}

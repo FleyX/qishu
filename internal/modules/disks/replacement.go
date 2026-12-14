@@ -125,6 +125,19 @@ func deviceLink(path string) (string, error) {
 	return os.Readlink(path)
 }
 
+var opticalDrive = regexp.MustCompile(`^/dev/sr(0|[1-9][0-9]*)$`)
+
+// Debian 安装后可能保留按需挂载的光驱项。仅在节点本身不存在时排除，
+// 避免把指向目标盘或已断开的符号链接当作缺席光驱。
+func absentOpticalDrive(fields []string, lstat func(string, *unix.Stat_t) error) bool {
+	if len(fields) != 6 || !opticalDrive.MatchString(fields[0]) || fields[2] != "udf,iso9660" ||
+		fields[3] != "user,noauto" || fields[4] != "0" || fields[5] != "0" {
+		return false
+	}
+	var st unix.Stat_t
+	return lstat(fields[0], &st) == unix.ENOENT
+}
+
 // 独占打开不能排除其他进程以普通方式持有裸盘。只比较块设备号，不读取句柄内容。
 func unclaimed(name string) bool {
 	var device unix.Stat_t
@@ -138,6 +151,9 @@ func unclaimed(name string) bool {
 	for line := range strings.SplitSeq(string(tab), "\n") {
 		a := strings.Fields(strings.SplitN(line, "#", 2)[0])
 		if len(a) == 0 || !strings.HasPrefix(a[0], "/dev/") && !strings.HasPrefix(filepath.Clean(a[0]), "/dev/") {
+			continue
+		}
+		if absentOpticalDrive(a, unix.Lstat) {
 			continue
 		}
 		var st unix.Stat_t

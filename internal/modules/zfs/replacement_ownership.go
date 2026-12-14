@@ -43,11 +43,16 @@ func (t topology) supported() bool {
 			return false
 		}
 		parent := pos[:strings.LastIndex(pos, ".")]
-		if parent != "data.0" && t.nodes[parent].Kind != "mirror" {
+		if parent != "data.0" && t.nodes[parent].Kind != "mirror" && t.nodes[parent].Kind != "raidz" {
 			return false
 		}
 		children[parent]++
 		switch n.Kind {
+		case "raidz":
+			// status 的 raidz 类型不区分校验级别。仅允许唯一顶层三盘 RAIDZ1。
+			if pos != "data.0.0" || n.Name != "raidz1-0" || n.Vdevs == nil || len(t.nodes) != 5 {
+				return false
+			}
 		case "mirror":
 			if parent != "data.0" || n.Vdevs == nil {
 				return false
@@ -63,7 +68,7 @@ func (t topology) supported() bool {
 		}
 	}
 	for pos, n := range t.nodes {
-		if n.Kind == "root" && children[pos] == 0 || n.Kind == "mirror" && children[pos] < 2 {
+		if n.Kind == "root" && children[pos] == 0 || n.Kind == "mirror" && children[pos] < 2 || n.Kind == "raidz" && children[pos] != 3 {
 			return false
 		}
 		for i := 0; i < children[pos]; i++ {

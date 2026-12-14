@@ -75,7 +75,7 @@ MON-005、MON-006 已有[历史监控](development.md#历史监控)、临时库�
 - [ ] ZFS-004 P1 [ZVOL 创建、详情与容量管理](backend.md#zfs-004-卷管理)（[联合验收](vm-zfs-validation.md) 已验创建、同名替换拒绝及扩容回查，物理休眠及写入中断待验）
 - [ ] ZFS-005 P0 [Scrub 执行、进度、历史及调度](backend.md#zfs-005-scrub-巡检)（[联合验收](vm-zfs-validation.md) 已复验 XFS 定时器共存及独立调度，重启后池历史、系统根池及真实介质待验）
 - [ ] ZFS-006 P1 [ARC 监控与池事件](backend.md#zfs-006-arc-与池事件)和 [SMART 告警](backend.md#zfs-006-smart-告警)（[联合验收](vm-zfs-validation.md) 已验 ARC 与部分事件提示，SMART 告警及恢复待实机验证）
-- [ ] ZFS-007 P1 [磁盘替换与 Resilver 进度](backend.md#zfs-007-磁盘替换)（已验隔离来宾镜像，待物理换盘与休眠验收）
+- [ ] ZFS-007 P1 [磁盘替换与 Resilver 进度](backend.md#zfs-007-磁盘替换)（已联验[三盘 RAIDZ1 和镜像主动及降级换盘](vm-acceptance-raidz1.md)，待物理换盘与休眠验收）
 
 ## Phase 5 · 数据保护
 
