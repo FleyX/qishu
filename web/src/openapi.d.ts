@@ -4615,7 +4615,22 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "preview" | "smb" | "nfs";
+                        action: "preview" | "smb" | "nfs" | "shareCreate" | "shareUpdate" | "shareDelete";
+                        share?: {
+                            revision: string;
+                            value: {
+                                name: string;
+                                path: string;
+                                comment: string;
+                                browseable: boolean;
+                                readOnly: boolean;
+                                createMask: string;
+                                directoryMask: string;
+                                inherit: boolean;
+                                readers: string;
+                                writers: string;
+                            };
+                        };
                         confirmed?: boolean;
                         ticket?: string;
                         confirmTarget?: string;
@@ -4635,6 +4650,19 @@ export interface paths {
                                 /** @enum {string} */
                                 code: "preview" | "ok" | "conflict" | "invalid" | "failed" | "restored" | "unknown";
                                 ticket?: string;
+                                shareRevision?: string;
+                                shares?: {
+                                    name: string;
+                                    path: string;
+                                    comment: string;
+                                    browseable: boolean;
+                                    readOnly: boolean;
+                                    createMask: string;
+                                    directoryMask: string;
+                                    inherit: boolean;
+                                    readers: string;
+                                    writers: string;
+                                }[];
                                 smb?: {
                                     /** @enum {string} */
                                     state: "ready" | "managed" | "conflict" | "denied" | "unreadable" | "invalid" | "missing";

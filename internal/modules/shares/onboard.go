@@ -16,13 +16,17 @@ import (
 )
 
 type Request struct {
-	Action        string `json:"action"`
-	Confirmed     bool   `json:"confirmed"`
-	Ticket        string `json:"ticket"`
-	ConfirmTarget string `json:"confirmTarget"`
+	Share         *ShareChange `json:"share,omitempty"`
+	Action        string       `json:"action"`
+	Confirmed     bool         `json:"confirmed"`
+	Ticket        string       `json:"ticket"`
+	ConfirmTarget string       `json:"confirmTarget"`
 }
 
 func (r Request) Valid() bool {
+	if r.Share != nil {
+		return r.validShare()
+	}
 	if !r.Confirmed {
 		return r == (Request{Action: "preview"})
 	}
@@ -41,6 +45,8 @@ type grant struct {
 	baseline [32]byte
 }
 type Manager struct {
+	ExportProof   func(context.Context, string) (string, error)
+	IdentityProof func([]string) (string, error)
 	host
 	mu     sync.Mutex
 	grants map[string]grant
@@ -57,6 +63,9 @@ func (m *Manager) Apply(ctx context.Context, owner string, q Request) Result {
 	if _, err := hex.DecodeString(owner); err != nil || len(owner) != 64 || !q.Valid() || ctx.Err() != nil {
 		return Result{Code: "invalid"}
 	}
+	if q.Share != nil {
+		return m.changeSMB(ctx, owner, q)
+	}
 	if !q.Confirmed {
 		v := m.observe(ctx)
 		if ctx.Err() != nil {
@@ -64,21 +73,7 @@ func (m *Manager) Apply(ctx context.Context, owner string, q Request) Result {
 		}
 		r := Result{Code: "preview", View: &v.View}
 		if v.SMB.ready() || v.NFS.ready() {
-			if m.grants == nil {
-				m.grants = make(map[string]grant)
-			}
-			for k, g := range m.grants {
-				if !time.Now().Before(g.expires) {
-					delete(m.grants, k)
-				}
-			}
-			if len(m.grants) >= 256 {
-				return Result{Code: "unavailable"}
-			}
-			var nonce [32]byte
-			rand.Read(nonce[:])
-			r.Ticket = hex.EncodeToString(nonce[:])
-			m.grants[r.Ticket] = grant{owner, time.Now().Add(2 * time.Minute), v.baseline()}
+			return m.issue(owner, v.baseline(), r)
 		}
 		return r
 	}
@@ -239,4 +234,23 @@ func (h host) connectSMB(ctx context.Context, v snapshot) string {
 		return "restored"
 	}
 	return "unknown"
+}
+
+func (m *Manager) issue(owner string, baseline [32]byte, r Result) Result {
+	if m.grants == nil {
+		m.grants = make(map[string]grant)
+	}
+	for k, g := range m.grants {
+		if !time.Now().Before(g.expires) {
+			delete(m.grants, k)
+		}
+	}
+	if len(m.grants) >= 256 {
+		return Result{Code: "unavailable"}
+	}
+	var nonce [32]byte
+	rand.Read(nonce[:])
+	r.Ticket = hex.EncodeToString(nonce[:])
+	m.grants[r.Ticket] = grant{owner, time.Now().Add(2 * time.Minute), baseline}
+	return r
 }

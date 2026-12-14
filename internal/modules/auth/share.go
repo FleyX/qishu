@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"path/filepath"
 	"qishu/internal/database/schema"
 	"qishu/internal/helper"
 	"qishu/internal/modules/shares"
+	"strings"
 )
 
 func (s *Service) Share(ctx context.Context, token, source, password string, q shares.Request) (out shares.Result, err error) {
@@ -30,6 +32,10 @@ func (s *Service) Share(ctx context.Context, token, source, password string, q s
 	if q.Confirmed {
 		e.action = "shareOnboard"
 		e.target = q.ConfirmTarget
+		if q.Share != nil {
+			e.action = q.Action
+			e.target = fmt.Sprintf("%x", sha256.Sum256([]byte(q.ConfirmTarget)))[:16]
+		}
 		checked, err := s.verify(ctx, a.Username, password, source)
 		if err != nil {
 			return out, err
@@ -40,7 +46,14 @@ func (s *Service) Share(ctx context.Context, token, source, password string, q s
 	}
 	s.mu.Lock()
 	native := s.policy.Mode == "native"
+	private := filepath.Clean(s.policy.DataDir)
 	s.mu.Unlock()
+	if q.Share != nil {
+		path := q.Share.Value.Path
+		if strings.HasPrefix(path+"/", private+"/") || strings.HasPrefix(private+"/", path+"/") {
+			return out, Forbidden
+		}
+	}
 	if !native {
 		return shares.Result{Code: "unavailable"}, nil
 	}

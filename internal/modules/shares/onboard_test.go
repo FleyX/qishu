@@ -70,7 +70,7 @@ func preview(t *testing.T, m *Manager) Result {
 	return out
 }
 func commit(t *testing.T, m *Manager, ticket string) string {
-	return m.Apply(t.Context(), owner, Request{"smb", true, ticket, SMB}).Code
+	return m.Apply(t.Context(), owner, Request{Action: "smb", Confirmed: true, Ticket: ticket, ConfirmTarget: SMB}).Code
 }
 func TestIndependentOnboarding(t *testing.T) {
 	m := fixture(t)
@@ -85,7 +85,7 @@ func TestIndependentOnboarding(t *testing.T) {
 	if next.SMB.State != "managed" || !next.NFS.ready() {
 		t.Fatal(next.View)
 	}
-	if r := m.Apply(t.Context(), owner, Request{"nfs", true, next.Ticket, NFS}); r.Code != "ok" {
+	if r := m.Apply(t.Context(), owner, Request{Action: "nfs", Confirmed: true, Ticket: next.Ticket, ConfirmTarget: NFS}); r.Code != "ok" {
 		t.Fatal(r.Code)
 	}
 	after := preview(t, m)
@@ -101,10 +101,10 @@ func TestIndependentOnboarding(t *testing.T) {
 func TestGrantAndExternalChanges(t *testing.T) {
 	m := fixture(t)
 	r := preview(t, m)
-	if m.Apply(t.Context(), strings.Repeat("b", 64), Request{"smb", true, r.Ticket, SMB}).Code != "conflict" {
+	if m.Apply(t.Context(), strings.Repeat("b", 64), Request{Action: "smb", Confirmed: true, Ticket: r.Ticket, ConfirmTarget: SMB}).Code != "conflict" {
 		t.Fatal("session")
 	}
-	if m.Apply(t.Context(), owner, Request{"smb", true, r.Ticket, NFS}).Code != "invalid" {
+	if m.Apply(t.Context(), owner, Request{Action: "smb", Confirmed: true, Ticket: r.Ticket, ConfirmTarget: NFS}).Code != "invalid" {
 		t.Fatal("target")
 	}
 	g := m.grants[r.Ticket]
@@ -251,7 +251,7 @@ func TestNFSChangedDuringVerification(t *testing.T) {
 		}
 		return run(ctx, name, args...)
 	}
-	if result := m.Apply(t.Context(), owner, Request{"nfs", true, r.Ticket, NFS}); result.Code != "unknown" {
+	if result := m.Apply(t.Context(), owner, Request{Action: "nfs", Confirmed: true, Ticket: r.Ticket, ConfirmTarget: NFS}); result.Code != "unknown" {
 		t.Fatal(result.Code)
 	}
 	if data, _ := os.ReadFile(m.path("/etc/exports")); string(data) != exports+"# manual change\n" {

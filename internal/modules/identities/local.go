@@ -368,3 +368,28 @@ func OrdinaryIDs(user, group string) (uid, gid int, ok bool) {
 	}
 	return uid, gid, (user == "" || uid >= 0) && (group == "" || gid >= 0)
 }
+
+// ShareProof 同时绑定主组和附加组关系，避免预览后同名换号或授权范围变化。
+func ShareProof(names []string) (string, error) {
+	s, err := (local{}).read()
+	if err != nil || s.conflict {
+		return "", unsafe
+	}
+	known := map[string]bool{}
+	for _, u := range s.Users {
+		if u.Reason == "" {
+			known[u.Name] = true
+		}
+	}
+	for _, g := range s.Groups {
+		if g.Reason == "" {
+			known["+"+g.Name] = true
+		}
+	}
+	for _, name := range names {
+		if !known[name] {
+			return "", unsafe
+		}
+	}
+	return string(s.revision[:]), nil
+}

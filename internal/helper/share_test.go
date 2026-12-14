@@ -28,6 +28,17 @@ func TestShareFrame(t *testing.T) {
 	check(false)
 	f.Share.Query = shares.Request{Action: "preview"}
 	check(true)
+	f.Share.Query = shares.Request{Action: "shareUpdate", Share: &shares.ShareChange{Revision: hash, Value: shares.Share{Name: "books", Path: "/srv/data", CreateMask: "0640", DirectoryMask: "0750", ReadOnly: true, Readers: "alice +team"}}}
+	check(true)
+	f.Share.Query.Share.Value.Comment = "unsafe\nguest ok = yes"
+	check(false)
+	f.Share.Query.Share.Value.Comment = ""
+	f.Share.Query.Confirmed = true
+	f.Share.Query.Ticket = hash
+	f.Share.Query.ConfirmTarget = "other"
+	check(false)
+	f.Share.Query.ConfirmTarget = "books"
+	check(true)
 	f.Deadline = now
 	check(false)
 }

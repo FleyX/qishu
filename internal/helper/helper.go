@@ -191,7 +191,12 @@ var snapshotGrants zfs.SnapshotGrants
 var deleteGrants zfs.DeleteGrants
 var directoryManager = directories.Native()
 var identityManager = identities.Native()
-var shareManager = shares.Native()
+var shareManager = func() *shares.Manager {
+	m := shares.Native()
+	m.ExportProof = directories.ExportProof
+	m.IdentityProof = identities.ShareProof
+	return m
+}()
 var remoteManager = remotes.Native()
 var volumes zfs.VolumeManager
 
@@ -217,7 +222,7 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	} else if d := frame.Identity; d != nil {
 		result = identityManager.Apply(ctx, *d)
 	} else if d := frame.Share; d != nil {
-		result = shareManager.Apply(ctx, d.Owner, d.Query)
+		result = runDevice(ctx, diskSlot, func() shares.Result { return shareManager.Apply(ctx, d.Owner, d.Query) }, shares.Result{Code: "unavailable"}, shares.Result{Code: "unknown"})
 	} else if d := frame.Remote; d != nil {
 		result = remoteManager.Apply(ctx, d.Owner, d.Query)
 	} else if d := frame.Replacement; d != nil {

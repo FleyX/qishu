@@ -2160,7 +2160,28 @@ paths:
               additionalProperties: false
               required: [action]
               properties:
-                action: { type: string, enum: [preview, smb, nfs] }
+                action: { type: string, enum: [preview, smb, nfs, shareCreate, shareUpdate, shareDelete] }
+                share:
+                  type: object
+                  additionalProperties: false
+                  required: [revision, value]
+                  properties:
+                    revision: { type: string }
+                    value: &managedShare
+                      type: object
+                      additionalProperties: false
+                      required: [name, path, comment, browseable, readOnly, createMask, directoryMask, inherit, readers, writers]
+                      properties:
+                        name: { type: string }
+                        path: { type: string }
+                        comment: { type: string }
+                        browseable: { type: boolean }
+                        readOnly: { type: boolean }
+                        createMask: { type: string }
+                        directoryMask: { type: string }
+                        inherit: { type: boolean }
+                        readers: { type: string }
+                        writers: { type: string }
                 confirmed: { type: boolean }
                 ticket: { type: string }
                 confirmTarget: { type: string }
@@ -2180,6 +2201,8 @@ paths:
                     properties:
                       code: { type: string, enum: [preview, ok, conflict, invalid, failed, restored, unknown] }
                       ticket: { type: string }
+                      shareRevision: { type: string }
+                      shares: { type: array, items: *managedShare }
                       smb: &shareStatus
                         type: object
                         required: [state, service, entries, missing]

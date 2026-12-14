@@ -1,5 +1,31 @@
 export const messages = {
   "zh-CN": {
+    managedShares: "受管 SMB 共享",
+    name: "共享名",
+    path: "已有数据目录",
+    comment: "说明",
+    createMask: "文件创建掩码",
+    directoryMask: "目录创建掩码",
+    readers: "只读授权",
+    writers: "读写授权",
+    browseable: "可浏览",
+    hidden: "隐藏",
+    readOnly: "全部只读",
+    inherit: "继承权限",
+    inheritNote: "继承父目录权限会覆盖创建掩码。",
+    smbRules:
+      "填写本地用户名或 +组名，以空格分隔。多项授权重合时读写优先。禁用匿名访问，隐藏共享仍执行授权。",
+    smbRisk:
+      "将重载 Samba，新连接受底层权限限制。已有连接可能继续访问。移除共享保留目录、文件及其他协议。",
+    smbRejected:
+      "无法预览。核对名称、掩码、普通本地身份、目录挂载及配置是否变更，再刷新重试。",
+    result_share_ok: "已核对 SMB 配置与服务。请用实际账户重新连接验证权限。",
+    result_share_invalid: "完整候选配置或授权无效，未发布。",
+    result_share_conflict: "预览失效或存在冲突。核对配置及残留文件后重新预览。",
+    result_share_failed: "未发布，请核对目录和文件系统。",
+    result_share_restored: "修改失败，已恢复并复核原配置及服务。",
+    result_share_unknown:
+      "发布或重载结果未知。暂停编辑，保留 shares.conf、.previous 和 .check，用 testparm -sv 核对配置及授权，并用客户端重新连接。仅在确认归属后手动恢复并重载。",
     intro:
       "配置接入只建立独立的空配置，不导入共享，不改目录和权限。外部规则继续由系统管理员维护。",
     refreshPreview: "重新预览",
@@ -42,6 +68,36 @@ export const messages = {
       "结果未知。暂停写入，核对主配置、独立文件及 smb.conf.qishu-original，再用 testparm 或 exportfs -s 和客户端核实。仅在确认原件和归属后手动恢复。",
   },
   en: {
+    managedShares: "Managed SMB shares",
+    name: "Share name",
+    path: "Existing data directory",
+    comment: "Description",
+    createMask: "File create mask",
+    directoryMask: "Directory mask",
+    readers: "Read access",
+    writers: "Write access",
+    browseable: "Browseable",
+    hidden: "Hidden",
+    readOnly: "Read only for all",
+    inherit: "Inherit permissions",
+    inheritNote: "Inherited permissions override the creation masks.",
+    smbRules:
+      "Separate local users or +group names with spaces. Write access takes precedence. Anonymous access is denied even for hidden shares.",
+    smbRisk:
+      "Samba will reload. Filesystem permissions limit new connections. Existing sessions may retain access. Removal keeps files, directories and other protocols.",
+    smbRejected:
+      "Cannot preview. Check the name, masks, ordinary local identities, mount and configuration. Refresh and try again.",
+    result_share_ok:
+      "SMB configuration and service checked. Reconnect with real accounts to confirm access.",
+    result_share_invalid:
+      "Invalid candidate or permissions. Nothing published.",
+    result_share_conflict:
+      "Preview expired or conflict detected. Check configuration and remaining files, then preview again.",
+    result_share_failed: "Not published. Check directory and filesystem.",
+    result_share_restored:
+      "Change failed. Original configuration and service restored and checked.",
+    result_share_unknown:
+      "Publication or reload uncertain. Pause edits. Preserve shares.conf, .previous and .check. Inspect access with testparm -sv and reconnect. Restore and reload manually only after verifying ownership.",
     intro:
       "Setup creates an empty managed file. It imports no shares and changes no directories or permissions on shared data. System administrators retain control of external rules.",
     refreshPreview: "Refresh preview",

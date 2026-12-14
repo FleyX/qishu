@@ -8,6 +8,7 @@ import "element-plus/theme-chalk/el-input.css";
 import { ApiError, request } from "../../api";
 import { write, message } from "../auth/session";
 import type { paths } from "../../openapi";
+import SmbShares from "./SmbShares.vue";
 import Directories from "./Directories.vue";
 import { messages } from "./messages";
 type Post = paths["/api/shares"]["post"];
@@ -156,6 +157,14 @@ async function apply() {
         </section>
       </div>
       <p>{{ t("migration") }}</p>
+      <SmbShares
+        v-if="data.smb?.state === 'managed'"
+        :data="data"
+        @complete="
+          notice = $event;
+          refetch();
+        "
+      />
       <section v-if="refs">
         <h3>{{ t("knownRefs") }}</h3>
         <p v-if="!refs.complete">{{ t("incomplete") }}</p>

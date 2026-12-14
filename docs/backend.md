@@ -572,3 +572,17 @@ queued 返回 operation ID。管理员在后台操作页通过 GET /api/operatio
 sambaCreate 创建并启用，sambaEnable 和 sambaDisable 切换状态，sambaPassword 重置密码并保留启停状态，sambaDelete 删除 Samba 账户。预览传 action、name 和当前 Linux UID（id）。提交追加 ticket、confirmTarget 和操作者当前面板密码 password。仅创建和重置在提交时另传 sambaPassword（8 至 128 个 UTF-8 字节，拒绝 NUL、回车和换行）。结果中的 samba 表示回读状态。applied 和 missing 中的 sambaCreated、sambaState、sambaPassword 分别表示已创建记录、预期状态及密码核对。创建中断可能留下停用记录，先核实身份、重置密码再启用。未知结果先刷新并用新的 SMB 会话验证，不重放请求。
 
 合成验证覆盖授权、撤权、目标与预览变化、凭据脱敏、回读失败、部分结果和表单清理。1280 × 720 Chromium 使用合成接口验证中英及深浅四组键盘打开、输入和取消。独立 Debian 13 临时容器通过 TestSambaIsolated，使用非交互 Linux 用户、独立测试共享及每次新建的 smbclient 连接，验证创建、停用、停用期间改密、重新启用、启用期间改密、旧密码拒绝及删除。核对 Linux 账户、组、密码和测试文件保留。确认 Linux 删除保护在 Samba 账户启用及停用时均阻止删除，删除 Samba 账户后解除此项阻塞。未在真实 NAS 上操作，浏览器与容器分开验证。
+
+## SHARE-002、SHARE-003 · SMB 共享与生效核实
+
+管理员使用 `POST /api/shares`。接入后统一预览返回受管清单 shares 及 shareRevision，外部名称仍在 smb.entries。每次 shareCreate、shareUpdate、shareDelete 传 share.revision 和完整 share.value。删除传当前条目，更新不改名。预览签发两分钟一次性 ticket，确认重复原请求并提供 confirmed、ticket、confirmTarget（共享名）及当前管理员 password。会话、目录对象、身份清单、主配置、受管文件或预览参数变化均须重新预览。
+
+每个受管文件最多 32 个共享。名称使用英文字母或数字开头，后续可包含点、下划线及连字符，最多 63 字符，忽略大小写排重。每项最多 32 个普通本地用户或组，readers、writers 使用空格分隔，组名前加 +。全部只读时 writers 为空，否则至少指定一个读写主体。重叠组授权取读写优先，实际访问仍需有效 Samba 身份和底层文件权限。文件及目录掩码为四位八进制 0000 至 0777。开启继承时 Samba 优先使用父目录权限。浏览开关只改变可见性。现有连接可能保留先前权限。
+
+### SHARE-002、SHARE-003 验证范围
+
+Go 合成测试覆盖外部编辑、目录及身份变化、换目标、重放、候选授权错误、重载或复查失败、安全恢复、恢复失败和引用增删。HTTP 与 Helper 测试覆盖会话、目标、面板数据目录、审计脱敏和非法参数。组件测试覆盖中英与深浅主题、草稿锁定、目标确认和结果刷新。
+
+独立 Debian 13 容器使用 Samba 4.22.11、仅 files 的本地身份来源、回环 smbd 及 smbclient。TestSMBIsolated 验证个人和组读写、只读拒写、匿名与未授权拒绝、隐藏后直接访问、底层目录拒写、0640 文件与 0750 目录创建掩码、继承父目录 0777、外部共享仍可读取和删除后文件保留。容器 overlay 不属于允许的挂载，测试只替换目录证据回调。未联合验证真实块设备、ZFS、跨主机访问、整机停服卸载或浏览器到 Helper 的完整链路。
+
+本票 `make check` 通过，含前端 115 项测试。在 1280 × 720 Chromium 以合成接口分别使用中英、深浅四种组合，通过 Tab、Enter 和 Escape 打开新建、填写共享名、目录和用户组、进入确认并取消。

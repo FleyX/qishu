@@ -282,6 +282,17 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	if strings.Contains(result, "synthetic-private") || !strings.Contains(result, "identity_resetPassword") || !strings.Contains(result, "pending") || !strings.Contains(result, "success") || strings.Contains(result, strings.Repeat("t", 26)) {
 		t.Fatal("missing or unsafe audit")
 	}
+	managedSMB := `{"action":"shareCreate","share":{"revision":"` + strings.Repeat("6a", 32) + `","value":{"name":"privateBooks","path":"/srv/mybooks","readers":"alice","readOnly":true,"createMask":"0640","directoryMask":"0750","writers":"","inherit":false,"browseable":true,"comment":""}}`
+	for _, path := range []string{dir, filepath.Dir(dir), filepath.Join(dir, "sub")} {
+		call("shares", strings.Replace(managedSMB, "/srv/mybooks", path, 1)+"}", 403, "forbidden")
+	}
+	call("shares", managedSMB+"}", 503, "unavailable")
+	managedSMB += `,"confirmed":true,"ticket":"` + strings.Repeat("6b", 32) + `","confirmTarget":"privateBooks"`
+	call("shares", managedSMB+"}", 400, "confirmation_required")
+	call("shares", managedSMB+`,"password":"synthetic-secret"}`, 503, "unavailable")
+	if audit := call("audit", "", 200, "shareCreate"); strings.Contains(audit, "privateBooks") || strings.Contains(audit, "mybooks") || strings.Contains(audit, strings.Repeat("6b", 32)) {
+		t.Fatal("unsafe share audit")
+	}
 	call("shares", `{"action":"preview"}`, 503, "unavailable")
 	call("shares", `{"action":"preview","path":"/etc"}`, 400, "invalid_request")
 	share := `{"action":"smb","confirmed":true,"ticket":"` + strings.Repeat("c6", 32) + `","confirmTarget":"/etc/samba/smb.conf"`
@@ -512,6 +523,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("identities", identity+`,"confirmTarget":"family","password":"synthetic-private"}`, 403, "forbidden")
 	call("identities", `{"action":"user","name":"guest","primary":"family"}`, 403, "forbidden")
 	call("remotes", transfer+"}", 403, "forbidden")
+	call("shares", managedSMB+`,"password":"reader-secret"}`, 403, "forbidden")
 	call("shares", `{"action":"preview"}`, 403, "forbidden")
 	call("remotes", `{"action":"list"}`, 403, "forbidden")
 	call("remotes", `{"action":"create","name":"demo","provider":"sftp","user":"guest","endpoint":"example.invalid:22","secret":"synthetic-private"}`, 403, "forbidden")

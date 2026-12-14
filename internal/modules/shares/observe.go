@@ -45,9 +45,11 @@ type References struct {
 	Complete bool     `json:"complete"`
 }
 type View struct {
-	SMB  Status     `json:"smb"`
-	NFS  Status     `json:"nfs"`
-	Refs References `json:"references"`
+	Shares        []Share    `json:"shares"`
+	ShareRevision string     `json:"shareRevision,omitempty"`
+	SMB           Status     `json:"smb"`
+	NFS           Status     `json:"nfs"`
+	Refs          References `json:"references"`
 }
 type snapshot struct {
 	View
@@ -93,6 +95,14 @@ func command(ctx context.Context, name string, args ...string) (string, error) {
 	cmd.Stdout = &out
 	cmd.Stderr = &diag
 	if err := cmd.Run(); err != nil {
+		if name == "smbclient" && len(args) > 0 && strings.HasPrefix(args[0], "//127.0.0.1/") && ctx.Err() == nil {
+			switch {
+			case strings.Contains(out.data.String(), "tree connect failed: NT_STATUS_ACCESS_DENIED"):
+				return "denied", nil
+			case strings.Contains(out.data.String(), "tree connect failed: NT_STATUS_BAD_NETWORK_NAME"):
+				return "absent", nil
+			}
+		}
 		return "", err
 	}
 	// testparm 遇到未知选项仍会成功退出，不能据此认定配置有效。
@@ -249,7 +259,7 @@ func (h host) smb(ctx context.Context, v *snapshot) string {
 		return state(err)
 	}
 	linked := strings.HasSuffix(v.main.Data, include)
-	if linked != (v.managed.ID != "") || linked && v.managed.Data != marker {
+	if linked != (v.managed.ID != "") {
 		return "conflict"
 	}
 	if !linked {
@@ -262,6 +272,9 @@ func (h host) smb(ctx context.Context, v *snapshot) string {
 		}
 	}
 	if !v.parseSMB(strings.TrimSuffix(v.main.Data, include)) {
+		return "conflict"
+	}
+	if linked && !v.loadShares() {
 		return "conflict"
 	}
 	if v.SMB.Service != "" {
