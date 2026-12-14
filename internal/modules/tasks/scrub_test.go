@@ -31,7 +31,7 @@ func TestScrubBoundary(t *testing.T) {
 			t.Fatal(v)
 		}
 	}
-	for unit, want := range map[string]bool{"qishu-scrub_untrusted.timer": true, "qishu-scrub_0123456789abcdefabcd.timer": true, "zfs-scrub-monthly@tank.timer": true, "zfs-scrub-weekly@else.timer": false, "zfs-scrub-monthly@.timer": false, "e2scrub_all.timer": false, "custom-scrub.timer": true, "zfs-scrub@a\\x2db.timer": true} {
+	for unit, want := range map[string]bool{"qishu-scrub_untrusted.timer": true, "qishu-scrub_0123456789abcdefabcd.timer": true, "zfs-scrub-monthly@tank.timer": true, "zfs-scrub-weekly@else.timer": false, "zfs-scrub-monthly@.timer": false, "e2scrub_all.timer": false, "xfs_scrub_all.timer": true, "custom-scrub.timer": true, "zfs-scrub@a\\x2db.timer": true} {
 		if externalScrub(Task{Name: unit}, "tank") != want {
 			t.Fatal(unit)
 		}
@@ -81,14 +81,22 @@ func TestScrubIndependentGuard(t *testing.T) {
 	if otherScrub(bad, "tank", "42") {
 		t.Fatal("wrong unit")
 	}
-	input, err := json.Marshal([]any{files, own.Name, other.Name, own.Script, other.path()})
+	// 模拟旧模板生成的完整任务，双单元和脚本摘要内部一致，但不同于当前模板。
+	old := other
+	old.Script = strings.Replace(old.Script, "import hashlib", "# previous template\nimport hashlib", 1)
+	if otherScrub(old, "tank", "42") {
+		t.Fatal("different template")
+	}
+	previous := old.render("0:0")
+	previous[old.path()] = old.Script
+	input, err := json.Marshal([]any{files, own.Name, other.Name, own.Script, other.path(), previous})
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), "python3", "-I", "-c", `
 import io,json,os,sys
 from unittest.mock import patch
-files,timer,other,script,path=json.load(sys.stdin)
+files,timer,other,script,path,previous=json.load(sys.stdin)
 ctx={"__name__":"test"}
 exec(script.split("\n",1)[1].removesuffix("PY\n"),ctx)
 units=[timer,other]
@@ -115,7 +123,35 @@ def run(allowed):
 for error_state in ('NONE','FINISHED','CANCELED','ERRORSCRUBBING','UNKNOWN','',None):
     run(error_state in ('NONE','FINISHED','CANCELED'))
 error_state='NONE'
-for name in ('qishu-scrub_foreign.timer','qishu-scrub_0123456789abcdefabcd.timer','zfs-scrub-monthly@tank.timer'):
+with patch.dict(files,previous):
+    run(False)
+units.append('xfs_scrub_all.timer')
+run(False)
+def vendor(*args):
+    if not args[-1].startswith('xfs_scrub_all.'):
+        return read(*args)
+    body=read(*args).replace(b'/etc/systemd/system/',b'/usr/lib/systemd/system/')
+    if args[-1].endswith('.timer'):
+        return body
+    return body.replace(b'DropInPaths=',b'DropInPaths='+override)
+with patch.dict(ctx,{'read':vendor}), patch.dict(files,{
+    '/usr/lib/systemd/system/xfs_scrub_all.timer':'timer',
+    '/usr/lib/systemd/system/xfs_scrub_all.service':'service',
+}):
+    override=b''
+    assert ctx['loaded']('xfs_scrub_all.service','/usr/lib/systemd/system/')[1]==b'service'
+    run(False)
+    override=b'/etc/systemd/system/xfs_scrub_all.service.d/local.conf'
+    try:
+        ctx['loaded']('xfs_scrub_all.service','/usr/lib/systemd/system/')
+        raise AssertionError('drop-in accepted')
+    except ValueError:
+        pass
+    run(False)
+with patch.dict(ctx,{'check_xfs':lambda:None}):
+    run(True)
+units.pop()
+for name in ('xfs_scrub_custom.timer','qishu-scrub_foreign.timer','qishu-scrub_0123456789abcdefabcd.timer','zfs-scrub-monthly@tank.timer'):
     units.append(name)
     run(False)
     units.pop()

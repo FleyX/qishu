@@ -106,6 +106,10 @@ func scrub(ctx context.Context, q Request) Result {
 				plan.External = true
 			}
 		} else if externalScrub(t, q.Pool) {
+			// 与独立任务复用同一校验。核验失败时仍按外部巡检处理。
+			if t.Name == "xfs_scrub_all.timer" && exec.CommandContext(ctx, "/usr/bin/python3", "-I", "-c", scrubBody, "--check-xfs").Run() == nil {
+				continue
+			}
 			fmt.Fprintf(&schedules, "%s|%s|%s|%v", t.Name, t.Boot, t.Active, t.Rules)
 			plan.External = true
 			if t.Next > 0 && (plan.Next == 0 || t.Next < plan.Next) {

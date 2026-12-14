@@ -21,16 +21,27 @@ def trusted(path):
         return source.read(65537)
 
 
-def loaded(unit):
+def loaded(unit, directory='/etc/systemd/system/'):
     keys = 'Id,LoadState,FragmentPath,NeedDaemonReload,DropInPaths,Unit'
     data = read('/usr/bin/systemctl', 'show', '--all', '-p', keys, unit)
     props = dict(line.split('=', 1) for line in data.decode().splitlines())
-    path = '/etc/systemd/system/' + unit
+    path = directory + unit
     if (props['Id'] != unit or props['LoadState'] != 'loaded'
             or props['FragmentPath'] != path or props['NeedDaemonReload'] != 'no'
             or props['DropInPaths']):
         raise ValueError()
     return props, trusted(path)
+
+
+def check_xfs():
+    # 仅排除已核实的 Debian 13 xfsprogs 6.13 双单元，升级或自定义后保守阻断。
+    directory = '/usr/lib/systemd/system/'
+    props, timer = loaded('xfs_scrub_all.timer', directory)
+    _, service = loaded('xfs_scrub_all.service', directory)
+    if (props['Unit'] != 'xfs_scrub_all.service'
+            or hashlib.sha256(timer).hexdigest() != '8a1e33239d50f70df49cd9ce50a9699fa1f8d833f8b8e8c06c66e3ba4d4756e8'
+            or hashlib.sha256(service).hexdigest() != '6e21bdf7f0b03bde94e63aa8264d5164b06f1561fd7f2a9b3f7ff58fcccef343'):
+        raise ValueError()
 
 
 def verify(unit, own, pool, guid, timer):
@@ -83,6 +94,8 @@ def check_timers(pool, guid, timer):
     for unit in units:
         if re.fullmatch(r'qishu-scrub_[0-9a-f]{20}\.timer', unit):
             verify(unit, own, pool, guid, timer)
+        elif unit == 'xfs_scrub_all.timer':
+            check_xfs()
         elif unit != 'e2scrub_all.timer' and 'scrub' in unit.lower() and not unit.endswith('@.timer'):
             if (not unit.startswith('zfs-scrub') or '@' not in unit
                     or chr(92) in unit or unit.endswith('@' + pool + '.timer')):
@@ -115,7 +128,10 @@ def main(pool, guid, timer):
 
 if __name__ == '__main__':
     try:
-        main(*sys.argv[1:])
+        if sys.argv == ['-c', '--check-xfs']:
+            check_xfs()
+        else:
+            main(*sys.argv[1:])
     except Exception:
         # 不将主机配置和命令输出写入任务日志。
         sys.exit(1)

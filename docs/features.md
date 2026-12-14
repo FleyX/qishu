@@ -69,12 +69,12 @@ MON-005、MON-006 已有[历史监控](development.md#历史监控)、临时库�
 - [ ] DISK-001 P0 [物理磁盘、稳定标识、分区和挂载关系](backend.md#disk-001-物理磁盘清单)（[已验虚拟盘重启与身份缺失保护](vm-acceptance-disks.md)，待物理盘核对）
 - [ ] DISK-002 P0 [SMART 健康、温度及单次唤醒检测](backend.md#disk-002-与-mon-004-磁盘健康)，含按需长短测与设备报告（[与 MON-004 联验](vm-acceptance-disks.md)，待硬件唤醒、报告及自检）
 - [ ] DISK-003 P1 [EXT4、XFS 查看及基础挂载管理](backend.md#disk-003-文件系统挂载)（[已验 Web 挂卸、拒绝及重启生效与撤销](vm-acceptance-disks.md)，角色验证分属不同构建）
-- [ ] ZFS-001 P0 [池容量、健康、错误及 VDEV 拓扑](backend.md#zfs-001-已导入池)（待隔离实机验收）
-- [ ] ZFS-002 P0 [数据集树、属性来源与继承](backend.md#zfs-002-数据集树)（已验隔离来宾，待物理盘休眠核验）
-- [ ] ZFS-003 P0 [数据集创建与属性编辑](backend.md#zfs-003-数据集创建与属性编辑)及[删除保护](backend.md#zfs-003-数据集删除保护)（属性和删除已验隔离来宾，整项待验）
-- [ ] ZFS-004 P1 [ZVOL 创建、详情与容量管理](backend.md#zfs-004-卷管理)（隔离来宾已验，物理休眠及中断待验）
-- [ ] ZFS-005 P0 [Scrub 执行、进度、历史及调度](backend.md#zfs-005-scrub-巡检)（已复验隔离来宾独立调度，待系统根池及真实介质验收）
-- [ ] ZFS-006 P1 [ARC 监控与池事件](backend.md#zfs-006-arc-与池事件)和 [SMART 告警](backend.md#zfs-006-smart-告警)（监控已验隔离来宾，告警已合成验证，实机待验）
+- [ ] ZFS-001 P0 [池容量、健康、错误及 VDEV 拓扑](backend.md#zfs-001-已导入池)（[联合验收](vm-zfs-validation.md) 已验单盘池容量与拓扑，真实错误待验）
+- [ ] ZFS-002 P0 [数据集树、属性来源与继承](backend.md#zfs-002-数据集树)（[联合验收](vm-zfs-validation.md) 已验属性来源、继承及保守跳过，物理休眠待验）
+- [ ] ZFS-003 P0 [数据集创建与属性编辑](backend.md#zfs-003-数据集创建与属性编辑)及[删除保护](backend.md#zfs-003-数据集删除保护)（[联合验收](vm-zfs-validation.md) 已验属性、递归删除保护及响应丢失回查，写入中断待验）
+- [ ] ZFS-004 P1 [ZVOL 创建、详情与容量管理](backend.md#zfs-004-卷管理)（[联合验收](vm-zfs-validation.md) 已验创建、同名替换拒绝及扩容回查，物理休眠及写入中断待验）
+- [ ] ZFS-005 P0 [Scrub 执行、进度、历史及调度](backend.md#zfs-005-scrub-巡检)（[联合验收](vm-zfs-validation.md) 已复验 XFS 定时器共存及独立调度，重启后池历史、系统根池及真实介质待验）
+- [ ] ZFS-006 P1 [ARC 监控与池事件](backend.md#zfs-006-arc-与池事件)和 [SMART 告警](backend.md#zfs-006-smart-告警)（[联合验收](vm-zfs-validation.md) 已验 ARC 与部分事件提示，SMART 告警及恢复待实机验证）
 - [ ] ZFS-007 P1 [磁盘替换与 Resilver 进度](backend.md#zfs-007-磁盘替换)（已验隔离来宾镜像，待物理换盘与休眠验收）
 
 ## Phase 5 · 数据保护
