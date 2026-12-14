@@ -301,6 +301,18 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		t.Fatal("sensitive share audit")
 	}
 	call("shares", share+`,"password":"synthetic-secret"}`, 503, "unavailable")
+	export := `{"action":"exportCreate","export":{"path":"/srv/private-export","version":"` + strings.Repeat("f", 64) + `","clients":[{"address":"192.0.2.29","async":true,"noRootSquash":true}]}`
+	call("shares", export+"}", 503, "unavailable")
+	call("shares", export+`,"share":{}}`, 400, "invalid_request")
+	call("shares", managedSMB+`,"export":{},"password":"synthetic-secret"}`, 400, "confirmation_required")
+	call("shares", strings.Replace(export, "192.0.2.29", "0.0.0.0/0", 1)+"}", 400, "invalid_request")
+	export += `,"confirmed":true,"ticket":"` + strings.Repeat("b", 64) + `","confirmTarget":"/srv/private-export"`
+	call("shares", export+"}", 400, "confirmation_required")
+	call("shares", strings.Replace(export, "private-export", "different", 1)+`,"password":"synthetic-secret"}`, 400, "confirmation_required")
+	call("shares", export+`,"password":"synthetic-secret"}`, 503, "unavailable")
+	if log := call("audit", "", 200, "exportCreate"); strings.Contains(log, "private-export") || strings.Contains(log, "192.0.2.29") || strings.Contains(log, strings.Repeat("b", 64)) || strings.Contains(log, "synthetic-secret") {
+		t.Fatal("sensitive export audit")
+	}
 
 	call("remotes", `{"action":"list"}`, 503, "remote_unavailable")
 	transfer := `{"action":"transfer","name":"demo","mode":"sync","direction":"upload","local":"/srv/qishu-sync/data","path":"album","allowWake":true,"version":"` + strings.Repeat("a", 64) + `"`
@@ -525,6 +537,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("remotes", transfer+"}", 403, "forbidden")
 	call("shares", managedSMB+`,"password":"reader-secret"}`, 403, "forbidden")
 	call("shares", `{"action":"preview"}`, 403, "forbidden")
+	call("shares", export+`,"password":"synthetic-secret"}`, 403, "forbidden")
 	call("remotes", `{"action":"list"}`, 403, "forbidden")
 	call("remotes", `{"action":"create","name":"demo","provider":"sftp","user":"guest","endpoint":"example.invalid:22","secret":"synthetic-private"}`, 403, "forbidden")
 	call("mounts", `{"action":"list"}`, 403, "forbidden")

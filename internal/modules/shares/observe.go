@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -45,16 +46,18 @@ type References struct {
 	Complete bool     `json:"complete"`
 }
 type View struct {
-	Shares        []Share    `json:"shares"`
-	ShareRevision string     `json:"shareRevision,omitempty"`
-	SMB           Status     `json:"smb"`
-	NFS           Status     `json:"nfs"`
-	Refs          References `json:"references"`
+	Exports        []Export   `json:"exports"`
+	ExportRevision string     `json:"exportRevision,omitempty"`
+	Shares         []Share    `json:"shares"`
+	ShareRevision  string     `json:"shareRevision,omitempty"`
+	SMB            Status     `json:"smb"`
+	NFS            Status     `json:"nfs"`
+	Refs           References `json:"references"`
 }
 type snapshot struct {
 	View
 	main, managed, export     file
-	others                    string
+	others, external          string
 	smbParent, nfsParent      string
 	rules                     []string
 	normalized, live, exports string
@@ -299,6 +302,7 @@ func (h host) nfs(ctx context.Context, v *snapshot) string {
 	digest := sha256.New()
 	defer func() { v.others = fmt.Sprintf("%x", digest.Sum(nil)) }()
 	fmt.Fprintf(digest, "%q%q", f.ID, f.Data)
+	v.external += f.Data + "\n"
 	if !v.parseNFS(f.Data) {
 		return "conflict"
 	}
@@ -328,8 +332,13 @@ func (h host) nfs(ctx context.Context, v *snapshot) string {
 				return state(err)
 			}
 			if name == "qishu.exports" {
+				if n, e := unix.Llistxattr(h.path(NFS), nil); n != 0 || e != nil && e != unix.ENOTSUP {
+					return "conflict"
+				}
 				v.export = f
-				if f.Data != marker {
+				var valid bool
+				v.Exports, valid = parseManaged(f.Data)
+				if !valid {
 					return "conflict"
 				}
 				continue
@@ -339,6 +348,7 @@ func (h host) nfs(ctx context.Context, v *snapshot) string {
 				return "conflict"
 			}
 			fmt.Fprintf(digest, "%q%q%q", name, f.ID, f.Data)
+			v.external += f.Data + "\n"
 			if !v.parseNFS(f.Data) {
 				return "conflict"
 			}
@@ -347,6 +357,11 @@ func (h host) nfs(ctx context.Context, v *snapshot) string {
 		return state(err)
 	}
 
+	entries := v.NFS.Entries
+	if !v.parseNFS(v.export.Data) {
+		return "conflict"
+	}
+	v.NFS.Entries = entries
 	if v.NFS.Service != "" {
 		return "missing"
 	}
@@ -379,6 +394,16 @@ func (h host) nfs(ctx context.Context, v *snapshot) string {
 		}
 	}
 	if v.export.ID != "" {
+		if v.NFS.Service == "active" {
+			if len(v.Exports) > 0 {
+				configured, ok := effective(v.external+v.export.Data, false)
+				live, valid := effective(v.exports, true)
+				if !ok || !valid || !maps.Equal(configured, live) || !live.disjoint() {
+					return "conflict"
+				}
+			}
+			v.ExportRevision = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%q%q%#v%q", digest.Sum(nil), v.nfsParent, v.export, v.exports))))
+		}
 		return "managed"
 	}
 	return "ready"

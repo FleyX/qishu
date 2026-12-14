@@ -586,3 +586,17 @@ Go 合成测试覆盖外部编辑、目录及身份变化、换目标、重放�
 独立 Debian 13 容器使用 Samba 4.22.11、仅 files 的本地身份来源、回环 smbd 及 smbclient。TestSMBIsolated 验证个人和组读写、只读拒写、匿名与未授权拒绝、隐藏后直接访问、底层目录拒写、0640 文件与 0750 目录创建掩码、继承父目录 0777、外部共享仍可读取和删除后文件保留。容器 overlay 不属于允许的挂载，测试只替换目录证据回调。未联合验证真实块设备、ZFS、跨主机访问、整机停服卸载或浏览器到 Helper 的完整链路。
 
 本票 `make check` 通过，含前端 115 项测试。在 1280 × 720 Chromium 以合成接口分别使用中英、深浅四种组合，通过 Tab、Enter 和 Escape 打开新建、填写共享名、目录和用户组、进入确认并取消。
+
+## SHARE-005、SHARE-006 · NFS 导出管理与核实
+
+管理员在「用户与共享 → 共享」完成 NFS 独立接入后，`POST /api/shares` 的 `preview` 返回 `exports` 和 `exportRevision`。外部路径仍单列在 `nfs.entries`。管理员通过 `exportCreate`、`exportUpdate` 或 `exportDelete` 提交 `export`，其中 `version` 取上述版本，`path` 为已有目录，`clients` 为完整授权列表。删除传空列表，保留目录、数据和其他共享。路径为导出标识。变更路径需分别预览和确认旧导出的移除与新导出的创建。
+
+每个客户端用规范 IPv4、IPv6 地址或对齐网络前缀的 CIDR 表示，`writable`、`async`、`noRootSquash` 分别默认关闭。默认写入 `ro,sync,root_squash,subtree_check`。支持最多 64 个受管路径，每个路径 1 到 32 个互不重叠的客户端。禁止通配、全网、主机名、任意附加配置、同路径混用外部与受管配置、祖先与后代同时导出。目录名支持字母、数字、下划线、连字符及非首位句点。路径最多 256 字节。沿用共享目录的 EXT4、XFS 与已核实 ZFS 边界，所有祖先须 root 持有且组与其他用户不可写。不能核实的 ACL、地址或选项阻断变更。
+
+首次提交返回 `preview` 与限时凭据。确认时重发原参数，附加 `ticket`、`confirmed=true`、完整路径 `confirmTarget` 和当前管理员 `password`。返回 `ok` 表示已核对所有规则，`restored` 表示已恢复原授权，`unknown` 要求[人工核对](security.md#share-005share-006--nfs-导出)。`checks` 按目标路径的新旧客户端并集给出 `applied`、`previous` 或 `unknown`，删除时符合目标指规则已不在表中。协议授权不能代替目录权限，客户端仍须实测。面板停用无需额外处理，系统按原生配置提供服务。
+
+### 隔离验证与复验
+
+在独立测试工作区的仓库根目录运行 `bash tests/nfs/run.sh`。需要 Go、Bash、可使用 Docker 的 amd64 测试机和 Debian 软件源网络。脚本自动构建静态测试入口，在一次性非特权 Debian 13 容器内安装 QEMU、内核、BusyBox、cpio、NFS 工具、iproute2 和 e2fsprogs。容器不挂载宿主目录或设备。仅在 QEMU TCG 无网卡独立内核中启动 NFS，使用临时 128 MiB EXT4 盘、合成导出和四个网络命名空间。脚本以 `QISHU_NFS_OK` 判定成功并自动清理容器。
+
+已在该环境核对创建、修改、删除以及 IPv4、IPv6 和 CIDR 的实际导出参数。NFSv3 IPv4 客户端验证读写、只读写入失败、未授权挂载拒绝，客户端 root 写入的文件 UID/GID 在两种映射下分别为 65534/65534 和 0/0。删除后核实两份文件内容与数字属主，保留含 anonuid 与 anongid 的外部导出。重载失败、未生效、外部并发修改、过期授权、身份引用和目标替换由 Go 合成回归覆盖。Web 与 Helper 分层测试，组件测试覆盖中英、深浅主题类和表单。另用 Chromium 1280 × 720 独立加载导出组件和合成接口，中文浅色及英文深色各自验证 Enter 打开、Tab 与空格勾选三项授权、预览、键盘输入路径和密码、Enter 提交、逐项结果与对话框边界。真实双服务全链路、完整桌面视觉、独立客户端主机、IPv6 实挂、NFSv4、重启与卸载尚未验证，功能编号保持未勾选。

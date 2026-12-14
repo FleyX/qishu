@@ -16,14 +16,18 @@ import (
 )
 
 type Request struct {
-	Share         *ShareChange `json:"share,omitempty"`
-	Action        string       `json:"action"`
-	Confirmed     bool         `json:"confirmed"`
-	Ticket        string       `json:"ticket"`
-	ConfirmTarget string       `json:"confirmTarget"`
+	Export        *ExportChange `json:"export,omitempty"`
+	Share         *ShareChange  `json:"share,omitempty"`
+	Action        string        `json:"action"`
+	Confirmed     bool          `json:"confirmed"`
+	Ticket        string        `json:"ticket"`
+	ConfirmTarget string        `json:"confirmTarget"`
 }
 
 func (r Request) Valid() bool {
+	if r.Export != nil {
+		return r.Share == nil && r.validExport()
+	}
 	if r.Share != nil {
 		return r.validShare()
 	}
@@ -35,8 +39,9 @@ func (r Request) Valid() bool {
 }
 
 type Result struct {
-	Code   string `json:"code"`
-	Ticket string `json:"ticket,omitempty"`
+	Checks []ExportCheck `json:"checks,omitempty"`
+	Code   string        `json:"code"`
+	Ticket string        `json:"ticket,omitempty"`
 	*View
 }
 type grant struct {
@@ -62,6 +67,9 @@ func (m *Manager) Apply(ctx context.Context, owner string, q Request) Result {
 	defer m.mu.Unlock()
 	if _, err := hex.DecodeString(owner); err != nil || len(owner) != 64 || !q.Valid() || ctx.Err() != nil {
 		return Result{Code: "invalid"}
+	}
+	if q.Export != nil {
+		return m.changeNFS(ctx, owner, q)
 	}
 	if q.Share != nil {
 		return m.changeSMB(ctx, owner, q)

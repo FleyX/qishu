@@ -2150,7 +2150,7 @@ paths:
         default: *error
   /api/shares:
     post:
-      description: SHARE-001 管理员统一预览，独立确认一个协议的首次接入
+      description: SHARE-001、002、003、005、006 管理员预览和接入，每次仅提交一种协议的共享或导出变更
       requestBody:
         required: true
         content:
@@ -2160,7 +2160,7 @@ paths:
               additionalProperties: false
               required: [action]
               properties:
-                action: { type: string, enum: [preview, smb, nfs, shareCreate, shareUpdate, shareDelete] }
+                action: { type: string, enum: [preview, smb, nfs, shareCreate, shareUpdate, shareDelete, exportCreate, exportUpdate, exportDelete] }
                 share:
                   type: object
                   additionalProperties: false
@@ -2182,6 +2182,25 @@ paths:
                         inherit: { type: boolean }
                         readers: { type: string }
                         writers: { type: string }
+                export:
+                  type: object
+                  additionalProperties: false
+                  required: [version, path, clients]
+                  properties:
+                    version: { type: string }
+                    path: { type: string, maxLength: 256 }
+                    clients: &nfsClients
+                      type: array
+                      maxItems: 32
+                      items:
+                        type: object
+                        additionalProperties: false
+                        required: [address]
+                        properties:
+                          address: { type: string }
+                          writable: { type: boolean, default: false }
+                          async: { type: boolean, default: false }
+                          noRootSquash: { type: boolean, default: false }
                 confirmed: { type: boolean }
                 ticket: { type: string }
                 confirmTarget: { type: string }
@@ -2203,6 +2222,24 @@ paths:
                       ticket: { type: string }
                       shareRevision: { type: string }
                       shares: { type: array, items: *managedShare }
+
+                      exportRevision: { type: string }
+                      exports:
+                        type: array
+                        items:
+                          type: object
+                          required: [path, clients]
+                          properties:
+                            path: { type: string }
+                            clients: *nfsClients
+                      checks:
+                        type: array
+                        items:
+                          type: object
+                          required: [address, state]
+                          properties:
+                            address: { type: string }
+                            state: { type: string, enum: [previous, applied, unknown] }
                       smb: &shareStatus
                         type: object
                         required: [state, service, entries, missing]

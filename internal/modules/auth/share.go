@@ -32,7 +32,7 @@ func (s *Service) Share(ctx context.Context, token, source, password string, q s
 	if q.Confirmed {
 		e.action = "shareOnboard"
 		e.target = q.ConfirmTarget
-		if q.Share != nil {
+		if q.Share != nil || q.Export != nil {
 			e.action = q.Action
 			e.target = fmt.Sprintf("%x", sha256.Sum256([]byte(q.ConfirmTarget)))[:16]
 		}
@@ -48,9 +48,14 @@ func (s *Service) Share(ctx context.Context, token, source, password string, q s
 	native := s.policy.Mode == "native"
 	private := filepath.Clean(s.policy.DataDir)
 	s.mu.Unlock()
-	if q.Share != nil {
-		path := q.Share.Value.Path
-		if strings.HasPrefix(path+"/", private+"/") || strings.HasPrefix(private+"/", path+"/") {
+	if q.Share != nil || q.Export != nil {
+		var path string
+		if q.Share != nil {
+			path = q.Share.Value.Path
+		} else {
+			path = q.Export.Path
+		}
+		if private == "/" || strings.HasPrefix(path+"/", private+"/") || strings.HasPrefix(private+"/", path+"/") {
 			return out, Forbidden
 		}
 	}

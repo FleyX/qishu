@@ -39,6 +39,23 @@ func TestShareFrame(t *testing.T) {
 	check(false)
 	f.Share.Query.ConfirmTarget = "books"
 	check(true)
+
+	smb := f.Share.Query
+	f.Share.Query = shares.Request{Action: "exportUpdate", Export: &shares.ExportChange{Version: hash, Export: shares.Export{Path: "/srv/data", Clients: []shares.Client{{Address: "192.0.2.8", NoRootSquash: true}}}}, Confirmed: true, Ticket: hash, ConfirmTarget: "/srv/data"}
+	check(true)
+	f.Share.Query.ConfirmTarget = "/srv/wrong"
+	check(false)
+	f.Share.Query.ConfirmTarget = "/srv/data"
+	f.Share.Query.Export.Clients[0].Address = "*"
+	check(false)
+	f.Share.Query.Export.Clients[0].Address = "192.0.2.8"
+	f.Share.Query.Share = smb.Share
+	check(false)
+	smb.Export = f.Share.Query.Export
+	f.Share.Query = smb
+	check(false)
+	f.Share.Query.Export = nil
+	check(true)
 	f.Deadline = now
 	check(false)
 }

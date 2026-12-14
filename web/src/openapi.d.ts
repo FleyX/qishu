@@ -4603,7 +4603,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description SHARE-001 管理员统一预览，独立确认一个协议的首次接入 */
+        /** @description SHARE-001、002、003、005、006 管理员预览和接入，每次仅提交一种协议的共享或导出变更 */
         post: {
             parameters: {
                 query?: never;
@@ -4615,7 +4615,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "preview" | "smb" | "nfs" | "shareCreate" | "shareUpdate" | "shareDelete";
+                        action: "preview" | "smb" | "nfs" | "shareCreate" | "shareUpdate" | "shareDelete" | "exportCreate" | "exportUpdate" | "exportDelete";
                         share?: {
                             revision: string;
                             value: {
@@ -4630,6 +4630,19 @@ export interface paths {
                                 readers: string;
                                 writers: string;
                             };
+                        };
+                        export?: {
+                            version: string;
+                            path: string;
+                            clients: {
+                                address: string;
+                                /** @default false */
+                                writable?: boolean;
+                                /** @default false */
+                                async?: boolean;
+                                /** @default false */
+                                noRootSquash?: boolean;
+                            }[];
                         };
                         confirmed?: boolean;
                         ticket?: string;
@@ -4662,6 +4675,24 @@ export interface paths {
                                     inherit: boolean;
                                     readers: string;
                                     writers: string;
+                                }[];
+                                exportRevision?: string;
+                                exports?: {
+                                    path: string;
+                                    clients: {
+                                        address: string;
+                                        /** @default false */
+                                        writable: boolean;
+                                        /** @default false */
+                                        async: boolean;
+                                        /** @default false */
+                                        noRootSquash: boolean;
+                                    }[];
+                                }[];
+                                checks?: {
+                                    address: string;
+                                    /** @enum {string} */
+                                    state: "previous" | "applied" | "unknown";
                                 }[];
                                 smb?: {
                                     /** @enum {string} */

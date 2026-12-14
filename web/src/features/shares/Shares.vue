@@ -10,6 +10,7 @@ import { write, message } from "../auth/session";
 import type { paths } from "../../openapi";
 import SmbShares from "./SmbShares.vue";
 import Directories from "./Directories.vue";
+import Exports from "./Exports.vue";
 import { messages } from "./messages";
 type Post = paths["/api/shares"]["post"];
 type Result = Post["responses"][200]["content"]["application/json"]["data"];
@@ -223,6 +224,12 @@ async function apply() {
         >
       </form>
     </ElDialog>
+    <Exports
+      v-if="data && !error"
+      :data="data"
+      :disabled="busy || isFetching"
+      @refresh="refetch()"
+    />
     <Directories :admin="admin" />
   </section>
 </template>

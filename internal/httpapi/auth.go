@@ -305,7 +305,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				shares.Request
 				Password string `json:"password"`
 			}
-			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 4096) {
+			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 8192) {
 				authError(w, auth.Invalid)
 				return
 			}
