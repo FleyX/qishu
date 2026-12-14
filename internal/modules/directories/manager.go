@@ -1,0 +1,231 @@
+// Package directories 仅核对和更改共享目录本身。
+package directories
+
+import (
+	"context"
+	"crypto/rand"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
+	"qishu/internal/modules/identities"
+)
+
+type Request struct {
+	Path      string `json:"path"`
+	Action    string `json:"action"`
+	User      string `json:"user,omitempty"`
+	Group     string `json:"group,omitempty"`
+	Mode      string `json:"mode,omitempty"`
+	Remove    string `json:"remove,omitempty"`
+	Ticket    string `json:"ticket,omitempty"`
+	Confirmed bool   `json:"confirmed,omitempty"`
+}
+type Frame struct {
+	Owner string  `json:"owner"`
+	Admin bool    `json:"admin"`
+	Query Request `json:"query"`
+}
+type Permissions struct {
+	UID  int    `json:"uid"`
+	GID  int    `json:"gid"`
+	Mode string `json:"mode"`
+}
+type Result struct {
+	Code    string       `json:"code"`
+	Ticket  string       `json:"ticket,omitempty"`
+	Current *Permissions `json:"current,omitempty"`
+	Next    *Permissions `json:"next,omitempty"`
+	Source  string       `json:"source,omitempty"`
+}
+
+var mode = regexp.MustCompile("^[02]?[0-7]{3}$")
+var key = regexp.MustCompile("^[a-f0-9]{64}$")
+var path = regexp.MustCompile(`^(/[^./[:cntrl:]][^/[:cntrl:]]*)+$`)
+
+func dataPath(p string) bool {
+	if len(p) > 4095 || !path.MatchString(p) || filepath.Clean(p) != p {
+		return false
+	}
+	root, _, _ := strings.Cut(p[1:], "/")
+	switch root {
+	case "bin", "boot", "cdrom", "dev", "efi", "etc", "home", "lib", "lib32", "lib64", "libx32", "lost+found", "opt", "proc", "root", "run", "sbin", "snap", "sys", "tmp", "usr", "var", "vmlinuz", "initrd.img", "swapfile", "sysroot", "bootloader", "initrd", "live", "nix":
+		return false
+	}
+	return !strings.Contains(p+"/", "/lost+found/")
+}
+
+func (q Request) Valid() bool {
+	if !dataPath(q.Path) || q.Path == "/mnt" || q.Path == "/srv" || q.Path == "/media" || len(q.User) > 31 || len(q.Group) > 31 {
+		return false
+	}
+	if q.Action == "inspect" {
+		return q == (Request{Action: "inspect", Path: q.Path})
+	}
+	if q.Confirmed != (q.Ticket != "") || q.Confirmed && len(q.Ticket) != 26 || !mode.MatchString(q.Mode) {
+		return false
+	}
+	switch q.Action {
+	case "create":
+		return filepath.Dir(q.Path) != "/" && q.Remove == "" && q.User != "" && q.Group != ""
+	case "replace":
+		return q.Remove == ""
+	case "adjust":
+		return mode.MatchString(q.Remove) && bits(q.Mode)&bits(q.Remove) == 0
+	}
+	return false
+}
+func (f Frame) Valid() bool { return f.Admin && key.MatchString(f.Owner) && f.Query.Valid() }
+func bits(v string) uint32  { n, _ := strconv.ParseUint(v, 8, 32); return uint32(n) }
+func octal(v uint32) string {
+	s := strconv.FormatUint(uint64(v), 8)
+	return strings.Repeat("0", 4-len(s)) + s
+}
+
+type baseline struct {
+	Frame Frame
+	Node  node
+	Next  Permissions
+}
+type grant struct {
+	base    baseline
+	expires time.Time
+}
+type Manager struct {
+	// 调用方持有 Helper 设备槽，挂载操作和目录操作互斥。
+	grants  map[string]grant
+	open    func(context.Context, Request) (int, node, string)
+	resolve func(string, string) (int, int, bool)
+}
+
+func Native() *Manager {
+	return &Manager{grants: map[string]grant{}, open: openTarget, resolve: identities.OrdinaryIDs}
+}
+func (m *Manager) Apply(ctx context.Context, f Frame) Result {
+	if !f.Valid() || ctx.Err() != nil {
+		return Result{Code: "invalid"}
+	}
+	q := f.Query
+	g := m.grants[q.Ticket]
+	delete(m.grants, q.Ticket)
+	f.Query.Ticket = ""
+	f.Query.Confirmed = false
+	if q.Confirmed && (g.base.Frame != f || !time.Now().Before(g.expires)) {
+		return Result{Code: "stale"}
+	}
+	fd, n, code := m.open(ctx, q)
+	if fd < 0 {
+		return Result{Code: code}
+	}
+	defer unix.Close(fd)
+	r := Result{Code: code, Source: n.Source}
+	if q.Action != "create" {
+		r.Current = &n.Permissions
+	}
+	if code != "ok" || q.Action == "inspect" {
+		return r
+	}
+	uid, gid, ok := m.resolve(q.User, q.Group)
+	if !ok {
+		return Result{Code: "identity"}
+	}
+	if uid < 0 {
+		uid = n.UID
+	}
+	if gid < 0 {
+		gid = n.GID
+	}
+	v := bits(q.Mode)
+	if q.Action == "adjust" {
+		v = (bits(n.Mode) | v) &^ bits(q.Remove)
+	}
+	// 不提供 sticky 或 setuid 编辑，覆盖时也保留。
+	if q.Action != "create" {
+		v |= bits(n.Mode) & 05000
+	}
+	next := Permissions{uid, gid, octal(v)}
+	r.Next = &next
+	base := baseline{f, n, next}
+	if !q.Confirmed {
+		for k, p := range m.grants {
+			if p.base.Frame.Owner == f.Owner || !time.Now().Before(p.expires) {
+				delete(m.grants, k)
+			}
+		}
+		if len(m.grants) >= 128 {
+			return Result{Code: "unavailable"}
+		}
+		r.Code = "preview"
+		r.Ticket = rand.Text()
+		m.grants[r.Ticket] = grant{base, time.Now().Add(2 * time.Minute)}
+		return r
+	}
+	if base != g.base || !time.Now().Before(g.expires) || ctx.Err() != nil {
+		return Result{Code: "stale"}
+	}
+	// 挂载和身份查询可能耗时，写入前再次从路径打开并核对，后续只操作描述符。
+	current, checked, c := m.open(ctx, q)
+	if current < 0 {
+		return Result{Code: "stale"}
+	}
+	defer unix.Close(current)
+	if c != "ok" || checked != n || ctx.Err() != nil || !time.Now().Before(g.expires) {
+		return Result{Code: "stale"}
+	}
+	return m.commit(ctx, q, current, n, next)
+}
+func (m *Manager) commit(ctx context.Context, q Request, fd int, n node, next Permissions) Result {
+	if cur, c := metadata(fd); c != "ok" || cur != n.stat {
+		return Result{Code: "stale"}
+	}
+	created := q.Action == "create"
+	if created {
+		name := filepath.Base(q.Path)
+		if unix.Mkdirat(fd, name, 0700) != nil {
+			return Result{Code: "failed"}
+		}
+		child, e := unix.Openat(fd, name, flags, 0)
+		if e != nil {
+			return Result{Code: "unknown"}
+		}
+		defer unix.Close(child)
+		fd = child
+		s, c := metadata(fd)
+		if c != "ok" || s.Mount != n.Mount || s.UID != unix.Geteuid() || bits(s.Mode)&0777 != 0700 {
+			return Result{Code: "unknown"}
+		}
+		n.stat = s
+	}
+	if n.UID != next.UID || n.GID != next.GID {
+		if unix.Fchown(fd, next.UID, next.GID) != nil {
+			if created {
+				return Result{Code: "partial"}
+			}
+			return Result{Code: "failed"}
+		}
+	}
+	if cur, c := metadata(fd); c != "ok" || cur.UID != next.UID || cur.GID != next.GID || bits(cur.Mode)&0777 != bits(n.Mode)&0777 {
+		return Result{Code: "unknown"}
+	}
+	err := unix.Fchmod(fd, bits(next.Mode))
+	q.Action = "inspect"
+	check, after, c := m.open(ctx, q)
+	if check < 0 {
+		return Result{Code: "unknown"}
+	}
+	defer unix.Close(check)
+	if c != "ok" || after.Inode != n.Inode || after.Mount != n.Mount || after.Source != n.Source || after.Evidence != n.Evidence {
+		return Result{Code: "unknown"}
+	}
+	r := Result{Code: "ok", Current: &after.Permissions, Source: after.Source}
+	if err != nil || after.Permissions != next {
+		r.Code = "partial"
+		if !created && after.Permissions == n.Permissions {
+			r.Code = "failed"
+		}
+	}
+	return r
+}

@@ -16,6 +16,7 @@ import (
 	"qishu/internal/database"
 	"qishu/internal/database/schema"
 	"qishu/internal/modules/auth"
+	"qishu/internal/modules/directories"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/identities"
@@ -209,6 +210,21 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("disks/check", `{"confirmed":true}`, 400, "invalid_request")
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/../etc"}`, 400, "invalid_request")
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/data","confirmed":true}`, 400, "invalid_request")
+	directory := `{"path":"/srv/private-data","action":"adjust","mode":"0020","remove":"0000","confirmed":true,"ticket":"abcdefghijklmnopqrstuvwxyz"}`
+	call("directories", `{"action":"inspect","path":"/etc"}`, 400, "invalid_request")
+	call("directories", `{"action":"inspect","path":"/srv/data","admin":true}`, 400, "invalid_request")
+	call("directories", directory, 503, "unavailable")
+	s.DirectoryOperation = func(_ context.Context, f directories.Frame) directories.Result {
+		if !f.Valid() || !f.Query.Confirmed {
+			t.Fatal("invalid authorization")
+		}
+		return directories.Result{Code: "partial"}
+	}
+	call("directories", directory, 200, `"code":"partial"`)
+	log := call("audit", "", 200, "directory_adjust")
+	if strings.Contains(log, "private-data") || strings.Contains(log, "abcdefghijklmnopqrstuvwxyz") || !strings.Contains(log, `"result":"partial"`) || !strings.Contains(log, `"result":"pending"`) {
+		t.Fatal("directory audit")
+	}
 	call("identities", `{"action":"list"}`, 503, "unavailable")
 	call("identities", `{"action":"list","admin":true}`, 400, "invalid_request")
 	call("identities", `{"action":"group","name":"family","id":0}`, 400, "invalid_request")
@@ -467,6 +483,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/delete", deletion, 403, "forbidden")
 	call("identities", `{"action":"list"}`, 503, "unavailable")
 	call("identities", `{"action":"resetPassword","linuxPassword":"synthetic-private","name":"alex","id":1001}`, 403, "forbidden")
+	call("directories", directory, 403, "forbidden")
+	call("directories", `{"action":"inspect","path":"/srv/data"}`, 403, "forbidden")
 	call("identities", identity+`,"confirmTarget":"family","password":"synthetic-private"}`, 403, "forbidden")
 	call("identities", `{"action":"user","name":"guest","primary":"family"}`, 403, "forbidden")
 	call("remotes", transfer+"}", 403, "forbidden")

@@ -32,6 +32,50 @@ paths:
                       code: &errorCode
                         type: string
                         enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable, confirmation_required, last_admin, account_conflict, settings_conflict, settings_readonly, settings_recovery, cannot_cancel, scan_busy, editor_invalid, editor_policy, editor_calendar, editor_expired, editor_identity, editor_reference, editor_script, editor_service_changed, editor_timer_changed, editor_script_changed, editor_conflict, editor_unsafe, editor_unknown, editor_removed, editor_restored, editor_unavailable, editor_peer_identity, editor_peer_denied, editor_peer_unavailable]
+  /api/directories:
+    post:
+      description: USER-002 共享目录核对、当前目录改权与新建
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, path]
+              properties:
+                action: { type: string, enum: [inspect, create, adjust, replace] }
+                path: { type: string }
+                user: { type: string }
+                group: { type: string }
+                mode: { type: string }
+                remove: { type: string }
+                ticket: { type: string }
+                confirmed: { type: boolean }
+      responses:
+        '200':
+          description: 实际权限或预览
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [ok, preview, unsafe, acl, unverified, stale, identity, unknown, partial, failed, invalid] }
+                      ticket: { type: string }
+                      source: { type: string }
+                      current: &directoryPermissions
+                        type: object
+                        required: [uid, gid, mode]
+                        properties:
+                          uid: { type: integer }
+                          gid: { type: integer }
+                          mode: { type: string }
+                      next: *directoryPermissions
+        default: *error
   /api/identities:
     post:
       description: USER-001 本地身份清单、变更预览与提交

@@ -50,6 +50,7 @@ func Serve(ctx context.Context, c config.Config) error {
 			service.TaskArchive.Read = helper.Evidence
 			service.Protection = helper.Protection
 			service.IdentityOperation = helper.Identities
+			service.DirectoryOperation = helper.Directories
 			service.TaskArchive.ReplicaFailures = helper.ReplicaFailures
 		} else {
 			service.TaskArchive.Read = func(context.Context, string, string) (tasks.Evidence, error) { return tasks.Evidence{}, nil }

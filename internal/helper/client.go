@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"qishu/internal/modules/directories"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/remotes"
@@ -101,8 +102,13 @@ func Share(ctx context.Context, q shares.Request, owner string) shares.Result {
 	return exchange(ctx, taskFrame{Share: &shareFrame{owner, q}}, shares.Result{Code: "unavailable"}, q.Confirmed, func(r *shares.Result) *string { return &r.Code })
 }
 
+func Directories(ctx context.Context, f directories.Frame) directories.Result {
+	return exchange(ctx, taskFrame{Directory: &f}, directories.Result{Code: "unavailable"}, f.Query.Confirmed, func(r *directories.Result) *string { return &r.Code })
+}
+
 type taskFrame struct {
 	Share       *shareFrame         `json:"share,omitempty"`
+	Directory   *directories.Frame  `json:"directory,omitempty"`
 	Identity    *identities.Frame   `json:"identity,omitempty"`
 	Remote      *remoteFrame        `json:"remote,omitempty"`
 	Replacement *replacementFrame   `json:"replacement,omitempty"`

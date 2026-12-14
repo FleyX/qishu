@@ -74,13 +74,13 @@ it.each(["zh-CN", "en"] as const)(
       expect(page.text()).toContain(messages[locale].incomplete);
       expect(page.text()).toContain("sam");
       await page.get(".protocols button").trigger("click");
-      const inputs = page.findAll("input");
+      const inputs = page.findAll(".dialog input");
       await inputs[0]!.setValue("/etc/exports");
       await inputs[1]!.setValue("synthetic");
-      await page.get("form").trigger("submit");
+      await page.get(".dialog form").trigger("submit");
       expect(calls).toHaveLength(1);
       await inputs[0]!.setValue("/etc/samba/smb.conf");
-      await page.get("form").trigger("submit");
+      await page.get(".dialog form").trigger("submit");
       await flushPromises();
       expect(calls[1]).toMatchObject({
         action: "smb",
@@ -89,7 +89,8 @@ it.each(["zh-CN", "en"] as const)(
         confirmTarget: "/etc/samba/smb.conf",
       });
       expect(page.text()).toContain(messages[locale].result_restored);
-      expect(page.find("input").exists()).toBe(false);
+      expect(page.find(".dialog input").exists()).toBe(false);
+      expect(page.find(".directory input").exists()).toBe(true);
       failed = true;
       await page.get("button").trigger("click");
       await flushPromises();

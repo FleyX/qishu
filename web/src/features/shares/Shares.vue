@@ -8,6 +8,7 @@ import "element-plus/theme-chalk/el-input.css";
 import { ApiError, request } from "../../api";
 import { write, message } from "../auth/session";
 import type { paths } from "../../openapi";
+import Directories from "./Directories.vue";
 import { messages } from "./messages";
 type Post = paths["/api/shares"]["post"];
 type Result = Post["responses"][200]["content"]["application/json"]["data"];
@@ -213,6 +214,7 @@ async function apply() {
         >
       </form>
     </ElDialog>
+    <Directories :admin="admin" />
   </section>
 </template>
 <style scoped>

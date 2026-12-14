@@ -338,3 +338,23 @@ func (local) verify(q Request, u User) (bool, bool) {
 	st, e := os.Lstat(u.Directory)
 	return locked, e == nil && st.IsDir() && int(st.Sys().(*syscall.Stat_t).Uid) == u.ID && int(st.Sys().(*syscall.Stat_t).Gid) == u.GID
 }
+
+// OrdinaryIDs 只允许把目录交给可管理且来源明确的本地身份。
+func OrdinaryIDs(user, group string) (uid, gid int, ok bool) {
+	s, e := (local{}).read()
+	if e != nil || s.conflict {
+		return 0, 0, false
+	}
+	uid, gid = -1, -1
+	for _, u := range s.Users {
+		if u.Name == user && u.Reason == "" {
+			uid = u.ID
+		}
+	}
+	for _, g := range s.Groups {
+		if g.Name == group && g.Reason == "" {
+			gid = g.ID
+		}
+	}
+	return uid, gid, (user == "" || uid >= 0) && (group == "" || gid >= 0)
+}
