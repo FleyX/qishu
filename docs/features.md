@@ -89,16 +89,18 @@ MON-005、MON-006 已有[历史监控](development.md#历史监控)、临时库�
 
 ## Phase 6 · 用户与共享
 
-- [ ] USER-001 P0 Linux 用户和用户组、成员关系与 UID/GID
-- [ ] USER-002 P0 所有者及传统 Unix 权限，发现 ACL 时保护并提示
-- [ ] USER-003 P0 Samba 账户关联、启停和密码管理
-- [ ] SHARE-001 P0 统一配置接入预览，识别冲突并提示手动迁移
-- [ ] SHARE-002 P0 SMB 共享、路径、用户限制、读写与可见性
-- [ ] SHARE-003 P0 SMB 完整校验、重载、效果核实和失败恢复
-- [ ] SHARE-004 P1 Shadow Copy 快照命名与访问验证
-- [ ] SHARE-005 P0 NFS 导出、多个客户端及独立参数
-- [ ] SHARE-006 P0 NFS 导出冲突、重载、实际生效状态与恢复
-- [ ] SHARE-007 P1 共享配置历史与外部修改冲突演练
+[隔离 Debian 13 联合验收](vm-acceptance-shares.md)记录十项功能的客户端访问、故障恢复、停用与卸载结果以及合成测试边界。
+
+- [x] USER-001 P0 Linux 用户和用户组、成员关系与 UID/GID
+- [x] USER-002 P0 所有者及传统 Unix 权限，发现 ACL 时保护并提示
+- [x] USER-003 P0 Samba 账户关联、启停和密码管理
+- [x] SHARE-001 P0 统一配置接入预览，识别冲突并提示手动迁移
+- [x] SHARE-002 P0 SMB 共享、路径、用户限制、读写与可见性
+- [x] SHARE-003 P0 SMB 完整校验、重载、效果核实和失败恢复
+- [x] SHARE-004 P1 Shadow Copy 快照命名与访问验证
+- [x] SHARE-005 P0 NFS 导出、多个客户端及独立参数
+- [x] SHARE-006 P0 NFS 导出冲突、重载、实际生效状态与恢复
+- [x] SHARE-007 P1 共享配置历史与外部修改冲突演练
 
 ## Phase 7 · 系统管理
 
