@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DualAccess from "./DualAccess.vue";
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
@@ -158,6 +159,7 @@ async function apply() {
         </section>
       </div>
       <p>{{ t("migration") }}</p>
+      <DualAccess :data="data" />
       <SmbShares
         v-if="data.smb?.state === 'managed'"
         :data="data"

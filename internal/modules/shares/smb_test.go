@@ -149,3 +149,17 @@ func TestSMBChangeBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestShareConfirmationBindsExport(t *testing.T) {
+	m, q := managedFixture(t)
+	current := "/srv/books 192.0.2.2(ro,sync,root_squash,subtree_check)\n"
+	writeFixture(t, m.path("/etc/exports"), current)
+	c := confirmShare(t, m, q)
+	writeFixture(t, m.path("/etc/exports"), strings.Replace(current, "(ro,", "(rw,", 1))
+	if r := m.Apply(t.Context(), owner, c); r.Code != "conflict" {
+		t.Fatal("published after NFS authorization changed")
+	}
+	if b, err := os.ReadFile(m.path(smbFile)); err != nil || string(b) != marker {
+		t.Fatal("changed SMB configuration")
+	}
+}

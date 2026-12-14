@@ -1,5 +1,12 @@
 export const messages = {
   "zh-CN": {
+    dualTitle: "同一目录的受管 SMB 与 NFS 授权",
+    dualEmpty: "未发现路径相同的受管共享与导出。外部配置请另行核对。",
+    dualUnknown:
+      "无法核实双协议关联。请检查两项服务和配置，并另行核对外部授权。",
+    dualPeer: "现有 {protocol} 授权",
+    dualRisk:
+      "SMB 使用本地账户和组，NFS 按客户端 UID/GID 判断身份，root_squash 将 root 映射为匿名身份。编号不一致、创建掩码或底层权限可能阻止另一方读写，同号身份也可能获得意外访问。移除一种协议会保留另一协议、目录权限和文件。请另行核对外部配置。",
     managedShares: "受管 SMB 共享",
     name: "共享名",
     path: "已有数据目录",
@@ -68,6 +75,14 @@ export const messages = {
       "结果未知。暂停写入，核对主配置、独立文件及 smb.conf.qishu-original，再用 testparm 或 exportfs -s 和客户端核实。仅在确认原件和归属后手动恢复。",
   },
   en: {
+    dualTitle: "Managed SMB and NFS access to the same directory",
+    dualEmpty:
+      "No managed share and export have the same path. Check external rules separately.",
+    dualUnknown:
+      "Cannot verify linked access. Check both services and configurations, including external rules.",
+    dualPeer: "Current {protocol} access",
+    dualRisk:
+      "SMB uses local users and groups. NFS uses client UID/GID values and root_squash maps root to an anonymous identity. Mismatched IDs, creation masks or filesystem permissions may block access. Matching IDs can grant unintended access. Removing one protocol keeps the other, directory permissions and files. Check external rules separately.",
     managedShares: "Managed SMB shares",
     name: "Share name",
     path: "Existing data directory",

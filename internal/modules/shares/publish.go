@@ -49,7 +49,8 @@ func (m *Manager) pathProof(ctx context.Context, paths []string) string {
 }
 func (m *Manager) planExport(ctx context.Context, q Request) (exportPlan, bool) {
 	x := q.Export
-	v := m.exportState(ctx)
+	// 确认框展示同路径 SMB 授权，复核时需一并绑定这次读取的两份配置。
+	v := m.observe(ctx)
 	plan := exportPlan{current: v}
 	if _, err := os.Lstat(m.path(NFS + ".previous")); !os.IsNotExist(err) {
 		return plan, false
@@ -117,7 +118,7 @@ func (m *Manager) changeNFS(ctx context.Context, owner string, q Request) Result
 	if !ok || ctx.Err() != nil {
 		return conflict
 	}
-	base := sha256.Sum256([]byte(fmt.Sprintf("nfs %s %#v %s", q.Action, *q.Export, plan.proof)))
+	base := sha256.Sum256([]byte(fmt.Sprintf("nfs %s %#v %s %x", q.Action, *q.Export, plan.proof, plan.current.baseline())))
 	if !q.Confirmed {
 		return m.issue(owner, base, Result{Code: "preview", View: &plan.current.View})
 	}

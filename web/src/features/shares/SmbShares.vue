@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DualAccess from "./DualAccess.vue";
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton, ElCheckbox, ElDialog, ElInput } from "element-plus";
@@ -20,7 +21,8 @@ const action = ref<Action>("shareCreate"),
   draft = ref<Value>(),
   target = ref(""),
   password = ref(""),
-  ticket = ref(""),
+  preview = ref<Result>(),
+  ticket = computed(() => preview.value?.ticket),
   busy = ref(false),
   error = ref("");
 const locked = computed(
@@ -64,8 +66,9 @@ function open(a: Action, s?: Value) {
       };
 }
 function clear() {
+  preview.value = undefined;
   draft.value = undefined;
-  ticket.value = target.value = password.value = error.value = "";
+  target.value = password.value = error.value = "";
 }
 async function submit() {
   const value = draft.value,
@@ -93,8 +96,9 @@ async function submit() {
   try {
     const r = await request<Result>("shares", await write(q));
     if (!confirmed) {
-      if (r.code === "preview" && r.ticket) ticket.value = r.ticket;
-      else error.value = t("smbRejected");
+      if (r.code === "preview" && r.ticket) {
+        preview.value = r;
+      } else error.value = t("smbRejected");
     } else {
       clear();
       emit("complete", "result_share_" + r.code);
@@ -183,6 +187,12 @@ async function submit() {
         <p v-if="draft.inherit">{{ t("inheritNote") }}</p>
         <p v-if="ticket">{{ t("smbRisk") }}</p>
         <template v-if="ticket">
+          <DualAccess
+            v-if="preview"
+            :data="preview"
+            :path="draft.path"
+            peer="nfs"
+          />
           <label
             >{{ common("li_target", { name: draft.name })
             }}<ElInput v-model="target" autocomplete="off" :disabled="busy"

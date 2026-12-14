@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import DualAccess from "./DualAccess.vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton, ElInput, ElCheckbox, ElDialog } from "element-plus";
 import "element-plus/theme-chalk/el-checkbox.css";
@@ -24,15 +25,17 @@ const fresh = () => ({
 });
 const action = ref<Action>(),
   draft = ref<Item>({ path: "", clients: [] }),
-  ticket = ref(""),
+  preview = ref<Result>(),
+  ticket = computed(() => preview.value?.ticket),
   password = ref(""),
   target = ref(""),
   busy = ref(false),
   notice = ref(""),
   checks = ref<Result["checks"]>([]);
 function clear() {
+  preview.value = undefined;
   action.value = undefined;
-  ticket.value = password.value = target.value = "";
+  password.value = target.value = "";
 }
 watch(() => props.data.exportRevision, clear);
 function start(a: Action, item?: Item) {
@@ -76,7 +79,7 @@ async function submit() {
   try {
     const r = await request<Result>("shares", await write(q));
     if (!confirmed && r.code === "preview" && r.ticket) {
-      ticket.value = r.ticket;
+      preview.value = r;
       return;
     }
     notice.value = r.code === "preview" ? "unknown" : r.code;
@@ -185,6 +188,12 @@ async function submit() {
           >
         </fieldset>
         <template v-if="ticket">
+          <DualAccess
+            v-if="preview"
+            :data="preview"
+            :path="draft.path"
+            peer="smb"
+          />
           <p>{{ t("confirm", { path: draft.path }) }}</p>
           <ElInput
             v-model="target"
@@ -241,6 +250,11 @@ fieldset {
   margin: 14px 0;
   max-height: 32vh;
   overflow: auto;
+}
+form {
+  max-height: 65vh;
+  overflow: auto;
+  padding: 4px;
 }
 form > .el-input {
   margin-bottom: 10px;

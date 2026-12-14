@@ -232,3 +232,20 @@ func TestExportAndSMBIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestExportConfirmationBindsSMBGrants(t *testing.T) {
+	m, q, live := exportFixture(t, "")
+	writeFixture(t, m.path(SMB), example+include)
+	s := Share{Name: "books", Path: q.Export.Path, Readers: "alice", ReadOnly: true, CreateMask: "0644", DirectoryMask: "0755"}
+	writeFixture(t, m.path(smbFile), render([]Share{s}))
+	r := m.Apply(t.Context(), owner, q)
+	if r.Code != "preview" || len(r.Shares) != 1 || r.Shares[0] != s {
+		t.Fatal("missing SMB grant in NFS preview")
+	}
+	q.Confirmed, q.Ticket, q.ConfirmTarget = true, r.Ticket, q.Export.Path
+	s.Readers = "bob"
+	writeFixture(t, m.path(smbFile), render([]Share{s}))
+	if got := m.Apply(t.Context(), owner, q); got.Code != "conflict" || *live != external {
+		t.Fatal("published after SMB authorization changed")
+	}
+}
