@@ -485,6 +485,8 @@ POST /api/tasks/editor 的 previewCredential 和 applyCredential 使用独立 cr
 
 ## PROT-007 恢复演练
 
+[隔离双池验收](vm-acceptance-recovery.md)核对了手动和独立服务演练、零样本及记录锁冲突。任务受理后须分别核对演练结束记录、完整性和遗留对象。超期通知与样本不匹配仍限合成验证。
+
 在「复制任务」本地模式展开「恢复演练」。选择本机未加密文件系统的完整快照名，也可指定本地复制、SSH 拉取或对端推送到本机的接收副本。只演练该时点，计划固定绑定池根、数据集和快照的 GUID 与 createtxg。ZVOL、接收中断、延迟销毁和身份变化均阻断。不会自动改选最新时点。
 
 管理员通过 POST /api/tasks/editor 使用 previewDrill、reviewDrill、runDrill、scheduleDrill。复用 replication 参数，direction 为 drill，source 是所属数据集，target 是完整快照名，recursive 为 false，不传 peer。每次显式 allowWake。预览的 draft.revision 绑定会话、参数、身份和计划，两分钟内仅一次。cancelDrill 携带空 draft 和 confirmed=false，撤销本会话演练授权，不访问池。Web 和 Helper 分别消费票据。重新读取登录会话（不含 observe=true）、预览或核对时，Web 废止此前的演练确认。离开页面会尝试发送撤销请求。计划需要完整恢复点名及重新认证。窗口按本机时间，可跨午夜。计划沿用受管 root 定时器、成功依赖和失败告警。手动提交使用独立瞬态服务，仅表示已提交。断线后只读核对指定名称的最近记录，需按时间及身份区分历史执行，不能推断请求已送达。
