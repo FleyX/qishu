@@ -43,7 +43,7 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [list, user, group, membership] }
+                action: { type: string, enum: [list, user, group, membership, lockPassword, unlockPassword, resetPassword, enableLogin, disableLogin, deleteUser, deleteGroup] }
                 name: { type: string }
                 id: { type: integer, minimum: 1000, maximum: 60000 }
                 primary: { type: string }
@@ -52,6 +52,7 @@ paths:
                   items: { type: string }
                 login: { type: boolean }
                 home: { type: boolean }
+                linuxPassword: { type: string, writeOnly: true }
                 ticket: { type: string }
                 confirmTarget: { type: string }
                 password: { type: string }
@@ -68,7 +69,7 @@ paths:
                     type: object
                     required: [code]
                     properties:
-                      code: { type: string, enum: [ok, preview, conflict, protected, occupied, homeExists, unavailable, unknown, partial, failed] }
+                      code: { type: string, enum: [ok, preview, conflict, protected, occupied, homeExists, members, sameGroup, taskInUse, shareInUse, sambaCheck, unverified, unavailable, unknown, partial, failed] }
                       users:
                         type: array
                         items:
@@ -82,6 +83,7 @@ paths:
                             extra: *identityNames
                             reason: { type: string }
                             shell: { type: string }
+                            passwordState: { type: string, enum: [set, locked, unset, empty, unknown] }
                             directory: { type: string }
                       groups:
                         type: array

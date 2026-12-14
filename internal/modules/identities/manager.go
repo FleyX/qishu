@@ -13,14 +13,15 @@ import (
 )
 
 type User struct {
-	Name      string   `json:"name"`
-	ID        int      `json:"id"`
-	GID       int      `json:"gid"`
-	Primary   string   `json:"primary"`
-	Extra     []string `json:"extra"`
-	Reason    string   `json:"reason,omitempty"`
-	Shell     string   `json:"shell,omitempty"`
-	Directory string   `json:"directory,omitempty"`
+	PasswordState string   `json:"passwordState,omitempty"`
+	Name          string   `json:"name"`
+	ID            int      `json:"id"`
+	GID           int      `json:"gid"`
+	Primary       string   `json:"primary"`
+	Extra         []string `json:"extra"`
+	Reason        string   `json:"reason,omitempty"`
+	Shell         string   `json:"shell,omitempty"`
+	Directory     string   `json:"directory,omitempty"`
 }
 type Group struct {
 	Name    string   `json:"name"`
@@ -33,14 +34,15 @@ type Inventory struct {
 	Groups []Group `json:"groups"`
 }
 type Request struct {
-	Action  string   `json:"action"`
-	Name    string   `json:"name,omitempty"`
-	ID      int      `json:"id,omitempty"`
-	Primary string   `json:"primary,omitempty"`
-	Extra   []string `json:"extra,omitempty"`
-	Login   bool     `json:"login,omitempty"`
-	Home    bool     `json:"home,omitempty"`
-	Ticket  string   `json:"ticket,omitempty"`
+	LinuxPassword string   `json:"linuxPassword,omitempty"`
+	Action        string   `json:"action"`
+	Name          string   `json:"name,omitempty"`
+	ID            int      `json:"id,omitempty"`
+	Primary       string   `json:"primary,omitempty"`
+	Extra         []string `json:"extra,omitempty"`
+	Login         bool     `json:"login,omitempty"`
+	Home          bool     `json:"home,omitempty"`
+	Ticket        string   `json:"ticket,omitempty"`
 }
 type Frame struct {
 	Owner  string  `json:"owner"`
@@ -66,11 +68,17 @@ var sessionKey = regexp.MustCompile("^[a-f0-9]{64}$")
 
 func ordinary(id int) bool { return id >= 1000 && id <= 60000 }
 func (q Request) Valid() bool {
+	if q.LinuxPassword != "" && q.Action != "resetPassword" {
+		return false
+	}
 	if q.Action == "list" {
 		return q.Name == "" && q.ID == 0 && q.Primary == "" && len(q.Extra) == 0 && !q.Login && !q.Home && q.Ticket == ""
 	}
 	if !validName.MatchString(q.Name) || (q.ID != 0 && !ordinary(q.ID)) || (q.Ticket != "" && len(q.Ticket) != 26) {
 		return false
+	}
+	if q.accessAction() {
+		return ordinary(q.ID) && q.Primary == "" && len(q.Extra) == 0 && !q.Home && !q.Login && (q.Action != "resetPassword" || validPassword(q.LinuxPassword))
 	}
 	if q.Action == "group" {
 		return q.Primary == "" && len(q.Extra) == 0 && !q.Home && !q.Login
@@ -95,9 +103,10 @@ func (f Frame) Valid() bool {
 
 type state struct {
 	Inventory
-	retired  map[string]map[int]bool
-	revision [32]byte
-	conflict bool
+	passwords map[string][32]byte
+	retired   map[string]map[int]bool
+	revision  [32]byte
+	conflict  bool
 }
 type backend interface {
 	read() (state, error)
@@ -121,6 +130,9 @@ func (user User) matches(q Request) bool { return user.Name == q.Name && user.ID
 func (s state) plan(q *Request) Result {
 	if s.conflict {
 		return Result{Code: "conflict"}
+	}
+	if q.accessAction() {
+		return s.accessPlan(*q)
 	}
 	r := Result{Code: "preview"}
 	occupied := map[int]bool{}
@@ -206,6 +218,7 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 			for i := range s.Users {
 				u := &s.Users[i]
 				u.Reason = ""
+				u.PasswordState = ""
 				u.Directory = ""
 				u.Shell = ""
 			}
@@ -224,7 +237,7 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	}
 	tasks, problem := m.host.check(ctx, q)
 	if problem != "" {
-		return Result{Code: problem}
+		return Result{Code: problem, Tasks: tasks}
 	}
 	r.Tasks = tasks
 	b, _ := json.Marshal([]any{original, s.revision, r})
@@ -250,23 +263,20 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	if e != nil || fresh.revision != s.revision || g.digest != digest || !time.Now().Before(g.expires) || ctx.Err() != nil {
 		return Result{Code: "conflict"}
 	}
+	before := fresh.passwords[q.Name]
 	changeErr := m.host.change(ctx, q)
 	after, e := m.host.read()
 	if e != nil || after.conflict {
 		return Result{Code: "unknown"}
 	}
+	if q.accessAction() {
+		return accessOutcome(q, r, after, before, changeErr)
+	}
 	return m.outcome(q, r, after, changeErr)
 }
 func (m *Manager) outcome(q Request, r Result, s state, err error) Result {
-	check := func(k string, ok bool) {
-		if ok {
-			r.Applied = append(r.Applied, k)
-		} else {
-			r.Missing = append(r.Missing, k)
-		}
-	}
 	if q.Action == "group" {
-		check("group", slices.ContainsFunc(s.Groups, func(g Group) bool { return g.Name == q.Name && g.ID == q.ID && len(g.Members) == 0 }))
+		r.check("group", slices.ContainsFunc(s.Groups, func(g Group) bool { return g.Name == q.Name && g.ID == q.ID && len(g.Members) == 0 }))
 	} else {
 		var actual User
 		for _, u := range s.Users {
@@ -275,21 +285,31 @@ func (m *Manager) outcome(q Request, r Result, s state, err error) Result {
 			}
 		}
 		if q.Action == "user" {
-			check("user", actual.Name != "")
+			r.check("user", actual.Name != "")
 			locked, home := m.host.verify(q, actual)
-			check("locked", locked)
-			check("shell", actual.Shell == shell(q))
-			check("directory", home)
+			r.check("locked", locked)
+			r.check("shell", actual.Shell == shell(q))
+			r.check("directory", home)
 		} else if actual.Name == "" {
 			return Result{Code: "unknown"}
 		}
 		if q.Action == "user" || q.Primary != r.Previous || actual.Primary != q.Primary {
-			check("primary", actual.Primary == q.Primary)
+			r.check("primary", actual.Primary == q.Primary)
 		}
 		if q.Action == "user" || !same(q.Extra, r.PreviousExtra) || !same(q.Extra, actual.Extra) {
-			check("extra", actual.Name != "" && same(q.Extra, actual.Extra))
+			r.check("extra", actual.Name != "" && same(q.Extra, actual.Extra))
 		}
 	}
+	return r.finish(err)
+}
+func (r *Result) check(k string, ok bool) {
+	if ok {
+		r.Applied = append(r.Applied, k)
+	} else {
+		r.Missing = append(r.Missing, k)
+	}
+}
+func (r Result) finish(err error) Result {
 	switch {
 	case len(r.Missing) == 0 && err == nil:
 		r.Code = "ok"

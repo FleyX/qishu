@@ -177,7 +177,9 @@ func (local) read() (state, error) {
 	if !files["passwd"] || !files["group"] {
 		s.conflict = true
 	}
-	const root = "/var/lib/qishu-identities"
+	shadow, _ := readFile("/etc/shadow")
+	s.loadPasswords(shadow)
+	const root = retiredRoot
 	retired := ""
 	for _, dir := range []string{"/var", "/var/lib"} {
 		if trustedDir(dir) != nil {
@@ -216,7 +218,7 @@ func (local) read() (state, error) {
 			s.Groups[i].Reason = "conflict"
 		}
 	}
-	s.revision = sha256.Sum256([]byte(passwd + "\x00" + groups + "\x00" + nss + "\x00" + retired))
+	s.revision = sha256.Sum256([]byte(passwd + "\x00" + groups + "\x00" + nss + "\x00" + retired + "\x00" + shadow))
 	return s, nil
 }
 func cmd(ctx context.Context, path string, args ...string) *exec.Cmd {
@@ -234,6 +236,12 @@ func homeAvailable(name string) bool {
 	return os.IsNotExist(e) && trustedDir("/home") == nil
 }
 func (local) check(ctx context.Context, q Request) ([]string, string) {
+	if q.Action == "deleteUser" || q.Action == "deleteGroup" {
+		return deletionCheck(ctx, q)
+	}
+	if q.accessAction() {
+		return nil, ""
+	}
 	if q.Action == "membership" {
 		if trustedDir("/home") != nil {
 			return nil, "unavailable"
@@ -281,6 +289,9 @@ if libc.mount(None,b"/",None,0x40000|0x4000,None) or libc.mount(b"tmpfs",b"/home
 os.execv("/usr/sbin/usermod", ["usermod", *sys.argv[1:]])`
 
 func (local) change(ctx context.Context, q Request) error {
+	if q.accessAction() {
+		return changeAccess(ctx, q)
+	}
 	id := strconv.Itoa(q.ID)
 	switch q.Action {
 	case "group":

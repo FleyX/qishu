@@ -117,3 +117,59 @@ it("distinguishes loading, forbidden and an empty response", async () => {
   expect(p.text()).toContain(i18n.global.t("li_empty"));
   p.unmount();
 });
+
+it.each(["zh-CN", "en"] as const)(
+  "refreshes access after a lost reset response without replay (%s)",
+  async (locale) => {
+    i18n.global.locale.value = locale;
+    document.documentElement.classList.toggle("dark", locale === "zh-CN");
+    let writes = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit) => {
+        if (path === "/api/csrf")
+          return Response.json({ data: { csrf: "token" } });
+        const q = JSON.parse(String(init.body));
+        if (q.action === "list")
+          return Response.json({
+            data: {
+              code: "ok",
+              users: [{ ...user, passwordState: writes ? "set" : "unset" }],
+              groups: [],
+            },
+          });
+        if (q.ticket) {
+          writes++;
+          throw new TypeError("offline");
+        }
+        return Response.json({
+          data: { code: "preview", id: user.id, ticket: "demo" },
+        });
+      }),
+    );
+    const p = page(true);
+    await flushPromises();
+    expect(p.text()).toContain(i18n.global.t("li_password_unset"));
+    expect(p.text()).toContain(i18n.global.t("li_login_open"));
+    const button = p.get(
+      'button[aria-label="' +
+        i18n.global.t("identity_resetPassword") +
+        ' alex"]',
+    );
+    await button.trigger("click");
+    await p.get("form input").setValue("synthetic-reset");
+    await p.get("form").trigger("submit");
+    await flushPromises();
+    expect(p.html()).not.toContain("synthetic-reset");
+    const fields = p.findAll("form input");
+    await fields[0]!.setValue("alex");
+    await fields[1]!.setValue("synthetic-admin");
+    await p.get("form").trigger("submit");
+    await flushPromises();
+    expect(writes).toBe(1);
+    expect(p.text()).toContain(i18n.global.t("li_unknown"));
+    expect(p.text()).toContain(i18n.global.t("li_password_set"));
+    expect(p.find("form").exists()).toBe(false);
+    p.unmount();
+  },
+);

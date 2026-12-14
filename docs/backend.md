@@ -523,11 +523,15 @@ reviewDrill 分开返回当前恢复点清单和最近演练 drill。replicaBloc
 
 “用户与共享”下的 Linux 用户和用户组页共用 POST /api/identities，沿用 Origin、CSRF 和会话检查。list 展示本地用户名、UID、主组和附加组、组名、GID 和成员。面板管理员另见家目录、Shell 和不可管理原因。面板账户仍由 /api/accounts 管理。mock、Helper 不可达或无法读取时返回 unavailable，不补模拟账户。
 
-管理员以 group 创建普通组，user 创建本地 Linux 账户，membership 按名称和当前 UID 编辑主组与完整附加组列表。新账户须选已有普通主组，默认锁定 Linux 密码、不创建家目录、使用 /usr/sbin/nologin。home 只允许新建 /home/同名目录，login 改用 /bin/bash，不创建 Samba 账户。名称限 1 至 31 位小写字母、数字、下划线和短横线，首位限小写字母或下划线。编号限 1000 至 60000，省略时依次跳过占用和保留编号。遵循 [ADR-0004](adr/0004-retired-ids.md)，Helper 只读 /var/lib/qishu-identities/retired.json，格式为 {"user":[1001],"group":[1002]}。目录尚未建立表示未记录，目录存在但文件无效时拒绝操作。记录写入与删除由后续 USER-001 删除流程负责。
+管理员以 group 创建普通组，user 创建本地 Linux 账户，membership 按名称和当前 UID 编辑主组与完整附加组列表。新账户须选已有普通主组，默认锁定 Linux 密码、不创建家目录、使用 /usr/sbin/nologin。home 只允许新建 /home/同名目录，login 改用 /bin/bash，不创建 Samba 账户。名称限 1 至 31 位小写字母、数字、下划线和短横线，首位限小写字母或下划线。编号限 1000 至 60000，省略时依次跳过占用和保留编号。遵循 [ADR-0004](adr/0004-retired-ids.md)，Helper 维护 /var/lib/qishu-identities/retired.json，格式为 {"user":[1001],"group":[1002]}。目录尚未建立表示未记录，目录存在但文件无效时拒绝操作。删除前原子替换记录并同步文件及目录。删除命令失败也保留已写入的编号。
 
 预览返回实际编号、保留编号复用警示、旧组关系与受影响的系统级 timer。按服务 User 的名称和数字 UID 核对，包括停用任务，读取失败或待重载时停止。不会停用任务或改写固定的 Group，脚本内部切换身份、间接触发及用户级任务需人工核对。提交须重发原参数、ticket、confirmTarget 和当前面板密码。结果 ok、partial、failed、unknown 结合 applied、missing 核对。若回读失败或响应丢失，先在主机核对 passwd、group、Linux 密码锁定、家目录及任务运行权限，再人工补齐未生效项，禁止盲目重试或删除文件。
 
-合成回归覆盖清单脱敏、权限、目标和期限、编号复用、组变更、部分生效、结果未知、私有 D-Bus 和中英组件状态。尚未在隔离 Debian 13 上实际创建账户、变更主组、验证登录、重启及卸载，也未完成浏览器键盘焦点和深浅主题视觉验收。USER-001 保持未勾选。
+管理员清单显示 passwordState（set、locked、unset、empty、unknown）和登录 Shell。lockPassword、unlockPassword、resetPassword、enableLogin、disableLogin 和 deleteUser 都要求账户名及当前 UID。只有锁定的已有密码可直接解锁。resetPassword 在预览和提交时均传 linuxPassword，限 8 至 128 字节，拒绝冒号、换行和空字符。重置将解锁密码，写后按系统密码摘要变化及锁定标记核实，不验证真实登录。交互登录仅在已知的 Bash、sh 与 nologin、false 状态间切换，目标为 /bin/bash 或 /usr/sbin/nologin。不终止会话或任务。
+
+deleteGroup 要求名称及当前 GID，组内存在主组或附加组成员时拒绝。删除用户前须排除同名组和 Samba 账户。预览与提交分别核实系统 timer 对服务 User、Group 和 SupplementaryGroups 的名称及数字引用，并读取 [共享引用](#share-001--共享配置接入)。存在引用、删除钩子、服务配置不完整或状态不明均不签发或执行。保留家目录及文件。结果未知时刷新清单，再核对本机账户、组、shadow 状态及保留编号文件。若仅编号已保留，确认旧账户状态及阻塞原因后再操作。
+
+合成回归覆盖清单脱敏、密码与登录 Shell、删除保护、保留编号落盘与分配、断线后重读、权限、目标和期限、编号复用、组变更、部分生效、结果未知、私有 D-Bus 和中英组件状态。尚未在隔离 Debian 13 上实际创建账户、变更主组、验证登录、删除后核实文件所有权、联验 Samba、重启及卸载，也未完成浏览器键盘焦点和深浅主题视觉验收。USER-001 保持未勾选。
 
 ## SHARE-001 · 共享配置接入
 

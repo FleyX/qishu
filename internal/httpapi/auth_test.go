@@ -228,9 +228,20 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("identities", `{"action":"group","name":"family","id":1050}`, 200, `"reuse":true`)
 	call("identities", identity+`,"id":1050,"confirmTarget":"family","password":"synthetic-secret"}`, 200, `"code":"ok"`)
+	for _, action := range []string{"resetPassword", "enableLogin", "deleteGroup", "deleteUser", "membership"} {
+		request := `{"action":"` + action + `","name":"family","id":1050,"ticket":"` + strings.Repeat("t", 26) + `"`
+		if action == "resetPassword" {
+			request += `,"linuxPassword":"synthetic-private"`
+		}
+		if action == "membership" {
+			request += `,"primary":"photos"`
+		}
+		call("identities", request+"}", 400, "confirmation_required")
+		call("identities", request+`,"confirmTarget":"family","password":"synthetic-secret"}`, 200, `"code":"ok"`)
+	}
 	s.IdentityOperation = nil
 	result := call("audit", "", 200, "identity_group")
-	if !strings.Contains(result, "pending") || !strings.Contains(result, "success") || strings.Contains(result, strings.Repeat("t", 26)) {
+	if strings.Contains(result, "synthetic-private") || !strings.Contains(result, "identity_resetPassword") || !strings.Contains(result, "pending") || !strings.Contains(result, "success") || strings.Contains(result, strings.Repeat("t", 26)) {
 		t.Fatal("missing or unsafe audit")
 	}
 	call("shares", `{"action":"preview"}`, 503, "unavailable")
@@ -455,6 +466,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/volumes", `{"action":"grow","name":"tank/v","mib":1,"confirmed":true,"ticket":"`+strings.Repeat("a", 64)+`"}`, 403, "forbidden")
 	call("zfs/delete", deletion, 403, "forbidden")
 	call("identities", `{"action":"list"}`, 503, "unavailable")
+	call("identities", `{"action":"resetPassword","linuxPassword":"synthetic-private","name":"alex","id":1001}`, 403, "forbidden")
 	call("identities", identity+`,"confirmTarget":"family","password":"synthetic-private"}`, 403, "forbidden")
 	call("identities", `{"action":"user","name":"guest","primary":"family"}`, 403, "forbidden")
 	call("remotes", transfer+"}", 403, "forbidden")

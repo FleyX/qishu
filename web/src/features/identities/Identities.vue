@@ -55,6 +55,7 @@ function reset() {
   confirm.value = "";
   number.value = "";
   problem.value = "";
+  blockers.value = [];
 }
 watch(
   () => [props.admin, props.groups],
@@ -79,9 +80,45 @@ function edit(u?: User) {
       ? { action: "group" }
       : { action: "user", extra: [], login: false, home: false };
 }
+const editingGroups = computed(
+  () => draft.value?.action === "membership" || draft.value?.action === "user",
+);
+const blockers = ref<string[]>([]);
+function access(action: Query["action"], u: Pick<User, "name" | "id">) {
+  reset();
+  report.value = undefined;
+  draft.value = { action, name: u.name, id: u.id };
+}
+function login(u: User) {
+  if (["/bin/bash", "/bin/sh"].includes(u.shell ?? "")) return "open";
+  if (
+    ["/bin/false", "/usr/sbin/nologin", "/sbin/nologin"].includes(u.shell ?? "")
+  )
+    return "closed";
+  return "unknown";
+}
+function accessActions(u: User) {
+  const list: Query["action"][] = [];
+  if (u.passwordState === "locked") list.push("unlockPassword");
+  if (u.passwordState === "set") list.push("lockPassword");
+  if (u.passwordState && u.passwordState !== "unknown")
+    list.push("resetPassword");
+  if (login(u) === "open") list.push("disableLogin");
+  if (login(u) === "closed") list.push("enableLogin");
+  list.push("deleteUser");
+  return list;
+}
 async function submit() {
   const d = draft.value;
   if (!d || busy.value || !props.admin) return;
+  if (d.action === "resetPassword") {
+    const p = d.linuxPassword ?? "";
+    const n = new TextEncoder().encode(p).length;
+    if (n < 8 || n > 128 || /[\r\n:]/.test(p)) {
+      problem.value = "li_passwordRules";
+      return;
+    }
+  }
   const q = { ...d };
   if (number.value) q.id = Number(number.value);
   const applying = !!preview.value;
@@ -93,6 +130,7 @@ async function submit() {
     q.confirmTarget = confirm.value;
   }
   password.value = "";
+  blockers.value = [];
   busy.value = true;
   problem.value = "";
   try {
@@ -110,6 +148,7 @@ async function submit() {
     }
     preview.value = undefined;
     confirm.value = "";
+    blockers.value = r.tasks ?? [];
     problem.value = "li_" + r.code;
   } catch (e) {
     if (d !== draft.value) return;
@@ -184,7 +223,17 @@ function fields(items: string[]) {
             }}
           </td>
           <td>{{ names(g.members) }}</td>
-          <td v-if="admin">{{ t("li_" + (g.reason || "ordinary")) }}</td>
+          <td v-if="admin">
+            {{ t("li_" + (g.reason || "ordinary")) }}
+            <ElButton
+              v-if="!g.reason"
+              link
+              type="danger"
+              :aria-label="t('identity_deleteGroup') + ' ' + g.name"
+              @click="access('deleteGroup', g)"
+              >{{ t("identity_deleteGroup") }}</ElButton
+            >
+          </td>
         </tr>
       </tbody>
     </table>
@@ -205,7 +254,11 @@ function fields(items: string[]) {
           <td>{{ u.id }}</td>
           <td>{{ u.primary || "—" }} · {{ u.gid }}</td>
           <td>{{ names(u.extra) }}</td>
-          <td v-if="admin">{{ u.directory }}<br />{{ u.shell }}</td>
+          <td v-if="admin">
+            {{ u.directory }}<br />{{ u.shell }}
+            <div>{{ t("li_password_" + (u.passwordState ?? "unknown")) }}</div>
+            <div>{{ t("li_login_" + login(u)) }}</div>
+          </td>
           <td v-if="admin">
             <span v-if="u.reason">{{ t("li_" + u.reason) }}</span><ElButton
               v-else
@@ -215,6 +268,17 @@ function fields(items: string[]) {
               @click="edit(u)"
               >{{ t("identity_membership") }}</ElButton
             >
+            <div v-if="!u.reason" class="access">
+              <ElButton
+                v-for="action in accessActions(u)"
+                :key="action"
+                link
+                :type="action === 'deleteUser' ? 'danger' : 'primary'"
+                :aria-label="t('identity_' + action) + ' ' + u.name"
+                @click="access(action, u)"
+                >{{ t("identity_" + action) }}</ElButton
+              >
+            </div>
           </td>
         </tr>
       </tbody>
@@ -231,8 +295,8 @@ function fields(items: string[]) {
     >
       <form @submit.prevent="submit">
         <template v-if="!preview">
-          <p v-if="draft.action === 'membership'">
-            {{ draft.name }} · UID {{ draft.id }}
+          <p v-if="draft.id">
+            {{ draft.name }} · {{ groups ? "GID" : "UID" }} {{ draft.id }}
           </p>
           <template v-else>
             <label
@@ -254,7 +318,16 @@ function fields(items: string[]) {
                 :disabled="busy"
             /></label>
           </template>
-          <template v-if="!groups">
+          <label v-if="draft.action === 'resetPassword'"
+            >{{ t("li_passwordRules") }}
+            <ElInput
+              required
+              type="password"
+              autocomplete="new-password"
+              v-model="draft.linuxPassword"
+              :disabled="busy"
+          /></label>
+          <template v-if="editingGroups">
             <p v-if="!available.length">{{ t("li_needGroup") }}</p>
             <label
               >{{ t("li_primary")
@@ -295,7 +368,7 @@ function fields(items: string[]) {
             {{ preview.id }}</strong
           >
           <p v-if="preview.reuse" role="alert">{{ t("li_reuse") }}</p>
-          <template v-if="!groups">
+          <template v-if="editingGroups">
             <p>
               {{ t("li_primary") }} {{ preview.previous || "—" }} →
               {{ draft.primary }}
@@ -327,7 +400,16 @@ function fields(items: string[]) {
               :disabled="busy"
           /></label>
         </template>
-        <p v-if="problem" role="alert">{{ t(problem) }}</p>
+        <p
+          v-if="draft.action === 'deleteGroup' || draft.action === 'deleteUser'"
+        >
+          {{ t("li_keep") }}
+        </p>
+        <p v-else-if="draft.action === 'resetPassword'">{{ t("li_reset") }}</p>
+        <p v-else-if="!editingGroups && !groups">{{ t("li_accessNote") }}</p>
+        <p v-if="problem" role="alert">
+          {{ t(problem) }} {{ blockers.join(", ") }}
+        </p>
         <div class="actions">
           <ElButton :disabled="busy" @click="reset">{{ t("cancel") }}</ElButton>
           <ElButton
@@ -336,7 +418,7 @@ function fields(items: string[]) {
             :loading="busy"
             :disabled="
               !draft.name ||
-              (!groups && !draft.primary) ||
+              (editingGroups && !draft.primary) ||
               (!!preview && (!password || confirm !== draft.name))
             "
             >{{ t(preview ? "li_apply" : "li_preview") }}</ElButton
@@ -357,6 +439,15 @@ function fields(items: string[]) {
 .toolbar span {
   flex: 1;
   color: var(--el-text-color-secondary);
+}
+.access {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 220px;
+}
+.access .el-button {
+  margin: 0;
 }
 table {
   width: 100%;

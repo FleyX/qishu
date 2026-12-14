@@ -39,16 +39,22 @@ func readBus(ctx context.Context, address string) (Inventory, error) {
 
 // IdentityTimers 同时覆盖停用和外部定时器，只取实际服务运行身份。
 func IdentityTimers(ctx context.Context, name, uid string) ([]string, error) {
+	return identityTimers(ctx, name, uid, false)
+}
+func GroupTimers(ctx context.Context, name, gid string) ([]string, error) {
+	return identityTimers(ctx, name, gid, true)
+}
+func identityTimers(ctx context.Context, name, uid string, group bool) ([]string, error) {
 	var timers []string
-	_, err := inventoryBus(ctx, "unix:path=/run/dbus/system_bus_socket", func(timer, user string) {
-		if user == name || user == uid {
+	_, err := inventoryBus(ctx, "unix:path=/run/dbus/system_bus_socket", func(timer, user string, groups []string) {
+		if (!group && (user == name || user == uid)) || (group && (slices.Contains(groups, name) || slices.Contains(groups, uid))) {
 			timers = append(timers, timer)
 		}
 	})
 	slices.Sort(timers)
 	return timers, err
 }
-func inventoryBus(ctx context.Context, address string, identity func(string, string)) (Inventory, error) {
+func inventoryBus(ctx context.Context, address string, identity func(string, string, []string)) (Inventory, error) {
 	conn, err := dbus.Connect(address, dbus.WithContext(ctx))
 	if err != nil {
 		return Inventory{}, err
@@ -101,15 +107,14 @@ func inventoryBus(ctx context.Context, address string, identity func(string, str
 		u := get("Unit")
 		timer := get("Timer")
 		if identity != nil {
-			if value[string](u, "LoadState") == "masked" {
-				continue
-			}
+			reload, known := u["NeedDaemonReload"].Value().(bool)
 			target := value[string](timer, "Unit")
-			if value[string](u, "LoadState") != "loaded" || target == "" || value[bool](u, "NeedDaemonReload") {
+			if value[string](u, "LoadState") != "loaded" || target == "" || !known || reload {
 				partial = true
 				continue
 			}
 			if !strings.HasSuffix(target, ".service") {
+				partial = true
 				continue
 			}
 			if m.CallWithContext(ctx, manager+"LoadUnit", 0, target).Store(&obj) != nil {
@@ -117,12 +122,16 @@ func inventoryBus(ctx context.Context, address string, identity func(string, str
 				continue
 			}
 			service := get("Unit")
-			user, ok := get("Service")["User"].Value().(string)
-			if !ok || value[string](service, "LoadState") != "loaded" || value[bool](service, "NeedDaemonReload") {
+			reload, known = service["NeedDaemonReload"].Value().(bool)
+			props := get("Service")
+			user, ok := props["User"].Value().(string)
+			group, hasGroup := props["Group"].Value().(string)
+			extra, hasExtra := props["SupplementaryGroups"].Value().([]string)
+			if !ok || !hasGroup || !hasExtra || value[string](service, "LoadState") != "loaded" || !known || reload {
 				partial = true
 				continue
 			}
-			identity(t.Name, user)
+			identity(t.Name, user, append(extra, group))
 			continue
 		}
 		apply(t, u, timer)

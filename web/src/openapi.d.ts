@@ -79,13 +79,14 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "list" | "user" | "group" | "membership";
+                        action: "list" | "user" | "group" | "membership" | "lockPassword" | "unlockPassword" | "resetPassword" | "enableLogin" | "disableLogin" | "deleteUser" | "deleteGroup";
                         name?: string;
                         id?: number;
                         primary?: string;
                         extra?: string[];
                         login?: boolean;
                         home?: boolean;
+                        linuxPassword?: string;
                         ticket?: string;
                         confirmTarget?: string;
                         password?: string;
@@ -102,7 +103,7 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "ok" | "preview" | "conflict" | "protected" | "occupied" | "homeExists" | "unavailable" | "unknown" | "partial" | "failed";
+                                code: "ok" | "preview" | "conflict" | "protected" | "occupied" | "homeExists" | "members" | "sameGroup" | "taskInUse" | "shareInUse" | "sambaCheck" | "unverified" | "unavailable" | "unknown" | "partial" | "failed";
                                 users?: {
                                     name: string;
                                     id: number;
@@ -111,6 +112,8 @@ export interface paths {
                                     extra: string[];
                                     reason?: string;
                                     shell?: string;
+                                    /** @enum {string} */
+                                    passwordState?: "set" | "locked" | "unset" | "empty" | "unknown";
                                     directory?: string;
                                 }[];
                                 groups?: {

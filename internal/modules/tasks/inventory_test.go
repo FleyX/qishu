@@ -72,10 +72,10 @@ func (synthetic) GetAll(msg dbus.Message, kind string) (map[string]dbus.Variant,
 		if obj == "/runtime" {
 			a = "active"
 		}
-		return properties{"ActiveState": v(a), "Transient": v(obj == "/runtime"), "LoadState": v("loaded")}, nil
+		return properties{"NeedDaemonReload": v(false), "ActiveState": v(a), "Transient": v(obj == "/runtime"), "LoadState": v("loaded")}, nil
 	}
 	if kind == systemd+".Service" {
-		return properties{"User": v("alex")}, nil
+		return properties{"User": v("alex"), "Group": v("family"), "SupplementaryGroups": v([]string{"1002"})}, nil
 	}
 	return properties{
 		"Unit": v(strings.TrimPrefix(string(obj), "/") + ".service"),
@@ -134,13 +134,18 @@ func TestPrivateBus(t *testing.T) {
 		t.Fatalf("%s %v", b, err)
 	}
 	found := map[string]string{}
-	if _, err = inventoryBus(ctx, addr, func(timer, user string) { found[timer] = user }); err != nil || found["runtime.timer"] != "alex" || found["vendor.timer"] != "alex" {
+	if _, err = inventoryBus(ctx, addr, func(timer, user string, groups []string) {
+		if len(groups) != 2 || groups[0] != "1002" || groups[1] != "family" {
+			t.Fatal(groups)
+		}
+		found[timer] = user
+	}); err != nil || found["runtime.timer"] != "alex" || found["vendor.timer"] != "alex" {
 		t.Fatal(found, err)
 	}
 	if err = conn.Export(synthetic{failFiles: true}, "/org/freedesktop/systemd1", systemd+".Manager"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = inventoryBus(ctx, addr, func(string, string) {}); err == nil {
+	if _, err = inventoryBus(ctx, addr, func(string, string, []string) {}); err == nil {
 		t.Fatal("missing unit files must block identity changes")
 	}
 	if partial, err := readBus(ctx, addr); err != nil || !partial.Partial || len(partial.Items) != 1 || partial.Items[0].Name != "runtime.timer" {
