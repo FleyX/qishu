@@ -65,13 +65,17 @@ const title = computed(() =>
                     ? "snapshots"
                     : route.path === "/zfs/datasets"
                       ? "datasets"
-                      : route.path === "/disks"
-                        ? "disks"
-                        : route.path === "/tasks"
-                          ? "tasks"
-                          : route.path === "/protection"
-                            ? "protection"
-                            : (page.value?.name ?? "home"),
+                      : route.path === "/linux/users"
+                        ? "linuxUsers"
+                        : route.path === "/linux/groups"
+                          ? "linuxGroups"
+                          : route.path === "/disks"
+                            ? "disks"
+                            : route.path === "/tasks"
+                              ? "tasks"
+                              : route.path === "/protection"
+                                ? "protection"
+                                : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -159,6 +163,23 @@ watchEffect(() => {
             :aria-label="t('schedules')"
             ><ElIcon :size="18"><Timer /></ElIcon
             ><span v-if="!collapsed">{{ t("schedules") }}</span></RouterLink
+          >
+          <div v-if="!collapsed" class="identity-label">
+            {{ t("linuxSection") }}
+          </div>
+          <RouterLink
+            to="/linux/users"
+            :title="t('linuxUsers')"
+            :aria-label="t('linuxUsers')"
+            ><ElIcon :size="18"><User /></ElIcon
+            ><span v-if="!collapsed">{{ t("linuxUsers") }}</span></RouterLink
+          >
+          <RouterLink
+            to="/linux/groups"
+            :title="t('linuxGroups')"
+            :aria-label="t('linuxGroups')"
+            ><ElIcon :size="18"><List /></ElIcon
+            ><span v-if="!collapsed">{{ t("linuxGroups") }}</span></RouterLink
           >
           <RouterLink to="/tasks" :title="t('tasks')" :aria-label="t('tasks')"
             ><ElIcon :size="18"><Timer /></ElIcon
@@ -260,6 +281,8 @@ watchEffect(() => {
                 '/protection',
                 '/cloud',
                 '/replication',
+                '/linux/users',
+                '/linux/groups',
                 '/disks',
                 '/zfs/datasets',
                 '/zfs/snapshots',
@@ -281,3 +304,11 @@ watchEffect(() => {
     </div>
   </ElConfigProvider>
 </template>
+
+<style scoped>
+.identity-label {
+  font-size: 12px;
+  padding: 8px 18px;
+  opacity: 0.8;
+}
+</style>

@@ -18,6 +18,7 @@ import (
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/environment"
+	"qishu/internal/modules/identities"
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
@@ -208,6 +209,30 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("disks/check", `{"confirmed":true}`, 400, "invalid_request")
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/../etc"}`, 400, "invalid_request")
 	call("mounts", `{"action":"mount","device":"sdb","path":"/mnt/data","confirmed":true}`, 400, "invalid_request")
+	call("identities", `{"action":"list"}`, 503, "unavailable")
+	call("identities", `{"action":"list","admin":true}`, 400, "invalid_request")
+	call("identities", `{"action":"group","name":"family","id":0}`, 400, "invalid_request")
+	call("identities", `{"action":"membership","name":"guest","id":1000,"primary":"family"}`, 503, "unavailable")
+	identity := `{"action":"group","name":"family","ticket":"` + strings.Repeat("t", 26) + `"`
+	call("identities", identity+"}", 400, "confirmation_required")
+	call("identities", identity+`,"confirmTarget":"wrong","password":"synthetic-secret"}`, 400, "confirmation_required")
+	call("identities", identity+`,"confirmTarget":"family","password":"synthetic-secret"}`, 503, "unavailable")
+	s.IdentityOperation = func(_ context.Context, f identities.Frame) identities.Result {
+		if !f.Valid() || f.Query.ID != 1050 || !f.Admin || f.Query.Name != "family" {
+			t.Fatal("incorrect identity frame")
+		}
+		if f.Target == "" {
+			return identities.Result{Code: "preview", ID: 1050, Reuse: true, Ticket: strings.Repeat("t", 26)}
+		}
+		return identities.Result{Code: "ok", ID: 1050}
+	}
+	call("identities", `{"action":"group","name":"family","id":1050}`, 200, `"reuse":true`)
+	call("identities", identity+`,"id":1050,"confirmTarget":"family","password":"synthetic-secret"}`, 200, `"code":"ok"`)
+	s.IdentityOperation = nil
+	result := call("audit", "", 200, "identity_group")
+	if !strings.Contains(result, "pending") || !strings.Contains(result, "success") || strings.Contains(result, strings.Repeat("t", 26)) {
+		t.Fatal("missing or unsafe audit")
+	}
 	call("remotes", `{"action":"list"}`, 503, "remote_unavailable")
 	transfer := `{"action":"transfer","name":"demo","mode":"sync","direction":"upload","local":"/srv/qishu-sync/data","path":"album","allowWake":true,"version":"` + strings.Repeat("a", 64) + `"`
 	call("remotes", transfer+"}", 503, "remote_unavailable")
@@ -420,6 +445,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/volumes", `{"action":"create","name":"tank/v","mib":1}`, 403, "forbidden")
 	call("zfs/volumes", `{"action":"grow","name":"tank/v","mib":1,"confirmed":true,"ticket":"`+strings.Repeat("a", 64)+`"}`, 403, "forbidden")
 	call("zfs/delete", deletion, 403, "forbidden")
+	call("identities", `{"action":"list"}`, 503, "unavailable")
+	call("identities", identity+`,"confirmTarget":"family","password":"synthetic-private"}`, 403, "forbidden")
+	call("identities", `{"action":"user","name":"guest","primary":"family"}`, 403, "forbidden")
 	call("remotes", transfer+"}", 403, "forbidden")
 	call("remotes", `{"action":"list"}`, 403, "forbidden")
 	call("remotes", `{"action":"create","name":"demo","provider":"sftp","user":"guest","endpoint":"example.invalid:22","secret":"synthetic-private"}`, 403, "forbidden")
@@ -487,6 +515,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("accounts", string(body), 200, "ok")
 	token, csrf = guestToken, guestCSRF
+	call("identities", `{"action":"list"}`, 401, "unauthorized")
 	call("remotes", `{"action":"list"}`, 401, "unauthorized")
 	call("disks", "", 401, "unauthorized")
 	call("zfs/snapshots/restore", `{"action":"rollback","source":"tank/data@s"}`, 401, "unauthorized")

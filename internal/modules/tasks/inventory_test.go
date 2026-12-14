@@ -62,7 +62,7 @@ func (s synthetic) ListUnitFilesByPatterns(_, _ []string) ([]file, *dbus.Error) 
 	return []file{{"/usr/lib/systemd/system/vendor.timer", "disabled"}}, nil
 }
 func (synthetic) LoadUnit(name string) (dbus.ObjectPath, *dbus.Error) {
-	return dbus.ObjectPath("/" + strings.TrimSuffix(name, ".timer")), nil
+	return dbus.ObjectPath("/" + strings.TrimSuffix(strings.TrimSuffix(name, ".timer"), ".service")), nil
 }
 func (synthetic) GetAll(msg dbus.Message, kind string) (map[string]dbus.Variant, *dbus.Error) {
 	obj := msg.Headers[dbus.FieldPath].Value().(dbus.ObjectPath)
@@ -74,7 +74,11 @@ func (synthetic) GetAll(msg dbus.Message, kind string) (map[string]dbus.Variant,
 		}
 		return properties{"ActiveState": v(a), "Transient": v(obj == "/runtime"), "LoadState": v("loaded")}, nil
 	}
+	if kind == systemd+".Service" {
+		return properties{"User": v("alex")}, nil
+	}
 	return properties{
+		"Unit": v(strings.TrimPrefix(string(obj), "/") + ".service"),
 		"TimersCalendar": v([]struct {
 			Kind, Rule string
 			Next       uint64
@@ -129,8 +133,15 @@ func TestPrivateBus(t *testing.T) {
 	if err != nil || got.Partial || len(got.Items) != 2 || len(got.Upcoming) != 1 || got.Upcoming[0].Name != "runtime.timer" || got.Items[1].NextState != "na" || strings.Contains(string(b), "secret") || strings.Join(got.Items[1].Rules, ",") != "OnCalendar=daily,OnBootSec=1s" {
 		t.Fatalf("%s %v", b, err)
 	}
+	found := map[string]string{}
+	if _, err = inventoryBus(ctx, addr, func(timer, user string) { found[timer] = user }); err != nil || found["runtime.timer"] != "alex" || found["vendor.timer"] != "alex" {
+		t.Fatal(found, err)
+	}
 	if err = conn.Export(synthetic{failFiles: true}, "/org/freedesktop/systemd1", systemd+".Manager"); err != nil {
 		t.Fatal(err)
+	}
+	if _, err = inventoryBus(ctx, addr, func(string, string) {}); err == nil {
+		t.Fatal("missing unit files must block identity changes")
 	}
 	if partial, err := readBus(ctx, addr); err != nil || !partial.Partial || len(partial.Items) != 1 || partial.Items[0].Name != "runtime.timer" {
 		t.Fatal(partial, err)

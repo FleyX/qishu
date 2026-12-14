@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"qishu/internal/config"
 	"qishu/internal/database/schema"
+	"qishu/internal/modules/identities"
 	"qishu/internal/modules/tasks"
 )
 
@@ -28,22 +29,23 @@ var (
 )
 
 type Service struct {
-	snapshotTickets  map[string]snapshotGrant
-	snapshotActions  map[string]snapshotAction
-	sender           channelSender
-	TaskArchive      tasks.Archive
-	Protection       func(context.Context) (tasks.ProtectionEvidence, error)
-	notificationDays int
-	samplingMu       sync.Mutex
-	SwitchAccess     func(config.Config, string) error
-	trial            *accessTrial
-	closed           bool
-	scans            scanState
-	db               *sql.DB
-	policy           config.Config
-	now              func() time.Time
-	mu               sync.Mutex
-	failures         map[string]failure
+	IdentityOperation func(context.Context, identities.Frame) identities.Result
+	snapshotTickets   map[string]snapshotGrant
+	snapshotActions   map[string]snapshotAction
+	sender            channelSender
+	TaskArchive       tasks.Archive
+	Protection        func(context.Context) (tasks.ProtectionEvidence, error)
+	notificationDays  int
+	samplingMu        sync.Mutex
+	SwitchAccess      func(config.Config, string) error
+	trial             *accessTrial
+	closed            bool
+	scans             scanState
+	db                *sql.DB
+	policy            config.Config
+	now               func() time.Time
+	mu                sync.Mutex
+	failures          map[string]failure
 }
 type failure struct {
 	count int

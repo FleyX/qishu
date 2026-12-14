@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +34,21 @@ func native(ctx context.Context) (Inventory, error) {
 }
 
 func readBus(ctx context.Context, address string) (Inventory, error) {
+	return inventoryBus(ctx, address, nil)
+}
+
+// IdentityTimers 同时覆盖停用和外部定时器，只取实际服务运行身份。
+func IdentityTimers(ctx context.Context, name, uid string) ([]string, error) {
+	var timers []string
+	_, err := inventoryBus(ctx, "unix:path=/run/dbus/system_bus_socket", func(timer, user string) {
+		if user == name || user == uid {
+			timers = append(timers, timer)
+		}
+	})
+	slices.Sort(timers)
+	return timers, err
+}
+func inventoryBus(ctx context.Context, address string, identity func(string, string)) (Inventory, error) {
 	conn, err := dbus.Connect(address, dbus.WithContext(ctx))
 	if err != nil {
 		return Inventory{}, err
@@ -84,7 +100,35 @@ func readBus(ctx context.Context, address string) (Inventory, error) {
 		}
 		u := get("Unit")
 		timer := get("Timer")
+		if identity != nil {
+			if value[string](u, "LoadState") == "masked" {
+				continue
+			}
+			target := value[string](timer, "Unit")
+			if value[string](u, "LoadState") != "loaded" || target == "" || value[bool](u, "NeedDaemonReload") {
+				partial = true
+				continue
+			}
+			if !strings.HasSuffix(target, ".service") {
+				continue
+			}
+			if m.CallWithContext(ctx, manager+"LoadUnit", 0, target).Store(&obj) != nil {
+				partial = true
+				continue
+			}
+			service := get("Unit")
+			user, ok := get("Service")["User"].Value().(string)
+			if !ok || value[string](service, "LoadState") != "loaded" || value[bool](service, "NeedDaemonReload") {
+				partial = true
+				continue
+			}
+			identity(t.Name, user)
+			continue
+		}
 		apply(t, u, timer)
+	}
+	if identity != nil && partial {
+		return Inventory{}, errors.New("timer references unavailable")
 	}
 	return snapshot("native", rows, partial, time.Now().UnixMilli()), nil
 }

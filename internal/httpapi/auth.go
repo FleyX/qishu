@@ -16,6 +16,7 @@ import (
 	"qishu/internal/modules/auth"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/environment"
+	"qishu/internal/modules/identities"
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/tasks"
@@ -246,6 +247,35 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			default:
 				failure(w, 409, "dataset_"+out.Code)
 			}
+			return
+		case r.URL.Path == "/api/identities":
+			var q struct {
+				identities.Request
+				ID       *int   `json:"id"`
+				Password string `json:"password"`
+				Confirm  string `json:"confirmTarget"`
+			}
+			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 8192) {
+				authError(w, auth.Invalid)
+				return
+			}
+			if q.ID != nil {
+				if *q.ID == 0 {
+					authError(w, auth.Invalid)
+					return
+				}
+				q.Request.ID = *q.ID
+			}
+			out, err := s.Identities(ctx, token, source, q.Password, q.Confirm, q.Request)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			if out.Code == "unavailable" {
+				failure(w, 503, "unavailable")
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
 			return
 		case r.URL.Path == "/api/remotes":
 			var q struct {
@@ -771,6 +801,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/disks/check", handler)
 	r.Post("/api/zfs/replace", handler)
 	r.Post("/api/zfs/properties", handler)
+	r.Post("/api/identities", handler)
 	r.Post("/api/remotes", handler)
 	r.Post("/api/zfs/volumes", handler)
 	r.Post("/api/zfs/snapshots/restore", handler)

@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import { mount, flushPromises } from "@vue/test-utils";
+import { VueQueryPlugin } from "@tanstack/vue-query";
+import { it, expect, vi, afterEach } from "vitest";
+import { i18n } from "../../i18n";
+import Identities from "./Identities.vue";
+
+const original = i18n.global.locale.value;
+afterEach(() => {
+  vi.unstubAllGlobals();
+  i18n.global.locale.value = original;
+  document.documentElement.classList.remove("dark");
+});
+function page(admin: boolean, groups = false) {
+  return mount(Identities, {
+    props: { admin, groups },
+    global: {
+      plugins: [i18n, VueQueryPlugin],
+      stubs: { ElDialog: { template: "<div><slot/></div>" }, ElSelect: true },
+    },
+  });
+}
+const user = {
+  name: "alex",
+  id: 1001,
+  gid: 1001,
+  primary: "family",
+  extra: ["photos"],
+  directory: "/home/alex",
+  shell: "/bin/bash",
+};
+it.each(["zh-CN", "en"] as const)(
+  "reviews changes and clears the form on revocation (%s)",
+  async (locale) => {
+    i18n.global.locale.value = locale;
+    document.documentElement.classList.toggle("dark", locale === "en");
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit) => {
+        if (path === "/api/csrf")
+          return Response.json({ data: { csrf: "token" } });
+        const q = JSON.parse(String(init.body));
+        calls.push(q);
+        const data =
+          q.action === "list"
+            ? {
+                code: "ok",
+                users: [user],
+                groups: [{ name: "family", id: 1001, members: [] }],
+              }
+            : q.ticket
+              ? { code: "partial", applied: ["primary"], missing: ["extra"] }
+              : {
+                  code: "preview",
+                  ticket: "test",
+                  id: 1001,
+                  tasks: ["demo.timer"],
+                  previous: "family",
+                  previousExtra: ["photos"],
+                };
+        return Response.json({ data });
+      }),
+    );
+    const p = page(true);
+    await flushPromises();
+    expect(p.text()).toContain("/home/alex");
+    await p.get("tbody button").trigger("click");
+    await p.get("form").trigger("submit");
+    await flushPromises();
+    expect(p.text()).toContain("demo.timer");
+    const inputs = p.findAll("form input");
+    await inputs[1]!.setValue("synthetic");
+    await p.get("form").trigger("submit");
+    expect(calls).toHaveLength(2);
+    await inputs[0]!.setValue("alex");
+    await p.get("form").trigger("submit");
+    await flushPromises();
+    expect(calls[2]).toMatchObject({
+      ticket: "test",
+      confirmTarget: "alex",
+      password: "synthetic",
+    });
+    expect(p.get('[role="status"]').text()).toContain(
+      i18n.global.t("li_partial"),
+    );
+    await p.get("tbody button").trigger("click");
+    await p.setProps({ admin: false });
+    await flushPromises();
+    expect(p.find("form").exists()).toBe(false);
+    expect(p.find("tbody button").exists()).toBe(false);
+    expect(p.text()).not.toContain("/home/alex");
+    await p.setProps({ groups: true });
+    expect(p.text()).toContain("alex");
+    p.unmount();
+  },
+);
+it("distinguishes loading, forbidden and an empty response", async () => {
+  let denied = true;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) =>
+      path === "/api/csrf"
+        ? Response.json({ data: { csrf: "token" } })
+        : denied
+          ? Response.json({ error: { code: "forbidden" } }, { status: 403 })
+          : Response.json({ data: { code: "ok", users: [], groups: [] } }),
+    ),
+  );
+  const p = page(false);
+  expect(p.text()).toContain(i18n.global.t("li_loading"));
+  await flushPromises();
+  expect(p.get('[role="alert"]').text()).toContain(i18n.global.t("forbidden"));
+  denied = false;
+  await p.get("button").trigger("click");
+  await flushPromises();
+  expect(p.text()).toContain(i18n.global.t("li_empty"));
+  p.unmount();
+});

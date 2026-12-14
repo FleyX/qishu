@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"qishu/internal/modules/disks"
+	"qishu/internal/modules/identities"
 	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
@@ -86,7 +87,12 @@ func Remote(ctx context.Context, q remotes.Request, owner string) remotes.Result
 	return exchange(ctx, taskFrame{Remote: &remoteFrame{owner, q}}, remotes.Result{Code: "unavailable"}, q.Confirmed, func(r *remotes.Result) *string { return &r.Code })
 }
 
+func Identities(ctx context.Context, f identities.Frame) identities.Result {
+	return exchange(ctx, taskFrame{Identity: &f}, identities.Result{Code: "unavailable"}, f.Query.Ticket != "", func(r *identities.Result) *string { return &r.Code })
+}
+
 type taskFrame struct {
+	Identity    *identities.Frame   `json:"identity,omitempty"`
 	Remote      *remoteFrame        `json:"remote,omitempty"`
 	Replacement *replacementFrame   `json:"replacement,omitempty"`
 	Volume      *volumeFrame        `json:"volume,omitempty"`

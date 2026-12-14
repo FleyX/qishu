@@ -32,6 +32,76 @@ paths:
                       code: &errorCode
                         type: string
                         enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable, confirmation_required, last_admin, account_conflict, settings_conflict, settings_readonly, settings_recovery, cannot_cancel, scan_busy, editor_invalid, editor_policy, editor_calendar, editor_expired, editor_identity, editor_reference, editor_script, editor_service_changed, editor_timer_changed, editor_script_changed, editor_conflict, editor_unsafe, editor_unknown, editor_removed, editor_restored, editor_unavailable, editor_peer_identity, editor_peer_denied, editor_peer_unavailable]
+  /api/identities:
+    post:
+      description: USER-001 本地身份清单、变更预览与提交
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [list, user, group, membership] }
+                name: { type: string }
+                id: { type: integer, minimum: 1000, maximum: 60000 }
+                primary: { type: string }
+                extra: &identityNames
+                  type: array
+                  items: { type: string }
+                login: { type: boolean }
+                home: { type: boolean }
+                ticket: { type: string }
+                confirmTarget: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: 清单、预览或逐项核实结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [ok, preview, conflict, protected, occupied, homeExists, unavailable, unknown, partial, failed] }
+                      users:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, id, gid, primary, extra]
+                          properties:
+                            name: { type: string }
+                            id: { type: integer }
+                            gid: { type: integer }
+                            primary: { type: string }
+                            extra: *identityNames
+                            reason: { type: string }
+                            shell: { type: string }
+                            directory: { type: string }
+                      groups:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, id, members]
+                          properties:
+                            name: { type: string }
+                            id: { type: integer }
+                            members: *identityNames
+                            reason: { type: string }
+                      ticket: { type: string }
+                      id: { type: integer }
+                      reuse: { type: boolean }
+                      tasks: *identityNames
+                      previous: { type: string }
+                      previousExtra: *identityNames
+                      applied: *identityNames
+                      missing: *identityNames
+        default: *error
   /api/tasks:
     get:
       security: &session [{ cookie: [] }]

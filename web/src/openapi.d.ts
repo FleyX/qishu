@@ -58,6 +58,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description USER-001 本地身份清单、变更预览与提交 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "list" | "user" | "group" | "membership";
+                        name?: string;
+                        id?: number;
+                        primary?: string;
+                        extra?: string[];
+                        login?: boolean;
+                        home?: boolean;
+                        ticket?: string;
+                        confirmTarget?: string;
+                        password?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 清单、预览或逐项核实结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                code: "ok" | "preview" | "conflict" | "protected" | "occupied" | "homeExists" | "unavailable" | "unknown" | "partial" | "failed";
+                                users?: {
+                                    name: string;
+                                    id: number;
+                                    gid: number;
+                                    primary: string;
+                                    extra: string[];
+                                    reason?: string;
+                                    shell?: string;
+                                    directory?: string;
+                                }[];
+                                groups?: {
+                                    name: string;
+                                    id: number;
+                                    members: string[];
+                                    reason?: string;
+                                }[];
+                                ticket?: string;
+                                id?: number;
+                                reuse?: boolean;
+                                tasks?: string[];
+                                previous?: string;
+                                previousExtra?: string[];
+                                applied?: string[];
+                                missing?: string[];
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks": {
         parameters: {
             query?: never;

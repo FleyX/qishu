@@ -41,6 +41,11 @@ const router = createRouter({
       component: () => import("./features/zfs/Datasets.vue"),
     },
     { path: "/zfs/pools", component: () => import("./features/zfs/Pools.vue") },
+    ...["users", "groups"].map((kind) => ({
+      path: "/linux/" + kind,
+      props: { groups: kind === "groups" },
+      component: () => import("./features/identities/Identities.vue"),
+    })),
     { path: "/disks", component: () => import("./features/disks/Disks.vue") },
     { path: "/tasks", component: () => import("./features/tasks/Tasks.vue") },
     {

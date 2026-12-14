@@ -12,6 +12,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"qishu/internal/modules/disks"
+	"qishu/internal/modules/identities"
 	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
@@ -144,7 +145,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	}
 	// 多类操作共享一帧，先排除混合请求，避免按分支顺序静默忽略其余操作。
 	count := 0
-	for _, present := range []bool{f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
+	for _, present := range []bool{f.Identity != nil, f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
 		if present {
 			count++
 		}
@@ -153,6 +154,8 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 		return taskFrame{}, false
 	}
 	switch {
+	case f.Identity != nil:
+		return f, f.Identity.Valid()
 	case f.Remote != nil:
 		return f, len(f.Remote.Owner) == 64 && f.Remote.Query.Valid()
 	case f.Replacement != nil:
@@ -180,6 +183,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 
 var snapshotGrants zfs.SnapshotGrants
 var deleteGrants zfs.DeleteGrants
+var identityManager = identities.Native()
 var remoteManager = remotes.Native()
 var volumes zfs.VolumeManager
 
@@ -200,7 +204,9 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	defer cancel()
 	c.SetDeadline(time.Now().Add(35 * time.Second))
 	var result any
-	if d := frame.Remote; d != nil {
+	if d := frame.Identity; d != nil {
+		result = identityManager.Apply(ctx, *d)
+	} else if d := frame.Remote; d != nil {
 		result = remoteManager.Apply(ctx, d.Owner, d.Query)
 	} else if d := frame.Replacement; d != nil {
 		result = runDevice(ctx, diskSlot, func() zfs.ReplacementReport { return d.apply(ctx, zfs.Replace) }, zfs.ReplacementReport{Code: "unavailable"}, zfs.ReplacementReport{Code: "unknown"})
