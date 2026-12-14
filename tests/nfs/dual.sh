@@ -58,7 +58,8 @@ test "$(cat /srv/data/after-nfs)" = after
 /demo exportDelete
 verify
 /demo exportCreate
-/demo shareCreate
+/demo smbRestore
+verify
 /demo exportDelete
 verify
 smb 'get nfs /run/read2; put /run/sample after-smb'

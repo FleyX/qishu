@@ -94,12 +94,13 @@ func Identities(ctx context.Context, f identities.Frame) identities.Result {
 }
 
 type shareFrame struct {
-	Owner string         `json:"owner"`
-	Query shares.Request `json:"query"`
+	Private string         `json:"private,omitempty"`
+	Owner   string         `json:"owner"`
+	Query   shares.Request `json:"query"`
 }
 
-func Share(ctx context.Context, q shares.Request, owner string) shares.Result {
-	return exchange(ctx, taskFrame{Share: &shareFrame{owner, q}}, shares.Result{Code: "unavailable"}, q.Confirmed, func(r *shares.Result) *string { return &r.Code })
+func Share(ctx context.Context, q shares.Request, private, owner string) shares.Result {
+	return exchange(ctx, taskFrame{Share: &shareFrame{private, owner, q}}, shares.Result{Code: "unavailable"}, q.Confirmed, func(r *shares.Result) *string { return &r.Code })
 }
 
 func Directories(ctx context.Context, f directories.Frame) directories.Result {

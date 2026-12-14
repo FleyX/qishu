@@ -2160,7 +2160,8 @@ paths:
               additionalProperties: false
               required: [action]
               properties:
-                action: { type: string, enum: [preview, smb, nfs, shareCreate, shareUpdate, shareDelete, exportCreate, exportUpdate, exportDelete] }
+                action: { type: string, enum: [preview, smb, nfs, shareCreate, shareUpdate, shareDelete, exportCreate, exportUpdate, exportDelete, smbHistory, nfsHistory, smbRestore, nfsRestore] }
+                version: { type: string, pattern: '^[1-9][0-9]{0,11}$' }
                 share:
                   type: object
                   additionalProperties: false
@@ -2221,6 +2222,17 @@ paths:
                     properties:
                       code: { type: string, enum: [preview, ok, conflict, invalid, failed, restored, unknown] }
                       ticket: { type: string }
+                      versions:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, at]
+                          properties:
+                            id: { type: string }
+                            at: { type: integer, format: int64 }
+                      before: { type: string }
+                      after: { type: string }
+                      configState: { type: string, enum: [previous, applied] }
                       shareRevision: { type: string }
                       shadowCheck:
                         type: object
@@ -2248,6 +2260,7 @@ paths:
                           required: [address, state]
                           properties:
                             address: { type: string }
+                            path: { type: string }
                             state: { type: string, enum: [previous, applied, unknown] }
                       smb: &shareStatus
                         type: object

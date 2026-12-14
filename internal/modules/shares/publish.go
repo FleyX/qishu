@@ -9,14 +9,18 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"time"
 )
 
 type ExportCheck struct {
+	Path    string `json:"path,omitempty"`
 	Address string `json:"address"`
 	State   string `json:"state"`
 }
 type exportPlan struct {
+	history       archive
+	list          []Export
 	current       snapshot
 	next          string
 	before, after exportRules
@@ -55,23 +59,51 @@ func (m *Manager) planExport(ctx context.Context, q Request) (exportPlan, bool) 
 	if _, err := os.Lstat(m.path(NFS + ".previous")); !os.IsNotExist(err) {
 		return plan, false
 	}
-	if v.ExportRevision != x.Version || v.export.Gid != m.uid || v.export.Mode != 0644 {
+	if v.ExportRevision == "" || v.export.Gid != m.uid || v.export.Mode != 0644 {
 		return plan, false
 	}
-	list := slices.Clone(v.Exports)
-	index := slices.IndexFunc(list, func(item Export) bool { return item.Path == x.Path })
-	if (index < 0) != (q.Action == "exportCreate") {
+	a, ok := m.history(m.path(NFS))
+	if !ok {
 		return plan, false
 	}
-	switch q.Action {
-	case "exportCreate":
-		list = append(list, x.Export)
-	case "exportUpdate":
-		list[index] = x.Export
-	case "exportDelete":
-		list = slices.Delete(list, index, index+1)
+	plan.history = a
+	if q.Action == "nfsHistory" {
+		return plan, true
 	}
+	var list []Export
+	if q.restore() {
+		list, ok = parseManaged(a.selected(q.Version).Data)
+		if !ok {
+			return plan, false
+		}
+		for _, e := range list {
+			if !q.permitted(e.Path) {
+				return plan, false
+			}
+		}
+	} else {
+		if v.ExportRevision != x.Version {
+			return plan, false
+		}
+		list = slices.Clone(v.Exports)
+		index := slices.IndexFunc(list, func(item Export) bool { return item.Path == x.Path })
+		if (index < 0) != (q.Action == "exportCreate") {
+			return plan, false
+		}
+		switch q.Action {
+		case "exportCreate":
+			list = append(list, x.Export)
+		case "exportUpdate":
+			list[index] = x.Export
+		case "exportDelete":
+			list = slices.Delete(list, index, index+1)
+		}
+	}
+	plan.list = list
 	plan.next = renderExports(list)
+	if q.restore() && plan.next == v.export.Data {
+		return plan, true
+	}
 	var candidate snapshot
 	if plan.next == v.export.Data || !candidate.parseNFS(v.external+plan.next) || len(list) > 64 {
 		return plan, false
@@ -89,7 +121,10 @@ func (m *Manager) planExport(ctx context.Context, q Request) (exportPlan, bool) 
 	if !ok || !plan.after.disjoint() {
 		return plan, false
 	}
-	paths := map[string]bool{x.Path: true}
+	paths := map[string]bool{}
+	for _, e := range list {
+		paths[e.Path] = true
+	}
 	for _, e := range v.Exports {
 		paths[e.Path] = true
 	}
@@ -118,14 +153,30 @@ func (m *Manager) changeNFS(ctx context.Context, owner string, q Request) Result
 	if !ok || ctx.Err() != nil {
 		return conflict
 	}
-	base := sha256.Sum256([]byte(fmt.Sprintf("nfs %s %#v %s %x", q.Action, *q.Export, plan.proof, plan.current.baseline())))
+	if q.Action == "nfsHistory" {
+		return plan.history.list()
+	}
+	response := Result{Code: "preview", View: &plan.current.View}
+	path := ""
+	if q.restore() {
+		response = difference(exportBlocks(plan.current.Exports), exportBlocks(plan.list))
+		if response.Before == "" && response.After == "" {
+			if q.Confirmed {
+				return conflict
+			}
+			return response
+		}
+	} else {
+		path = q.Export.Path
+	}
+	base := sha256.Sum256([]byte(fmt.Sprintf("nfs %q %q %q %q %x %q %q %x", q.Action, path, q.Version, q.Private, plan.current.baseline(), plan.next, plan.proof, plan.history.revision())))
 	if !q.Confirmed {
-		return m.issue(owner, base, Result{Code: "preview", View: &plan.current.View})
+		return m.issue(owner, base, response)
 	}
 	if g.baseline != base || !time.Now().Before(g.expires) {
 		return conflict
 	}
-	return m.publish(ctx, plan, q.Export.Path, g.expires)
+	return m.publish(ctx, plan, path, g.expires)
 }
 
 // 仅允许观察到原授权或本次候选的组合。第三方改动和缺失的外部规则都阻断自动恢复。
@@ -144,16 +195,21 @@ func (p exportPlan) attributable(live exportRules) bool {
 }
 func (p exportPlan) report(code, path string, live exportRules) Result {
 	r := Result{Code: code}
-	addresses := map[string]bool{}
+	addresses := map[exportKey]bool{}
 	for _, rules := range []exportRules{p.before, p.after} {
 		for k := range rules {
-			if k.Path == path {
-				addresses[k.Address] = true
+			if k.Path == path || path == "" && p.before[k] != p.after[k] {
+				addresses[k] = true
 			}
 		}
 	}
-	for _, addr := range slices.Sorted(maps.Keys(addresses)) {
-		k := exportKey{path, addr}
+	keys := slices.SortedFunc(maps.Keys(addresses), func(a, b exportKey) int {
+		if a.Path != b.Path {
+			return strings.Compare(a.Path, b.Path)
+		}
+		return strings.Compare(a.Address, b.Address)
+	})
+	for _, k := range keys {
 		state := "unknown"
 		if live != nil {
 			switch live[k] {
@@ -163,7 +219,7 @@ func (p exportPlan) report(code, path string, live exportRules) Result {
 				state = "previous"
 			}
 		}
-		r.Checks = append(r.Checks, ExportCheck{addr, state})
+		r.Checks = append(r.Checks, ExportCheck{k.Path, k.Address, state})
 	}
 	return r
 }
@@ -184,7 +240,7 @@ func (m *Manager) publish(ctx context.Context, p exportPlan, path string, expire
 	}
 	read := func(ctx context.Context, want, other file) (exportRules, bool) {
 		v := m.exportState(ctx)
-		if v.NFS.Service != "active" || m.pathProof(ctx, p.paths) != p.proof || ctx.Err() != nil {
+		if !m.unchanged(filePath, p.history) || v.NFS.Service != "active" || m.pathProof(ctx, p.paths) != p.proof || ctx.Err() != nil {
 			return nil, false
 		}
 		live, ok := effective(v.exports, true)
@@ -210,7 +266,7 @@ func (m *Manager) publish(ctx context.Context, p exportPlan, path string, expire
 		return unknown()
 	}
 	if err == nil && maps.Equal(live, p.after) {
-		if !m.remove(backup, old) {
+		if !m.savePrevious(filePath, p.history, old) || !m.matches(filePath, next) || !m.remove(backup, old) {
 			return p.report("unknown", path, live)
 		}
 		return p.report("ok", path, live)

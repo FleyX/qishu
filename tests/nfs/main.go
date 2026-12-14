@@ -37,7 +37,26 @@ func main() {
 			q.Export.Clients = append(q.Export.Clients, shares.Client{Address: "192.0.2.9", Writable: true, NoRootSquash: true, Async: true})
 		}
 	}
+	if q.Action == "nfsRestore" || q.Action == "smbRestore" {
+		q.Export = nil
+		protocol, count := "nfs", 3
+		if q.Action == "smbRestore" {
+			protocol, count = "smb", 2
+		}
+		history := m.Apply(ctx, owner, shares.Request{Action: protocol + "History"})
+		if len(history.Versions) != count || history.Versions[0].ID != fmt.Sprint(count) {
+			os.Exit(1)
+		}
+		q.Version = history.Versions[0].ID
+		target = q.Version
+	}
 	r := m.Apply(ctx, owner, q)
+	if q.Action == "smbRestore" && (r.Before != "" || !strings.Contains(r.After, "write list = alice")) {
+		os.Exit(1)
+	}
+	if q.Action == "nfsRestore" && (r.Before != "" || !strings.Contains(r.After, "192.0.2.9(rw,async,no_root_squash")) {
+		os.Exit(1)
+	}
 	fmt.Println(q.Action, r.Code)
 	if r.Code != "preview" {
 		os.Exit(1)

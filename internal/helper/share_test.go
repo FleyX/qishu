@@ -12,7 +12,7 @@ import (
 func TestShareFrame(t *testing.T) {
 	now := time.Now()
 	hash := strings.Repeat("a", 64)
-	f := taskFrame{Share: &shareFrame{hash, shares.Request{Action: "smb", Confirmed: true, Ticket: hash, ConfirmTarget: shares.SMB}}, Deadline: now.Add(time.Second)}
+	f := taskFrame{Share: &shareFrame{"/var/lib/qishu", hash, shares.Request{Action: "smb", Confirmed: true, Ticket: hash, ConfirmTarget: shares.SMB}}, Deadline: now.Add(time.Second)}
 	check := func(want bool) {
 		t.Helper()
 		data, err := json.Marshal(f)
@@ -61,6 +61,20 @@ func TestShareFrame(t *testing.T) {
 	check(false)
 	f.Share.Query.Export = nil
 	check(true)
+	for _, proto := range []string{"smb", "nfs"} {
+		f.Share.Query = shares.Request{Action: proto + "History"}
+		check(true)
+		f.Share.Query.Share = smb.Share
+		check(false)
+		f.Share.Query = shares.Request{Action: proto + "Restore", Version: "1", Confirmed: true, Ticket: hash, ConfirmTarget: "1"}
+		check(true)
+		f.Share.Query.ConfirmTarget = "2"
+		check(false)
+		f.Share.Query.Version = "2"
+		f.Share.Private = ""
+		check(false)
+		f.Share.Private = "/var/lib/qishu"
+	}
 	f.Deadline = now
 	check(false)
 }

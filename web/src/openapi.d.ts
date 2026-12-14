@@ -4615,7 +4615,8 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "preview" | "smb" | "nfs" | "shareCreate" | "shareUpdate" | "shareDelete" | "exportCreate" | "exportUpdate" | "exportDelete";
+                        action: "preview" | "smb" | "nfs" | "shareCreate" | "shareUpdate" | "shareDelete" | "exportCreate" | "exportUpdate" | "exportDelete" | "smbHistory" | "nfsHistory" | "smbRestore" | "nfsRestore";
+                        version?: string;
                         share?: {
                             revision: string;
                             value: {
@@ -4664,6 +4665,15 @@ export interface paths {
                                 /** @enum {string} */
                                 code: "preview" | "ok" | "conflict" | "invalid" | "failed" | "restored" | "unknown";
                                 ticket?: string;
+                                versions?: {
+                                    id: string;
+                                    /** Format: int64 */
+                                    at: number;
+                                }[];
+                                before?: string;
+                                after?: string;
+                                /** @enum {string} */
+                                configState?: "previous" | "applied";
                                 shareRevision?: string;
                                 shadowCheck?: {
                                     /** @enum {string} */
@@ -4700,6 +4710,7 @@ export interface paths {
                                 }[];
                                 checks?: {
                                     address: string;
+                                    path?: string;
                                     /** @enum {string} */
                                     state: "previous" | "applied" | "unknown";
                                 }[];

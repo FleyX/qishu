@@ -16,6 +16,8 @@ import (
 )
 
 type Request struct {
+	Version       string        `json:"version,omitempty"`
+	Private       string        `json:"-"`
 	Export        *ExportChange `json:"export,omitempty"`
 	Share         *ShareChange  `json:"share,omitempty"`
 	Action        string        `json:"action"`
@@ -25,6 +27,9 @@ type Request struct {
 }
 
 func (r Request) Valid() bool {
+	if r.Version != "" || r.restore() || r.Action == "smbHistory" || r.Action == "nfsHistory" {
+		return r.validHistory()
+	}
 	if r.Export != nil {
 		return r.Share == nil && r.validExport()
 	}
@@ -39,8 +44,12 @@ func (r Request) Valid() bool {
 }
 
 type Result struct {
-	Checks      []ExportCheck `json:"checks,omitempty"`
 	ShadowCheck *ShadowCheck  `json:"shadowCheck,omitempty"`
+	ConfigState string        `json:"configState,omitempty"`
+	Versions    []Version     `json:"versions,omitempty"`
+	Before      string        `json:"before,omitempty"`
+	After       string        `json:"after,omitempty"`
+	Checks      []ExportCheck `json:"checks,omitempty"`
 	Code        string        `json:"code"`
 	Ticket      string        `json:"ticket,omitempty"`
 	*View
@@ -70,10 +79,10 @@ func (m *Manager) Apply(ctx context.Context, owner string, q Request) Result {
 	if _, err := hex.DecodeString(owner); err != nil || len(owner) != 64 || !q.Valid() || ctx.Err() != nil {
 		return Result{Code: "invalid"}
 	}
-	if q.Export != nil {
+	if q.Export != nil || q.Action == "nfsHistory" || q.Action == "nfsRestore" {
 		return m.changeNFS(ctx, owner, q)
 	}
-	if q.Share != nil {
+	if q.Share != nil || q.Action == "smbHistory" || q.Action == "smbRestore" {
 		return m.changeSMB(ctx, owner, q)
 	}
 	if !q.Confirmed {

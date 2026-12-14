@@ -161,7 +161,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	case f.Identity != nil:
 		return f, f.Identity.Valid()
 	case f.Share != nil:
-		return f, len(f.Share.Owner) == 64 && f.Share.Query.Valid()
+		return f, len(f.Share.Owner) == 64 && f.Share.Query.Valid() && (f.Share.Query.Version == "" || filepath.IsAbs(f.Share.Private) && filepath.Clean(f.Share.Private) == f.Share.Private)
 	case f.Remote != nil:
 		return f, len(f.Remote.Owner) == 64 && f.Remote.Query.Valid()
 	case f.Replacement != nil:
@@ -222,7 +222,13 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	} else if d := frame.Identity; d != nil {
 		result = identityManager.Apply(ctx, *d)
 	} else if d := frame.Share; d != nil {
-		result = runDevice(ctx, diskSlot, func() shares.Result { return shareManager.Apply(ctx, d.Owner, d.Query) }, shares.Result{Code: "unavailable"}, shares.Result{Code: "unknown"})
+		result = runDevice(ctx, diskSlot, func() shares.Result {
+			q := d.Query
+			if q.Version != "" {
+				q.Private = d.Private
+			}
+			return shareManager.Apply(ctx, d.Owner, q)
+		}, shares.Result{Code: "unavailable"}, shares.Result{Code: "unknown"})
 	} else if d := frame.Remote; d != nil {
 		result = remoteManager.Apply(ctx, d.Owner, d.Query)
 	} else if d := frame.Replacement; d != nil {

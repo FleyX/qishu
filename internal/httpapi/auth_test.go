@@ -286,6 +286,18 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	for _, path := range []string{dir, filepath.Dir(dir), filepath.Join(dir, "sub")} {
 		call("shares", strings.Replace(managedSMB, "/srv/mybooks", path, 1)+"}", 403, "forbidden")
 	}
+	for _, proto := range []string{"smb", "nfs"} {
+		list := `{"action":"` + proto + `History"}`
+		preview := `{"action":"` + proto + `Restore","version":"314159"`
+		confirm := preview + `,"confirmed":true,"ticket":"` + strings.Repeat("6c", 32) + `","confirmTarget":"314159"`
+		call("shares", list, 503, "unavailable")
+		call("shares", preview+"}", 503, "unavailable")
+		call("shares", confirm+"}", 400, "confirmation_required")
+		call("shares", confirm+`,"password":"synthetic-secret"}`, 503, "unavailable")
+		if log := call("audit", "", 200, proto+"Restore"); strings.Contains(log, "314159") || strings.Contains(log, strings.Repeat("6c", 32)) || strings.Contains(log, "synthetic-secret") {
+			t.Fatal("unsafe history audit")
+		}
+	}
 	call("shares", managedSMB+"}", 503, "unavailable")
 	managedSMB += `,"confirmed":true,"ticket":"` + strings.Repeat("6b", 32) + `","confirmTarget":"privateBooks"`
 	call("shares", managedSMB+"}", 400, "confirmation_required")
@@ -471,6 +483,14 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	ownerToken, ownerCSRF := token, csrf
 	login("guest", "replacement")
 	guestToken, guestCSRF := token, csrf
+	for _, proto := range []string{"smb", "nfs"} {
+		list := `{"action":"` + proto + `History"}`
+		preview := `{"action":"` + proto + `Restore","version":"314159"`
+		confirm := preview + `,"confirmed":true,"ticket":"` + strings.Repeat("6c", 32) + `","confirmTarget":"314159"`
+		call("shares", list, 403, "forbidden")
+		call("shares", preview+"}", 403, "forbidden")
+		call("shares", confirm+`,"password":"reader-secret"}`, 403, "forbidden")
+	}
 	const history = "tasks/history?timer=test.timer"
 	const logs = "tasks/logs?timer=test.timer&id=11111111111111111111111111111111"
 	revoke := false
@@ -535,6 +555,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("identities", identity+`,"confirmTarget":"family","password":"synthetic-private"}`, 403, "forbidden")
 	call("identities", `{"action":"user","name":"guest","primary":"family"}`, 403, "forbidden")
 	call("remotes", transfer+"}", 403, "forbidden")
+
 	call("shares", managedSMB+`,"password":"reader-secret"}`, 403, "forbidden")
 	call("shares", `{"action":"preview"}`, 403, "forbidden")
 	call("shares", export+`,"password":"synthetic-secret"}`, 403, "forbidden")

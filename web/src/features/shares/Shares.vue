@@ -11,6 +11,7 @@ import { write, message } from "../auth/session";
 import type { paths } from "../../openapi";
 import SmbShares from "./SmbShares.vue";
 import Directories from "./Directories.vue";
+import ShareHistory from "./ShareHistory.vue";
 import Exports from "./Exports.vue";
 import { messages } from "./messages";
 type Post = paths["/api/shares"]["post"];
@@ -229,6 +230,11 @@ async function apply() {
     <Exports
       v-if="data && !error"
       :data="data"
+      :disabled="busy || isFetching"
+      @refresh="refetch()"
+    />
+    <ShareHistory
+      v-if="data && !error"
       :disabled="busy || isFetching"
       @refresh="refetch()"
     />

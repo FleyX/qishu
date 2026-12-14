@@ -32,7 +32,7 @@ func (s *Service) Share(ctx context.Context, token, source, password string, q s
 	if q.Confirmed {
 		e.action = "shareOnboard"
 		e.target = q.ConfirmTarget
-		if q.Share != nil || q.Export != nil {
+		if q.Share != nil || q.Export != nil || q.Version != "" {
 			e.action = q.Action
 			e.target = fmt.Sprintf("%x", sha256.Sum256([]byte(q.ConfirmTarget)))[:16]
 		}
@@ -70,7 +70,7 @@ func (s *Service) Share(ctx context.Context, token, source, password string, q s
 	if _, err = s.Observe(ctx, token, true); err != nil {
 		return out, err
 	}
-	out = helper.Share(ctx, q, fmt.Sprintf("%x", sha256.Sum256([]byte("share:"+token))))
+	out = helper.Share(ctx, q, private, fmt.Sprintf("%x", sha256.Sum256([]byte("share:"+token))))
 	if q.Confirmed {
 		result := "failed"
 		if out.Code == "ok" {

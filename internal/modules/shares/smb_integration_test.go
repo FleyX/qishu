@@ -116,6 +116,22 @@ func TestSMBIsolated(t *testing.T) {
 	change("shareDelete")
 	client("alice", "books", "ls", "NT_STATUS_BAD_NETWORK_NAME")
 	read("alice", "archive")
+	history := apply(shares.Request{Action: "smbHistory"}, "preview")
+	if len(history.Versions) != 4 {
+		t.Fatal("missing history")
+	}
+	q := shares.Request{Action: "smbRestore", Version: history.Versions[2].ID}
+	r := apply(q, "preview")
+	if r.Before != "" || !strings.Contains(r.After, "write list = +team") {
+		t.Fatal("missing diff")
+	}
+	q.Ticket, q.Confirmed, q.ConfirmTarget = r.Ticket, true, q.Version
+	apply(q, "ok")
+	read("alice", "books")
+	client("alice", "books", "put /srv/archive/sample denied", "NT_STATUS_ACCESS_DENIED")
+	client("bob", "books", "put /srv/archive/sample restored", "")
+	client("eve", "books", "ls", "NT_STATUS_ACCESS_DENIED")
+	check("restored", 0640)
 	check("saved", 0640)
 	if _, err := os.Stat("/srv/data/denied"); !os.IsNotExist(err) {
 		t.Fatal("unexpected write")

@@ -73,6 +73,8 @@ exportfs -ra
 exportfs -s
 /demo exportCreate
 /demo exportUpdate
+/demo exportDelete
+/demo nfsRestore
 exportfs -s
 for i in 2 4 8 9; do
 /usr/sbin/ip netns add c$i

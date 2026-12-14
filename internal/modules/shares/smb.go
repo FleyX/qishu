@@ -247,43 +247,82 @@ func (m *Manager) changeSMB(ctx context.Context, owner string, q Request) Result
 		delete(m.grants, q.Ticket)
 	}
 	v := m.observe(ctx)
-	if v.SMB.State != "managed" || v.SMB.Service != "active" || v.ShareRevision != q.Share.Revision || v.managed.Mode != 0644 || v.managed.Gid != m.uid {
+	if v.SMB.State != "managed" || v.SMB.Service != "active" || v.managed.Mode != 0644 || v.managed.Gid != m.uid {
 		return conflict
 	}
-	next, ok := v.plan(q)
+	path := m.path(smbFile)
+	a, ok := m.history(path)
 	if !ok {
 		return conflict
+	}
+	if q.Action == "smbHistory" {
+		return a.list()
+	}
+	var next []Share
+	response := Result{Code: "preview", View: &v.View}
+	if q.restore() {
+		target := snapshot{managed: a.selected(q.Version)}
+		target.SMB.Entries = v.SMB.Entries
+		if !target.loadShares() {
+			return conflict
+		}
+		next = target.Shares
+		for _, s := range next {
+			if !q.permitted(s.Path) {
+				return conflict
+			}
+		}
+		response = difference(smbBlocks(v.Shares), smbBlocks(next))
+		if response.Before == "" && response.After == "" {
+			if q.Confirmed {
+				return conflict
+			}
+			return response
+		}
+	} else {
+		if v.ShareRevision != q.Share.Revision {
+			return conflict
+		}
+		next, ok = v.plan(q)
+		if !ok {
+			return conflict
+		}
 	}
 	all := slices.Concat(v.Shares, next)
 	proof, ok := m.proof(ctx, all)
 	if !ok || ctx.Err() != nil {
 		return conflict
 	}
-	var check *ShadowCheck
-	var shadowProof string
-	target := q.Share.Value
-	if target.Shadow != "" && q.Action != "shareDelete" {
+	// 恢复覆盖整份受管配置，逐一核对已有格式。普通编辑只探测指定目标，保留原请求以区分自动探测和显式格式。
+	type shadowEvidence struct {
+		Target   Share
+		Check    ShadowCheck
+		Evidence string
+	}
+	var shadows []shadowEvidence
+	for i, target := range next {
+		if target.Shadow == "" || !q.restore() && (q.Action == "shareDelete" || target.Name != q.Share.Value.Name) {
+			continue
+		}
 		if m.shadowProbe == nil {
 			return conflict
 		}
 		report, evidence := m.shadowProbe(ctx, target)
-		if report.State != "ready" || ctx.Err() != nil {
-			if q.Confirmed {
+		if report.State != "ready" || report.Count <= 0 || report.Format == "" || report.Format == "detect" || !shadowName.MatchString(report.Format) || evidence == "" || ctx.Err() != nil || target.Shadow != "detect" && target.Shadow != report.Format {
+			if q.Confirmed || q.restore() {
 				return conflict
 			}
 			return Result{Code: "invalid", ShadowCheck: &report}
 		}
-		check = &report
-		shadowProof = evidence
-		for i := range next {
-			if next[i].Name == target.Name {
-				next[i].Shadow = report.Format
-			}
+		shadows = append(shadows, shadowEvidence{target, report, evidence})
+		next[i].Shadow = report.Format
+		if !q.restore() {
+			response.ShadowCheck = &report
 		}
 	}
-	baseline := sha256.Sum256([]byte(fmt.Sprintf("%x%q%#v%q", v.baseline(), q.Action, *q.Share, proof+"|"+shadowProof)))
+	baseline := sha256.Sum256([]byte(fmt.Sprintf("%x%q%#v%#v%#v%q%q%q%x", v.baseline(), q.Action, q.Share, next, shadows, proof, q.Version, q.Private, a.revision())))
 	if !q.Confirmed {
-		return m.issue(owner, baseline, Result{Code: "preview", View: &v.View, ShadowCheck: check})
+		return m.issue(owner, baseline, response)
 	}
 	if baseline != g.baseline || !time.Now().Before(g.expires) {
 		return conflict
@@ -293,15 +332,28 @@ func (m *Manager) changeSMB(ctx context.Context, owner string, q Request) Result
 		if !ok || got != proof {
 			return false
 		}
-		if check == nil {
-			return true
+		for _, shadow := range shadows {
+			report, evidence := m.shadowProbe(ctx, shadow.Target)
+			if report != shadow.Check || evidence != shadow.Evidence {
+				return false
+			}
 		}
-		report, evidence := m.shadowProbe(ctx, target)
-		return report == *check && evidence == shadowProof
+		return ctx.Err() == nil && m.unchanged(path, a)
 	}
-	return Result{Code: m.publishSMB(ctx, v, next, stable)}
+	r := Result{Code: m.publishSMB(ctx, v, next, stable, a, g.expires)}
+	if r.Code == "unknown" && q.restore() {
+		if f, e := m.read(path); e == nil && f.Mode == 0644 && f.Gid == m.uid {
+			switch f.Data {
+			case v.managed.Data:
+				r.ConfigState = "previous"
+			case render(next):
+				r.ConfigState = "applied"
+			}
+		}
+	}
+	return r
 }
-func (h host) publishSMB(ctx context.Context, v snapshot, next []Share, proof func(context.Context) bool) string {
+func (h host) publishSMB(ctx context.Context, v snapshot, next []Share, proof func(context.Context) bool, a archive, expires time.Time) string {
 	main, path := h.path(SMB), h.path(smbFile)
 	dir := filepath.Dir(path)
 	backup, check := path+".previous", path+".check"
@@ -337,7 +389,7 @@ func (h host) publishSMB(ctx context.Context, v snapshot, next []Share, proof fu
 	exchange := func() bool {
 		return unix.Renameat2(unix.AT_FDCWD, backup, unix.AT_FDCWD, path, unix.RENAME_EXCHANGE) == nil
 	}
-	if !proof(ctx) || !stable(v.managed, candidate) || ctx.Err() != nil {
+	if !proof(ctx) || !stable(v.managed, candidate) || ctx.Err() != nil || !time.Now().Before(expires) {
 		return abort("conflict")
 	}
 	if !exchange() {
@@ -383,10 +435,13 @@ func (h host) publishSMB(ctx context.Context, v snapshot, next []Share, proof fu
 		}
 		return ctx.Err() == nil
 	}
-	if !stable(candidate, v.managed) {
+	if !proof(ctx) || !stable(candidate, v.managed) {
 		return "unknown"
 	}
-	if verify(ctx, next, v.Shares) && proof(ctx) && stable(candidate, v.managed) && h.remove(backup, v.managed) {
+	if verify(ctx, next, v.Shares) && proof(ctx) && stable(candidate, v.managed) {
+		if !h.savePrevious(path, a, v.managed) || !stable(candidate, v.managed) || !h.remove(backup, v.managed) {
+			return "unknown"
+		}
 		return "ok"
 	}
 	recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -394,7 +449,7 @@ func (h host) publishSMB(ctx context.Context, v snapshot, next []Share, proof fu
 	if !proof(recovery) || !stable(candidate, v.managed) || !exchange() || !stable(v.managed, candidate) {
 		return "unknown"
 	}
-	if verify(recovery, v.Shares, next) && stable(v.managed, candidate) && h.remove(backup, candidate) {
+	if verify(recovery, v.Shares, next) && proof(recovery) && stable(v.managed, candidate) && h.remove(backup, candidate) {
 		return "restored"
 	}
 	return "unknown"
