@@ -67,7 +67,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description USER-002 共享目录核对、当前目录改权与新建 */
+        /** @description USER-002 共享目录核对、改权、递归预览和后台提交 */
         post: {
             parameters: {
                 query?: never;
@@ -80,6 +80,13 @@ export interface paths {
                     "application/json": {
                         /** @enum {string} */
                         action: "inspect" | "create" | "adjust" | "replace";
+                        /** @enum {string} */
+                        scope?: "directories" | "files" | "all";
+                        fileMode?: string;
+                        fileRemove?: string;
+                        snapshot?: boolean;
+                        password?: string;
+                        confirm?: string;
                         path: string;
                         user?: string;
                         group?: string;
@@ -100,7 +107,7 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "ok" | "preview" | "unsafe" | "acl" | "unverified" | "stale" | "identity" | "unknown" | "partial" | "failed" | "invalid";
+                                code: "queued" | "ok" | "preview" | "unsafe" | "acl" | "unverified" | "stale" | "identity" | "unknown" | "partial" | "failed" | "invalid";
                                 ticket?: string;
                                 source?: string;
                                 current?: {
@@ -112,6 +119,23 @@ export interface paths {
                                     uid: number;
                                     gid: number;
                                     mode: string;
+                                };
+                                operation?: string;
+                                summary?: {
+                                    changed: number;
+                                    root: boolean;
+                                    skipped: number;
+                                    reasons: {
+                                        [key: string]: number;
+                                    };
+                                    success: number;
+                                    failed: number;
+                                    unknown: number;
+                                    remaining: number;
+                                    failures?: string[];
+                                    snapshot?: string;
+                                    stop?: string;
+                                    path?: string;
                                 };
                             };
                         };
@@ -3058,8 +3082,24 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "running" | "cancelling" | "cancelled" | "done" | "failed" | "interrupted" | "unknown";
                                 progress: number;
+                                summary?: {
+                                    changed: number;
+                                    root: boolean;
+                                    skipped: number;
+                                    reasons: {
+                                        [key: string]: number;
+                                    };
+                                    success: number;
+                                    failed: number;
+                                    unknown: number;
+                                    remaining: number;
+                                    failures?: string[];
+                                    snapshot?: string;
+                                    stop?: string;
+                                    path?: string;
+                                };
                                 /** @enum {string} */
-                                result: "pending" | "published" | "degraded" | "stopped" | "scan_failed" | "interrupted" | "unknown";
+                                result: "pending" | "permissions" | "published" | "degraded" | "stopped" | "scan_failed" | "interrupted" | "unknown";
                                 /** Format: int64 */
                                 updatedAt: number;
                             }[];

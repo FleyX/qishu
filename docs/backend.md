@@ -555,6 +555,16 @@ deleteGroup 要求名称及当前 GID，组内存在主组或附加组成员时�
 
 合成检查覆盖临时目录改权和创建、子项不变、ACL 保留、符号链接、目录替换、挂载变化、ZFS 属性解析、授权与审计。Chromium 1280 × 720 合成组件检查了中英文、深浅主题、管理员与只读用户八种组合的显示、横向溢出和管理员键盘预览及取消。未在隔离 Debian 13 上联合核验独立 Helper、真实挂载、ZFS 和普通账户所有权转移。递归权限修改另行验收，USER-002 保持未勾选。
 
+## USER-002 递归权限修改
+
+管理员在共享页选择已有目录，POST /api/directories 使用 adjust 或 replace。省略 scope 保留当前目录操作。directories 仅子目录，files 仅文件，all 包含根目录和后代目录及文件。mode 和 remove 表示目录权限，files 范围下填 0000 占位，replace 省略 remove。files 和 all 另传 fileMode，增量时另传 fileRemove，均不得指定 setgid。user 和 group 适用于所选范围，留空时逐项保留。snapshot 只可用于已核实的 ZFS 数据集，快照覆盖整个所属数据集。没有待改对象时不创建快照。
+
+预览 summary.root 表示根目录是否实际改变。changed 为拟改项，skipped 和 reasons 按跳过入口计数，受保护目录不深入计数，范围外对象不计入。提交在原参数上增加 ticket、confirmed=true、confirm（完整目标路径）和 password（当前面板密码）。基线不符、授权失效须重新预览。扫描最多 100000 个子项、128 层、累计相对路径 32 MiB，受单帧期限约束。超限或无法安全核对时请缩小范围。
+
+queued 返回 operation ID。管理员在后台操作页通过 GET /api/operations 读取进度，通过 POST /api/operations/{id}/cancel 取消。操作一次只提交一个对象，执行上限一小时。当前项可能已生效，取消后不提交下一项。普通失败保留最多十条路径，继续处理其余对象。summary.success、failed、unknown、remaining 分别统计已核实成功、失败、未知和未完成，失败可能包含所有者已改变但权限未生效的对象。遇到身份变化、安全边界异常或响应丢失即停止。按 ADR-0005 人工用 stat、getfacl、findmnt 对照预期核实，另行评估 ZFS 快照，禁止自动回滚。
+
+临时目录测试核对了增量权限、三种递归范围、符号链接、默认 ACL、隐藏目录、模拟子挂载、快照失败和数据集身份变化、预览失效、替换、失败后继续及未知结果。会话与后台操作测试覆盖重新认证、并行环境扫描、取消、中断和响应丢失。Chromium 在 1280 × 720 下以合成响应检查中英文、深浅主题与两种角色，管理员键盘选择范围、预览及确认，未发现横向溢出。尚未在隔离 Debian 13 上联合验证真实子挂载、独立 Helper、身份转移及 ZFS 快照，USER-002 保持未勾选。
+
 ## USER-003 Samba 账户
 
 管理员从 Linux 用户详情操作同名 Samba 账户。POST /api/identities 的 list 在管理员清单返回 samba，取值 absent、enabled、disabled、unknown。状态描述 Samba 账户库中的启停标志，实际访问还受服务状态、共享授权和目录权限限制。状态未知时检查 Debian 13 的 samba 和 python3-samba、独立服务器配置、用户名映射及默认 tdbsam 库是否已初始化。缺少依赖时由管理员手动处理。

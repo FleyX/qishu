@@ -1,4 +1,4 @@
-// Package directories 仅核对和更改共享目录本身。
+// Package directories 核对和更改共享目录权限。
 package directories
 
 import (
@@ -15,14 +15,21 @@ import (
 )
 
 type Request struct {
-	Path      string `json:"path"`
-	Action    string `json:"action"`
-	User      string `json:"user,omitempty"`
-	Group     string `json:"group,omitempty"`
-	Mode      string `json:"mode,omitempty"`
-	Remove    string `json:"remove,omitempty"`
-	Ticket    string `json:"ticket,omitempty"`
-	Confirmed bool   `json:"confirmed,omitempty"`
+	Discard    bool   `json:"discard,omitempty"`
+	Scope      string `json:"scope,omitempty"`
+	FileMode   string `json:"fileMode,omitempty"`
+	FileRemove string `json:"fileRemove,omitempty"`
+	Snapshot   bool   `json:"snapshot,omitempty"`
+	Target     string `json:"target,omitempty"`
+	Step       bool   `json:"step,omitempty"`
+	Path       string `json:"path"`
+	Action     string `json:"action"`
+	User       string `json:"user,omitempty"`
+	Group      string `json:"group,omitempty"`
+	Mode       string `json:"mode,omitempty"`
+	Remove     string `json:"remove,omitempty"`
+	Ticket     string `json:"ticket,omitempty"`
+	Confirmed  bool   `json:"confirmed,omitempty"`
 }
 type Frame struct {
 	Owner string  `json:"owner"`
@@ -35,11 +42,13 @@ type Permissions struct {
 	Mode string `json:"mode"`
 }
 type Result struct {
-	Code    string       `json:"code"`
-	Ticket  string       `json:"ticket,omitempty"`
-	Current *Permissions `json:"current,omitempty"`
-	Next    *Permissions `json:"next,omitempty"`
-	Source  string       `json:"source,omitempty"`
+	Summary   *Summary     `json:"summary,omitempty"`
+	Operation string       `json:"operation,omitempty"`
+	Code      string       `json:"code"`
+	Ticket    string       `json:"ticket,omitempty"`
+	Current   *Permissions `json:"current,omitempty"`
+	Next      *Permissions `json:"next,omitempty"`
+	Source    string       `json:"source,omitempty"`
 }
 
 var mode = regexp.MustCompile("^[02]?[0-7]{3}$")
@@ -59,6 +68,9 @@ func dataPath(p string) bool {
 }
 
 func (q Request) Valid() bool {
+	if q.Discard && !q.Step {
+		return false
+	}
 	if !dataPath(q.Path) || q.Path == "/mnt" || q.Path == "/srv" || q.Path == "/media" || len(q.User) > 31 || len(q.Group) > 31 {
 		return false
 	}
@@ -66,6 +78,23 @@ func (q Request) Valid() bool {
 		return q == (Request{Action: "inspect", Path: q.Path})
 	}
 	if q.Confirmed != (q.Ticket != "") || q.Confirmed && len(q.Ticket) != 26 || !mode.MatchString(q.Mode) {
+		return false
+	}
+	if q.Scope != "" {
+		if q.Action != "replace" && q.Action != "adjust" || q.Scope != "all" && q.Scope != "directories" && q.Scope != "files" {
+			return false
+		}
+		if q.Confirmed && q.Target != q.Path || !q.Confirmed && (q.Target != "" || q.Step) {
+			return false
+		}
+		if q.Scope == "directories" {
+			if q.FileMode != "" || q.FileRemove != "" {
+				return false
+			}
+		} else if !mode.MatchString(q.FileMode) || bits(q.FileMode) > 0777 || q.Action == "adjust" && (!mode.MatchString(q.FileRemove) || bits(q.FileRemove) > 0777 || bits(q.FileMode)&bits(q.FileRemove) != 0) || q.Action == "replace" && q.FileRemove != "" {
+			return false
+		}
+	} else if q.FileMode != "" || q.FileRemove != "" || q.Snapshot || q.Target != "" || q.Step {
 		return false
 	}
 	switch q.Action {
@@ -86,15 +115,20 @@ func octal(v uint32) string {
 }
 
 type baseline struct {
-	Frame Frame
-	Node  node
-	Next  Permissions
+	Digest [32]byte
+	Frame  Frame
+	Node   node
+	Next   Permissions
 }
 type grant struct {
 	base    baseline
 	expires time.Time
 }
 type Manager struct {
+	active    *plan
+	scanChild func(int, string) (int, bool, stat, string)
+	snapshot  func(context.Context, string) bool
+	change    func(int, uint32) error
 	// 调用方持有 Helper 设备槽，挂载操作和目录操作互斥。
 	grants  map[string]grant
 	open    func(context.Context, Request) (int, node, string)
@@ -102,15 +136,22 @@ type Manager struct {
 }
 
 func Native() *Manager {
-	return &Manager{grants: map[string]grant{}, open: openTarget, resolve: identities.OrdinaryIDs}
+	return &Manager{scanChild: child, snapshot: createSnapshot, change: unix.Fchmod, grants: map[string]grant{}, open: openTarget, resolve: identities.OrdinaryIDs}
 }
 func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	if !f.Valid() || ctx.Err() != nil {
 		return Result{Code: "invalid"}
 	}
+	if m.active != nil && !time.Now().Before(m.active.until) {
+		m.active = nil
+	}
 	q := f.Query
+	if q.Step {
+		return m.step(ctx, f)
+	}
 	g := m.grants[q.Ticket]
 	delete(m.grants, q.Ticket)
+	f.Query.Target = ""
 	f.Query.Ticket = ""
 	f.Query.Confirmed = false
 	if q.Confirmed && (g.base.Frame != f || !time.Now().Before(g.expires)) {
@@ -148,7 +189,22 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	}
 	next := Permissions{uid, gid, octal(v)}
 	r.Next = &next
-	base := baseline{f, n, next}
+	base := baseline{Frame: f, Node: n, Next: next}
+	var work *plan
+	if q.Scope != "" {
+		if q.Snapshot && !dataset.MatchString(n.Source) {
+			return Result{Code: "invalid"}
+		}
+		work = &plan{scanChild: m.scanChild, frame: f, root: n, uid: uid, gid: gid}
+		if !work.scan(ctx, fd) {
+			return Result{Code: "unsafe"}
+		}
+		base.Digest = work.digest
+		r.Summary = &work.report
+		if q.Scope != "all" {
+			r.Next = nil
+		}
+	}
 	if !q.Confirmed {
 		for k, p := range m.grants {
 			if p.base.Frame.Owner == f.Owner || !time.Now().Before(p.expires) {
@@ -174,6 +230,25 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	defer unix.Close(current)
 	if c != "ok" || checked != n || ctx.Err() != nil || !time.Now().Before(g.expires) {
 		return Result{Code: "stale"}
+	}
+	if work != nil {
+		if m.active != nil && time.Now().Before(m.active.until) {
+			return Result{Code: "unavailable"}
+		}
+		if q.Snapshot && len(work.items) > 0 {
+			name := n.Source + "@qishu-permissions-" + rand.Text()
+			work.report.Snapshot = name
+			created := m.snapshot(ctx, name)
+			post, identity, verified := m.open(ctx, q)
+			if post >= 0 {
+				unix.Close(post)
+			}
+			if !created || post < 0 || verified != "ok" || identity != n || ctx.Err() != nil {
+				work.report.Stop = "snapshot"
+				return Result{Code: "unknown", Summary: &work.report}
+			}
+		}
+		return m.continuePlan(work)
 	}
 	return m.commit(ctx, q, current, n, next)
 }

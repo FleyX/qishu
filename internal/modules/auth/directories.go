@@ -11,7 +11,7 @@ import (
 	"qishu/internal/modules/directories"
 )
 
-func (s *Service) Directories(ctx context.Context, token string, q directories.Request) (out directories.Result, err error) {
+func (s *Service) Directories(ctx context.Context, token, source, password, confirm string, q directories.Request) (out directories.Result, err error) {
 	e := event{"?", "directoryRequest", "-"}
 	defer s.failed(ctx, &e, &err)
 	db := schema.New(s.db)
@@ -22,6 +22,17 @@ func (s *Service) Directories(ctx context.Context, token string, q directories.R
 	e.actor = a.Username
 	if a.Role != "admin" {
 		return out, Forbidden
+	}
+	if q.Discard || q.Step || q.Target != "" {
+		return out, Invalid
+	}
+	if q.Confirmed && q.Scope != "" {
+		if password == "" || confirm != q.Path {
+			return out, Confirmation
+		}
+		q.Target = confirm
+	} else if password != "" || confirm != "" {
+		return out, Invalid
 	}
 	if !q.Valid() {
 		return out, Invalid
@@ -39,6 +50,16 @@ func (s *Service) Directories(ctx context.Context, token string, q directories.R
 	if !native || s.DirectoryOperation == nil {
 		return directories.Result{Code: "unavailable"}, nil
 	}
+	if q.Target != "" {
+		checked, verifyErr := s.verify(ctx, a.Username, password, source)
+		if verifyErr != nil {
+			return out, verifyErr
+		}
+		if checked != a {
+			return out, Unauthorized
+		}
+		e.action = "directory_recursive"
+	}
 	if q.Ticket != "" {
 		if err = s.record(ctx, db, e, "pending"); err != nil {
 			return out, err
@@ -47,7 +68,17 @@ func (s *Service) Directories(ctx context.Context, token string, q directories.R
 	if _, err = s.Observe(ctx, token, f.Admin); err != nil {
 		return out, err
 	}
-	out = s.DirectoryOperation(ctx, f)
+	if q.Target != "" {
+		out = s.startPermissions(ctx, token, f, e)
+		if out.Code == "queued" {
+			if _, err = s.Observe(ctx, token, true); err != nil {
+				return directories.Result{}, err
+			}
+			return out, nil
+		}
+	} else {
+		out = s.DirectoryOperation(ctx, f)
+	}
 	if q.Ticket != "" {
 		status := "failed"
 		switch out.Code {

@@ -48,6 +48,7 @@ const { data, error, isPending, isFetching, refetch } = useQuery({
           ![
             "pending",
             "published",
+            "permissions",
             "degraded",
             "stopped",
             "scan_failed",
@@ -121,7 +122,27 @@ const {
         <td>{{ row.id }}</td>
         <td>{{ t(row.status) }}</td>
         <td>{{ row.progress }}%</td>
-        <td>{{ t(row.result) }}</td>
+        <td class="result">
+          {{ t(row.result) }}
+          <template v-if="row.summary">
+            <div>{{ row.summary.path }}</div>
+            <div>{{ t("dir_progress", row.summary) }}</div>
+            <div v-if="row.summary.stop">
+              {{ t("dir_" + row.summary.stop) }}
+            </div>
+            <details>
+              <summary>{{ t("dir_review") }}</summary>
+              <div v-for="(n, k) in row.summary.reasons" :key="k">
+                {{ t("skip_" + k) }} × {{ n }}
+              </div>
+              <div v-if="row.summary.snapshot">{{ row.summary.snapshot }}</div>
+              <div v-for="path in row.summary.failures" :key="path">
+                {{ path }}
+              </div>
+              {{ t("dir_recovery") }}
+            </details>
+          </template>
+        </td>
         <td>
           <ElButton
             v-if="row.status === 'running'"
@@ -134,3 +155,14 @@ const {
     </tbody>
   </ResultList>
 </template>
+
+<style scoped>
+.result {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  max-width: 30em;
+}
+summary {
+  cursor: pointer;
+}
+</style>

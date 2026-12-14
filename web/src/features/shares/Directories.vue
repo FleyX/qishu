@@ -16,7 +16,34 @@ const path = ref(""),
   user = ref(""),
   group = ref(""),
   action = ref<"adjust" | "replace" | "create">("adjust");
-const masks = ref(["0000", "0000"]);
+const scope = ref<NonNullable<Query["scope"]> | "current">("current");
+const confirm = ref(""),
+  password = ref(""),
+  snapshot = ref(false);
+const recursive = computed(
+  () => scope.value !== "current" && action.value !== "create",
+);
+const files = computed(() => recursive.value && scope.value !== "directories");
+const masks = ref(["0000", "0000", "0000", "0000"]);
+const indexes = computed(() => {
+  const ids = action.value === "adjust" ? [0, 1] : [0];
+  return [
+    ...(recursive.value && scope.value === "files" ? [] : ids),
+    ...(files.value ? ids.map((i) => i + 2) : []),
+  ];
+});
+function label(i: number) {
+  return (
+    (recursive.value ? t(i >= 2 ? "dir_files" : "dir_dirs") + " · " : "") +
+    t(
+      action.value === "adjust"
+        ? i % 2
+          ? "dir_remove"
+          : "dir_add"
+        : "dir_mode",
+    )
+  );
+}
 const result = ref<Result>(),
   busy = ref(false),
   error = ref("");
@@ -28,7 +55,12 @@ const readOnly = computed(() =>
 const valid = computed(
   () =>
     path.value !== "" &&
-    masks.value.every((m) => /^[02]?[0-7]{3}$/.test(m)) &&
+    indexes.value.every((i) =>
+      (i < 2 ? /^[02]?[0-7]{3}$/ : /^0?[0-7]{3}$/).test(masks.value[i]!),
+    ) &&
+    (!recursive.value ||
+      !preview.value ||
+      (confirm.value === path.value && password.value !== "")) &&
     (action.value !== "create" || (user.value && group.value)),
 );
 const labels = ["owner", "group", "other"];
@@ -38,6 +70,8 @@ function toggle(i: number, b: number) {
   masks.value[i] = ((n ^ b) & 0o2777).toString(8).padStart(4, "0");
 }
 function clear() {
+  confirm.value = "";
+  password.value = "";
   result.value = undefined;
   error.value = "";
 }
@@ -45,11 +79,19 @@ watch([path, () => props.admin], () => {
   clear();
   user.value = "";
   group.value = "";
-  masks.value = ["0000", "0000"];
+  scope.value = "current";
+  snapshot.value = false;
+  masks.value = ["0000", "0000", "0000", "0000"];
 });
-watch(action, () => {
+watch([action, scope], () => {
+  snapshot.value = false;
   clear();
-  masks.value = [action.value === "create" ? "0750" : "0000", "0000"];
+  masks.value = [
+    action.value === "create" ? "0750" : "0000",
+    "0000",
+    "0000",
+    "0000",
+  ];
 });
 async function run(inspect = false) {
   if (!props.admin || busy.value || !path.value) return;
@@ -66,6 +108,16 @@ async function run(inspect = false) {
       mode: masks.value[0],
       remove: action.value === "adjust" ? masks.value[1] : undefined,
     });
+    if (recursive.value) {
+      Object.assign(q, { scope: scope.value, snapshot: snapshot.value });
+      if (files.value)
+        Object.assign(q, {
+          fileMode: masks.value[2],
+          fileRemove: action.value === "adjust" ? masks.value[3] : undefined,
+        });
+      if (commit)
+        Object.assign(q, { confirm: confirm.value, password: password.value });
+    }
     if (commit)
       Object.assign(q, { ticket: result.value?.ticket, confirmed: true });
   }
@@ -80,7 +132,10 @@ async function run(inspect = false) {
         .toString(8)
         .padStart(4, "0");
   } catch (e) {
-    error.value = commit ? "dir_unknown" : message(e);
+    error.value =
+      commit && ["offline", "invalid_response"].includes(message(e))
+        ? "dir_unknown"
+        : message(e);
   } finally {
     busy.value = false;
   }
@@ -114,6 +169,22 @@ async function run(inspect = false) {
       </div>
       <p v-if="!path">{{ t("dir_empty") }}</p>
       <template v-if="path">
+        <div class="row" v-if="action !== 'create'">
+          <label
+            v-for="kind in ['current', 'directories', 'files', 'all'] as const"
+            :key="kind"
+            ><input
+              type="radio"
+              name="scope"
+              v-model="scope"
+              :disabled="locked"
+              :value="kind"
+            />{{ t("scope_" + kind) }}</label
+          >
+          <ElCheckbox v-if="recursive" v-model="snapshot" :disabled="locked">{{
+            t("dir_snapshot")
+          }}</ElCheckbox>
+        </div>
         <div class="row">
           <label
             >{{ t("dir_owner")
@@ -135,29 +206,11 @@ async function run(inspect = false) {
           /></label>
         </div>
         <div class="row">
-          <fieldset v-for="i in action === 'adjust' ? 2 : 1" :key="i">
-            <legend>
-              {{
-                t(
-                  action === "adjust"
-                    ? i === 1
-                      ? "dir_add"
-                      : "dir_remove"
-                    : "dir_mode",
-                )
-              }}
-            </legend>
+          <fieldset v-for="i in indexes" :key="i">
+            <legend>{{ label(i) }}</legend>
             <ElInput
-              v-model="masks[i - 1]"
-              :aria-label="
-                t(
-                  action === 'adjust'
-                    ? i === 1
-                      ? 'dir_add'
-                      : 'dir_remove'
-                    : 'dir_mode',
-                )
-              "
+              v-model="masks[i]"
+              :aria-label="label(i)"
               maxlength="4"
               :disabled="locked || readOnly"
             />
@@ -168,16 +221,17 @@ async function run(inspect = false) {
                 :key="right"
                 :disabled="locked || readOnly"
                 :model-value="
-                  Boolean(parseInt(masks[i - 1]!, 8) & (256 >> (3 * j + k)))
+                  Boolean(parseInt(masks[i]!, 8) & (256 >> (3 * j + k)))
                 "
-                @change="toggle(i - 1, 256 >> (3 * j + k))"
+                @change="toggle(i, 256 >> (3 * j + k))"
                 >{{ t("dir_" + right) }}</ElCheckbox
               >
             </div>
             <ElCheckbox
+              v-if="i < 2"
               :disabled="locked || readOnly"
-              :model-value="Boolean(parseInt(masks[i - 1]!, 8) & 1024)"
-              @change="toggle(i - 1, 1024)"
+              :model-value="Boolean(parseInt(masks[i]!, 8) & 1024)"
+              @change="toggle(i, 1024)"
               >{{ t("dir_setgid") }}</ElCheckbox
             >
           </fieldset>
@@ -194,7 +248,39 @@ async function run(inspect = false) {
               {{ result[k].gid }} · {{ result[k].mode }}</template
             >
           </p>
-          <p>{{ t("dir_" + result.code) }}</p>
+          <template v-if="result.summary">
+            <p>
+              {{ t(result.summary.root ? "dir_root" : "dir_noRoot") }} ·
+              {{ t("dir_counts", result.summary) }}
+            </p>
+            <span v-for="(count, key) in result.summary.reasons" :key="key"
+              >{{ t("skip_" + key) }} × {{ count }}　</span
+            >
+            <p v-if="result.summary.snapshot">{{ result.summary.snapshot }}</p>
+          </template>
+          <template v-if="preview && recursive">
+            <p>{{ t("dir_risk") }}</p>
+            <label>{{ t("dir_confirm") }}<ElInput v-model="confirm" /></label>
+            <label
+              >{{ t("dir_password")
+              }}<ElInput
+                v-model="password"
+                type="password"
+                autocomplete="current-password"
+            /></label>
+          </template>
+          <p v-else>
+            {{
+              t(
+                result.summary?.stop === "snapshot"
+                  ? "dir_snapshotFailed"
+                  : "dir_" + result.code,
+              )
+            }}
+          </p>
+          <a v-if="result.operation" href="/operations"
+            >{{ t("operations") }} · {{ result.operation }}</a
+          >
         </template>
       </div>
       <ElButton

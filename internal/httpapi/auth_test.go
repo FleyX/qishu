@@ -221,7 +221,16 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		return directories.Result{Code: "partial"}
 	}
 	call("directories", directory, 200, `"code":"partial"`)
+	recursive := strings.TrimSuffix(directory, "}") + `,"scope":"directories"`
+	call("directories", recursive+"}", 400, "confirmation_required")
+	call("directories", recursive+`,"target":"/srv/private-data","step":true}`, 400, "invalid_request")
+	call("directories", recursive+`,"confirm":"/other","password":"synthetic-secret"}`, 400, "confirmation_required")
+	directoryConfirmed := recursive + `,"confirm":"/srv/private-data","password":"synthetic-secret"}`
+	call("directories", directoryConfirmed, 200, `"code":"partial"`)
 	log := call("audit", "", 200, "directory_adjust")
+	if strings.Contains(log, "synthetic-secret") || !strings.Contains(log, "directory_recursive") {
+		t.Fatal("recursive audit")
+	}
 	if strings.Contains(log, "private-data") || strings.Contains(log, "abcdefghijklmnopqrstuvwxyz") || !strings.Contains(log, `"result":"partial"`) || !strings.Contains(log, `"result":"pending"`) {
 		t.Fatal("directory audit")
 	}
@@ -497,6 +506,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("identities", `{"action":"list"}`, 503, "unavailable")
 	call("identities", `{"action":"resetPassword","linuxPassword":"synthetic-private","name":"alex","id":1001}`, 403, "forbidden")
 	call("directories", directory, 403, "forbidden")
+	call("directories", directoryConfirmed, 403, "forbidden")
 	call("directories", `{"action":"inspect","path":"/srv/data"}`, 403, "forbidden")
 	call("identities", samba+`,"confirmTarget":"alex","password":"reader-secret"}`, 403, "forbidden")
 	call("identities", identity+`,"confirmTarget":"family","password":"synthetic-private"}`, 403, "forbidden")

@@ -147,3 +147,52 @@ it("rechecks identity before retrying and evicts the previous account's queries"
     vi.unstubAllGlobals();
   }
 });
+
+it("shows partial directory results and signals cancellation", async () => {
+  const row = {
+    id: "job",
+    status: "running",
+    result: "permissions",
+    progress: 50,
+    updatedAt: 123,
+    summary: {
+      path: "/data",
+      remaining: 2,
+      success: 1,
+      failed: 1,
+      unknown: 0,
+      skipped: 3,
+      failures: ["/data/a"],
+      reasons: { link: 3 },
+    },
+  };
+  const fetch = vi.fn(async (path: string) => {
+    if (path === "/api/csrf") return Response.json({ data: { csrf: "token" } });
+    if (path.endsWith("/cancel")) {
+      row.status = "cancelled";
+      return Response.json({ data: { status: "ok" } });
+    }
+    return Response.json({ data: [row] });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/operations", component: Operations }],
+  });
+  await router.push("/operations");
+  const page = mount(Operations, {
+    global: { plugins: [router, VueQueryPlugin, i18n] },
+  });
+  try {
+    await flushPromises();
+    expect(page.text()).toContain(i18n.global.t("dir_progress", row.summary));
+    expect(page.get("details").text()).toContain("/data/a");
+    await page.get("td button").trigger("click");
+    await flushPromises();
+    expect(page.text()).toContain(i18n.global.t("cancelled"));
+    expect(page.find("td button").exists()).toBe(false);
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});

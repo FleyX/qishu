@@ -77,7 +77,7 @@ WHERE id = sqlc.arg(id) AND kind = 'scan' AND status = sqlc.arg(previous);
 SELECT status FROM operations WHERE kind = 'scan' AND id = ?;
 
 -- name: ListScans :many
-SELECT * FROM operations WHERE kind = 'scan'
+SELECT * FROM operations WHERE kind IN ('scan','permissions')
 AND (CAST(sqlc.arg(cursor) AS TEXT) = '' OR rowid < (SELECT rowid FROM operations WHERE id = sqlc.arg(cursor)))
 ORDER BY rowid DESC LIMIT 50;
 
@@ -268,3 +268,14 @@ WITH retained AS (
 SELECT started, ended, result,
        CAST(coalesce((SELECT max(ended) FROM retained WHERE result='success'),0) AS INTEGER) AS success
 FROM retained ORDER BY max(started,ended) DESC, invocation LIMIT 1;
+
+-- name: StartPermissions :exec
+INSERT INTO operations (id, kind, status, progress, result, updated_at) VALUES (?, 'permissions', 'running', 0, ?, ?);
+
+-- name: UpdatePermissions :execrows
+UPDATE operations SET status = ?, progress = ?, result = ?, updated_at = ?
+WHERE kind = 'permissions' AND id = ? AND status IN ('running','cancelling');
+
+-- name: RecoverPermissions :exec
+UPDATE operations SET status = 'unknown', updated_at = ?
+WHERE kind = 'permissions' AND status IN ('running','cancelling');

@@ -28,6 +28,17 @@ func TestDirectoryFrame(t *testing.T) {
 	check(false)
 	f.Directory.Query.Confirmed = true
 	check(true)
+	f.Directory.Query.Scope = "all"
+	f.Directory.Query.FileMode = "0020"
+	f.Directory.Query.FileRemove = "0000"
+	check(false)
+	f.Directory.Query.Target = "/other"
+	check(false)
+	f.Directory.Query.Target = "/data"
+	check(true)
+	f.Directory.Query.FileMode = "2020"
+	check(false)
+	f.Directory.Query.FileMode = "0020"
 	f.Request = &tasks.Request{}
 	check(false)
 	f.Request = nil

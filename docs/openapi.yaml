@@ -34,7 +34,7 @@ paths:
                         enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable, confirmation_required, last_admin, account_conflict, settings_conflict, settings_readonly, settings_recovery, cannot_cancel, scan_busy, editor_invalid, editor_policy, editor_calendar, editor_expired, editor_identity, editor_reference, editor_script, editor_service_changed, editor_timer_changed, editor_script_changed, editor_conflict, editor_unsafe, editor_unknown, editor_removed, editor_restored, editor_unavailable, editor_peer_identity, editor_peer_denied, editor_peer_unavailable]
   /api/directories:
     post:
-      description: USER-002 共享目录核对、当前目录改权与新建
+      description: USER-002 共享目录核对、改权、递归预览和后台提交
       requestBody:
         required: true
         content:
@@ -44,6 +44,12 @@ paths:
               required: [action, path]
               properties:
                 action: { type: string, enum: [inspect, create, adjust, replace] }
+                scope: { type: string, enum: [directories, files, all] }
+                fileMode: { type: string }
+                fileRemove: { type: string }
+                snapshot: { type: boolean }
+                password: { type: string }
+                confirm: { type: string }
                 path: { type: string }
                 user: { type: string }
                 group: { type: string }
@@ -64,7 +70,7 @@ paths:
                     type: object
                     required: [code]
                     properties:
-                      code: { type: string, enum: [ok, preview, unsafe, acl, unverified, stale, identity, unknown, partial, failed, invalid] }
+                      code: { type: string, enum: [queued, ok, preview, unsafe, acl, unverified, stale, identity, unknown, partial, failed, invalid] }
                       ticket: { type: string }
                       source: { type: string }
                       current: &directoryPermissions
@@ -75,6 +81,23 @@ paths:
                           gid: { type: integer }
                           mode: { type: string }
                       next: *directoryPermissions
+                      operation: { type: string }
+                      summary: &permissionSummary
+                        type: object
+                        required: [changed, root, skipped, reasons, success, failed, unknown, remaining]
+                        properties:
+                          changed: { type: integer }
+                          root: { type: boolean }
+                          skipped: { type: integer }
+                          reasons: { type: object, additionalProperties: { type: integer } }
+                          success: { type: integer }
+                          failed: { type: integer }
+                          unknown: { type: integer }
+                          remaining: { type: integer }
+                          failures: { type: array, items: { type: string } }
+                          snapshot: { type: string }
+                          stop: { type: string }
+                          path: { type: string }
         default: *error
   /api/identities:
     post:
@@ -1643,7 +1666,8 @@ paths:
                         id: { type: string }
                         status: { type: string, enum: [running, cancelling, cancelled, done, failed, interrupted, unknown] }
                         progress: { type: integer, minimum: 0, maximum: 100 }
-                        result: { type: string, enum: [pending, published, degraded, stopped, scan_failed, interrupted, unknown] }
+                        summary: *permissionSummary
+                        result: { type: string, enum: [pending, permissions, published, degraded, stopped, scan_failed, interrupted, unknown] }
                         updatedAt: { type: integer, format: int64 }
         default: *error
   /api/operations/{id}/cancel:

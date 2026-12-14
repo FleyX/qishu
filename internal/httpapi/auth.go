@@ -251,12 +251,16 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			return
 		case r.URL.Path == "/api/directories":
-			var q directories.Request
+			var q struct {
+				directories.Request
+				Confirm  string `json:"confirm"`
+				Password string `json:"password"`
+			}
 			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 8192) {
 				authError(w, auth.Invalid)
 				return
 			}
-			out, err := s.Directories(ctx, token, q)
+			out, err := s.Directories(ctx, token, source, q.Password, q.Confirm, q.Request)
 			if err != nil {
 				authError(w, err)
 				return

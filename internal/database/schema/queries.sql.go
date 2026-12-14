@@ -704,7 +704,7 @@ func (q *Queries) ListInbox(ctx context.Context, arg ListInboxParams) ([]ListInb
 }
 
 const listScans = `-- name: ListScans :many
-SELECT id, kind, status, progress, result, updated_at FROM operations WHERE kind = 'scan'
+SELECT id, kind, status, progress, result, updated_at FROM operations WHERE kind IN ('scan','permissions')
 AND (CAST(?1 AS TEXT) = '' OR rowid < (SELECT rowid FROM operations WHERE id = ?1))
 ORDER BY rowid DESC LIMIT 50
 `
@@ -996,6 +996,16 @@ func (q *Queries) RecoverOperations(ctx context.Context, updatedAt int64) error 
 	return err
 }
 
+const recoverPermissions = `-- name: RecoverPermissions :exec
+UPDATE operations SET status = 'unknown', updated_at = ?
+WHERE kind = 'permissions' AND status IN ('running','cancelling')
+`
+
+func (q *Queries) RecoverPermissions(ctx context.Context, updatedAt int64) error {
+	_, err := q.db.ExecContext(ctx, recoverPermissions, updatedAt)
+	return err
+}
+
 const replacementEvidence = `-- name: ReplacementEvidence :one
 SELECT result FROM audit_events WHERE action = 'replacementEvidence' AND target = ?
 ORDER BY id DESC LIMIT 1
@@ -1283,6 +1293,21 @@ func (q *Queries) SnapshotReviewEvidence(ctx context.Context) ([]SnapshotReviewE
 	return items, nil
 }
 
+const startPermissions = `-- name: StartPermissions :exec
+INSERT INTO operations (id, kind, status, progress, result, updated_at) VALUES (?, 'permissions', 'running', 0, ?, ?)
+`
+
+type StartPermissionsParams struct {
+	ID        string
+	Result    string
+	UpdatedAt int64
+}
+
+func (q *Queries) StartPermissions(ctx context.Context, arg StartPermissionsParams) error {
+	_, err := q.db.ExecContext(ctx, startPermissions, arg.ID, arg.Result, arg.UpdatedAt)
+	return err
+}
+
 const startScan = `-- name: StartScan :exec
 INSERT INTO operations (id, kind, status, progress, result, updated_at) VALUES (?, 'scan', 'running', 0, 'pending', ?)
 `
@@ -1425,6 +1450,33 @@ func (q *Queries) UpdateLink(ctx context.Context, arg UpdateLinkParams) (int64, 
 		arg.Position,
 		arg.Internal,
 		arg.External,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updatePermissions = `-- name: UpdatePermissions :execrows
+UPDATE operations SET status = ?, progress = ?, result = ?, updated_at = ?
+WHERE kind = 'permissions' AND id = ? AND status IN ('running','cancelling')
+`
+
+type UpdatePermissionsParams struct {
+	Status    string
+	Progress  int64
+	Result    string
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) UpdatePermissions(ctx context.Context, arg UpdatePermissionsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updatePermissions,
+		arg.Status,
+		arg.Progress,
+		arg.Result,
+		arg.UpdatedAt,
 		arg.ID,
 	)
 	if err != nil {

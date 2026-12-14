@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"qishu/internal/database/schema"
+	"qishu/internal/modules/directories"
 	"qishu/internal/modules/environment"
 )
 
@@ -20,22 +22,24 @@ var (
 )
 
 type Operation struct {
-	ID        string `json:"id"`
-	Status    string `json:"status"`
-	Progress  int64  `json:"progress"`
-	Result    string `json:"result"`
-	UpdatedAt int64  `json:"updatedAt"`
+	Summary   *directories.Summary `json:"summary,omitempty"`
+	ID        string               `json:"id"`
+	Status    string               `json:"status"`
+	Progress  int64                `json:"progress"`
+	Result    string               `json:"result"`
+	UpdatedAt int64                `json:"updatedAt"`
 }
 
 // 提交、取消和发布共用同一把锁，采集期间释放锁与数据库连接。
 type scanState struct {
-	mu        sync.Mutex
-	id        string
-	stop      context.CancelFunc
-	done      chan struct{}
-	closed    bool
-	revision  atomic.Uint64
-	published atomic.Uint64
+	permissions *permissionJob
+	mu          sync.Mutex
+	id          string
+	stop        context.CancelFunc
+	done        chan struct{}
+	closed      bool
+	revision    atomic.Uint64
+	published   atomic.Uint64
 }
 
 func (s *Service) Revisions() (uint64, uint64) {
@@ -43,6 +47,9 @@ func (s *Service) Revisions() (uint64, uint64) {
 }
 
 func (s *Service) RecoverScans(ctx context.Context) error {
+	if err := schema.New(s.db).RecoverPermissions(ctx, s.now().UnixMilli()); err != nil {
+		return err
+	}
 	return schema.New(s.db).RecoverOperations(ctx, s.now().UnixMilli())
 }
 
@@ -51,10 +58,17 @@ func (s *Service) StopScans() {
 	st.mu.Lock()
 	st.closed = true
 	done := st.done
+	job := st.permissions
+	if job != nil {
+		job.cancel()
+	}
 	if st.stop != nil {
 		st.stop()
 	}
 	st.mu.Unlock()
+	if job != nil {
+		<-job.done
+	}
 	if done != nil {
 		<-done
 	}
@@ -86,6 +100,18 @@ func (s *Service) Operations(ctx context.Context, token, before string) (out []O
 	err = s.adminTx(ctx, token, event{"?", "operations", "-"}, false, func(q *schema.Queries) error {
 		rows, err := q.ListScans(ctx, before)
 		for _, r := range rows {
+			if r.Kind == "permissions" {
+				var report directories.Summary
+				if err := json.Unmarshal([]byte(r.Result), &report); err != nil {
+					return err
+				}
+				if r.Status == "unknown" && report.Unknown == 0 && report.Stop == "" && report.Remaining > 0 {
+					report.Remaining--
+					report.Unknown++
+				}
+				out = append(out, Operation{&report, r.ID, r.Status, r.Progress, "permissions", r.UpdatedAt})
+				continue
+			}
 			result := r.Result
 			switch result {
 			case "ok":
@@ -94,7 +120,7 @@ func (s *Service) Operations(ctx context.Context, token, before string) (out []O
 			default:
 				result = "unknown"
 			}
-			out = append(out, Operation{r.ID, r.Status, r.Progress, result, r.UpdatedAt})
+			out = append(out, Operation{nil, r.ID, r.Status, r.Progress, result, r.UpdatedAt})
 		}
 		return err
 	})
@@ -139,6 +165,19 @@ func (s *Service) CancelScan(ctx context.Context, token, id string) error {
 	st := &s.scans
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	if job := st.permissions; job != nil && job.id == id {
+		err := s.adminTx(ctx, token, event{"?", "cancel_permissions", id}, true, func(q *schema.Queries) error {
+			if job.ctx.Err() != nil {
+				return CannotCancel
+			}
+			return job.save(ctx, q, s.now(), "cancelling")
+		})
+		if err == nil {
+			job.cancel()
+			st.revision.Add(1)
+		}
+		return err
+	}
 	err := s.adminTx(ctx, token, event{"?", "cancel_scan", "environment"}, true, func(q *schema.Queries) error {
 		status, err := q.ScanStatus(ctx, id)
 		if errors.Is(err, sql.ErrNoRows) {
