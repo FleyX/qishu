@@ -66,9 +66,9 @@ MON-005、MON-006 已有[历史监控](development.md#历史监控)、临时库�
 
 ## Phase 4 · 存储
 
-- [ ] DISK-001 P0 [物理磁盘、稳定标识、分区和挂载关系](backend.md#disk-001-物理磁盘清单)（待隔离实机验收）
-- [ ] DISK-002 P0 [SMART 健康、温度及单次唤醒检测](backend.md#disk-002-与-mon-004-磁盘健康)，含按需长短测与设备报告（待隔离实机验收）
-- [ ] DISK-003 P1 [EXT4、XFS 查看及基础挂载管理](backend.md#disk-003-文件系统挂载)（待 Web 联合验收）
+- [ ] DISK-001 P0 [物理磁盘、稳定标识、分区和挂载关系](backend.md#disk-001-物理磁盘清单)（[已验虚拟盘重启与身份缺失保护](vm-acceptance-disks.md)，待物理盘核对）
+- [ ] DISK-002 P0 [SMART 健康、温度及单次唤醒检测](backend.md#disk-002-与-mon-004-磁盘健康)，含按需长短测与设备报告（[与 MON-004 联验](vm-acceptance-disks.md)，待硬件唤醒、报告及自检）
+- [ ] DISK-003 P1 [EXT4、XFS 查看及基础挂载管理](backend.md#disk-003-文件系统挂载)（[已验 Web 挂卸、拒绝及重启生效与撤销](vm-acceptance-disks.md)，角色验证分属不同构建）
 - [ ] ZFS-001 P0 [池容量、健康、错误及 VDEV 拓扑](backend.md#zfs-001-已导入池)（待隔离实机验收）
 - [ ] ZFS-002 P0 [数据集树、属性来源与继承](backend.md#zfs-002-数据集树)（已验隔离来宾，待物理盘休眠核验）
 - [ ] ZFS-003 P0 [数据集创建与属性编辑](backend.md#zfs-003-数据集创建与属性编辑)及[删除保护](backend.md#zfs-003-数据集删除保护)（属性和删除已验隔离来宾，整项待验）
