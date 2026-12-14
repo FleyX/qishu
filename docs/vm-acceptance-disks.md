@@ -1,6 +1,6 @@
 # 隔离来宾磁盘与监控联验
 
-任务 02 沿用[准备阶段](vm-acceptance-baseline.md)构建，工作树起点 `5c22f47`，来宾二进制 SHA-256 复核为 `0a55f7647b6025ca1dcc619dc8fd68278c9cdc89de4c756596d35cf737109edd`。Debian 13.8，独立 Web 与 Helper，Chromium 156.0.8078.4 无头桌面真实登录。以下四项均保持未勾选。下文先记录交换文件活动时的首轮结果，再列补验。
+任务 02 沿用[准备阶段](vm-acceptance-baseline.md)构建，工作树起点 `5c22f47`，来宾二进制 SHA-256 复核为 `0a55f7647b6025ca1dcc619dc8fd68278c9cdc89de4c756596d35cf737109edd`。Debian 13.8，独立 Web 与 Helper，Chromium 156.0.8078.4 无头桌面真实登录。首轮四项均未勾选。DISK-003 后经补验与[最终角色复核](vm-acceptance-final.md)通过。下文先记录交换文件活动时的首轮结果，再列补验。
 
 ## 资源与方法
 
