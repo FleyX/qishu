@@ -148,7 +148,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description USER-001 本地身份清单、变更预览与提交 */
+        /** @description USER-001、USER-003 本地身份与 Samba 账户清单、变更预览与提交 */
         post: {
             parameters: {
                 query?: never;
@@ -160,7 +160,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "list" | "user" | "group" | "membership" | "lockPassword" | "unlockPassword" | "resetPassword" | "enableLogin" | "disableLogin" | "deleteUser" | "deleteGroup";
+                        action: "list" | "user" | "group" | "membership" | "lockPassword" | "unlockPassword" | "resetPassword" | "enableLogin" | "disableLogin" | "deleteUser" | "deleteGroup" | "sambaCreate" | "sambaEnable" | "sambaDisable" | "sambaPassword" | "sambaDelete";
+                        /** Format: password */
+                        sambaPassword?: string;
                         name?: string;
                         id?: number;
                         primary?: string;
@@ -196,6 +198,8 @@ export interface paths {
                                     /** @enum {string} */
                                     passwordState?: "set" | "locked" | "unset" | "empty" | "unknown";
                                     directory?: string;
+                                    /** @enum {string} */
+                                    samba?: "absent" | "enabled" | "disabled" | "unknown";
                                 }[];
                                 groups?: {
                                     name: string;
@@ -209,6 +213,8 @@ export interface paths {
                                 tasks?: string[];
                                 previous?: string;
                                 previousExtra?: string[];
+                                /** @enum {string} */
+                                samba?: "absent" | "enabled" | "disabled" | "unknown";
                                 applied?: string[];
                                 missing?: string[];
                             };

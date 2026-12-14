@@ -122,17 +122,8 @@ func (s state) accessPlan(q Request) Result {
 }
 
 func sambaAbsent(ctx context.Context, name string) bool {
-	b, e := cmd(ctx, "/usr/bin/pdbedit", "-L").Output()
-	if e != nil {
-		return false
-	}
-	for line := range strings.Lines(string(b)) {
-		n, _, ok := strings.Cut(line, ":")
-		if !ok || strings.EqualFold(n, name) {
-			return false
-		}
-	}
-	return true
+	records, err := (nativeSamba{}).read(ctx, Request{Name: name})
+	return err == nil && records.lookup(name).State == "absent"
 }
 
 // 自定义删除钩子能在系统工具外另行移除数据，无法由无 -r 参数推断安全性。

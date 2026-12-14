@@ -255,6 +255,16 @@ func (local) check(ctx context.Context, q Request) ([]string, string) {
 	kind := "group"
 	if q.Action == "user" {
 		kind = "passwd"
+		// 避免新建 Linux 用户时让遗留的同名 Samba 账户重新获得访问权。
+		if _, err := os.Lstat("/var/lib/samba/private/passdb.tdb"); !os.IsNotExist(err) {
+			records, err := (nativeSamba{}).read(ctx, Request{Name: q.Name})
+			if err != nil {
+				return nil, "unavailable"
+			}
+			if records.lookup(q.Name).State != "absent" {
+				return nil, "conflict"
+			}
+		}
 		if !homeAvailable(q.Name) {
 			return nil, "homeExists"
 		}

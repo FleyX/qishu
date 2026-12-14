@@ -22,6 +22,7 @@ type User struct {
 	Reason        string   `json:"reason,omitempty"`
 	Shell         string   `json:"shell,omitempty"`
 	Directory     string   `json:"directory,omitempty"`
+	Samba         string   `json:"samba,omitempty"`
 }
 type Group struct {
 	Name    string   `json:"name"`
@@ -35,6 +36,7 @@ type Inventory struct {
 }
 type Request struct {
 	LinuxPassword string   `json:"linuxPassword,omitempty"`
+	SambaPassword string   `json:"sambaPassword,omitempty"`
 	Action        string   `json:"action"`
 	Name          string   `json:"name,omitempty"`
 	ID            int      `json:"id,omitempty"`
@@ -51,6 +53,7 @@ type Frame struct {
 	Query  Request `json:"query"`
 }
 type Result struct {
+	Samba string `json:"samba,omitempty"`
 	*Inventory
 	Code          string   `json:"code"`
 	Ticket        string   `json:"ticket,omitempty"`
@@ -69,6 +72,12 @@ var sessionKey = regexp.MustCompile("^[a-f0-9]{64}$")
 func ordinary(id int) bool { return id >= 1000 && id <= 60000 }
 func (q Request) Valid() bool {
 	if q.LinuxPassword != "" && q.Action != "resetPassword" {
+		return false
+	}
+	if q.samba() {
+		return q.validSamba()
+	}
+	if q.SambaPassword != "" {
 		return false
 	}
 	if q.Action == "list" {
@@ -123,9 +132,10 @@ type Manager struct {
 	mu     sync.Mutex
 	grants map[string]grant
 	host   backend
+	samba  sambaBackend
 }
 
-func Native() *Manager                   { return &Manager{host: local{}} }
+func Native() *Manager                   { return &Manager{host: local{}, samba: nativeSamba{}} }
 func (user User) matches(q Request) bool { return user.Name == q.Name && user.ID == q.ID }
 func (s state) plan(q *Request) Result {
 	if s.conflict {
@@ -135,6 +145,18 @@ func (s state) plan(q *Request) Result {
 		return s.accessPlan(*q)
 	}
 	r := Result{Code: "preview"}
+	if q.samba() {
+		for _, u := range s.Users {
+			if u.matches(*q) {
+				if u.Reason != "" {
+					return Result{Code: "protected"}
+				}
+				r.ID = q.ID
+				return r
+			}
+		}
+		return Result{Code: "conflict"}
+	}
 	occupied := map[int]bool{}
 	if q.Action == "group" {
 		for _, g := range s.Groups {
@@ -214,9 +236,13 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		return Result{Code: "unavailable"}
 	}
 	if q.Action == "list" {
+		if f.Admin && m.samba != nil {
+			m.sambaInventory(ctx, s.Users)
+		}
 		if !f.Admin {
 			for i := range s.Users {
 				u := &s.Users[i]
+				u.Samba = ""
 				u.Reason = ""
 				u.PasswordState = ""
 				u.Directory = ""
@@ -229,18 +255,35 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		return Result{Code: "ok", Inventory: &s.Inventory}
 	}
 	original := q
+	original.SambaPassword = ""
 	q.Ticket = ""
 	original.Ticket = ""
 	r := s.plan(&q)
 	if r.Code != "preview" {
 		return r
 	}
-	tasks, problem := m.host.check(ctx, q)
-	if problem != "" {
-		return Result{Code: problem, Tasks: tasks}
+	var before sambaRecord
+	if q.samba() {
+		if m.samba == nil {
+			return Result{Code: "unavailable"}
+		}
+		records, e := m.samba.read(ctx, Request{Name: q.Name})
+		if e != nil {
+			return Result{Code: "unavailable"}
+		}
+		before = records.lookup(q.Name)
+		r.Samba = before.State
+		if !q.allowedSamba(before.State) {
+			return Result{Code: "conflict"}
+		}
+	} else {
+		tasks, problem := m.host.check(ctx, q)
+		if problem != "" {
+			return Result{Code: problem, Tasks: tasks}
+		}
+		r.Tasks = tasks
 	}
-	r.Tasks = tasks
-	b, _ := json.Marshal([]any{original, s.revision, r})
+	b, _ := json.Marshal([]any{original, s.revision, r, before.Revision})
 	digest := sha256.Sum256(b)
 	if f.Query.Ticket == "" {
 		if m.grants == nil {
@@ -263,14 +306,16 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	if e != nil || fresh.revision != s.revision || g.digest != digest || !time.Now().Before(g.expires) || ctx.Err() != nil {
 		return Result{Code: "conflict"}
 	}
-	before := fresh.passwords[q.Name]
+	if q.samba() {
+		return m.changeSamba(ctx, q, before, s.revision)
+	}
 	changeErr := m.host.change(ctx, q)
 	after, e := m.host.read()
 	if e != nil || after.conflict {
 		return Result{Code: "unknown"}
 	}
 	if q.accessAction() {
-		return accessOutcome(q, r, after, before, changeErr)
+		return accessOutcome(q, r, after, fresh.passwords[q.Name], changeErr)
 	}
 	return m.outcome(q, r, after, changeErr)
 }

@@ -16,6 +16,7 @@ import "element-plus/theme-chalk/el-select.css";
 import "element-plus/theme-chalk/el-checkbox.css";
 import { request, ApiError } from "../../api";
 import { message, write } from "../auth/session";
+import SambaAccount from "./SambaAccount.vue";
 import type { paths } from "../../openapi";
 
 type Endpoint = paths["/api/identities"]["post"];
@@ -279,6 +280,12 @@ function fields(items: string[]) {
                 >{{ t("identity_" + action) }}</ElButton
               >
             </div>
+            <SambaAccount
+              v-if="!u.reason"
+              :key="u.name"
+              :user="u"
+              @refresh="refetch()"
+            />
           </td>
         </tr>
       </tbody>

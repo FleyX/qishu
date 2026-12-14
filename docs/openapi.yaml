@@ -78,7 +78,7 @@ paths:
         default: *error
   /api/identities:
     post:
-      description: USER-001 本地身份清单、变更预览与提交
+      description: USER-001、USER-003 本地身份与 Samba 账户清单、变更预览与提交
       requestBody:
         required: true
         content:
@@ -87,7 +87,8 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [list, user, group, membership, lockPassword, unlockPassword, resetPassword, enableLogin, disableLogin, deleteUser, deleteGroup] }
+                action: { type: string, enum: [list, user, group, membership, lockPassword, unlockPassword, resetPassword, enableLogin, disableLogin, deleteUser, deleteGroup, sambaCreate, sambaEnable, sambaDisable, sambaPassword, sambaDelete] }
+                sambaPassword: { type: string, writeOnly: true, format: password }
                 name: { type: string }
                 id: { type: integer, minimum: 1000, maximum: 60000 }
                 primary: { type: string }
@@ -129,6 +130,7 @@ paths:
                             shell: { type: string }
                             passwordState: { type: string, enum: [set, locked, unset, empty, unknown] }
                             directory: { type: string }
+                            samba: &sambaState { type: string, enum: [absent, enabled, disabled, unknown] }
                       groups:
                         type: array
                         items:
@@ -145,6 +147,7 @@ paths:
                       tasks: *identityNames
                       previous: { type: string }
                       previousExtra: *identityNames
+                      samba: *sambaState
                       applied: *identityNames
                       missing: *identityNames
         default: *error

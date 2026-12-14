@@ -554,3 +554,11 @@ deleteGroup 要求名称及当前 GID，组内存在主组或附加组成员时�
 写操作先返回 preview、单次 ticket、挂载来源、当前与目标权限。提交重发原参数、ticket 和 confirmed=true。只作用于目标目录，不递归，不发布共享。成功回读 current。stale 须重新预览，acl 和 unverified 为只读，unsafe 表示路径或挂载不能安全处理。partial 表示已部分生效，unknown 表示不能确认最终状态。遇到异常或响应丢失，先用 inspect 和本机 stat、getfacl、findmnt 核对目录、所有权、权限、ACL 和挂载，再人工补齐未生效项。系统不自动回滚、删除目录或重放请求。
 
 合成检查覆盖临时目录改权和创建、子项不变、ACL 保留、符号链接、目录替换、挂载变化、ZFS 属性解析、授权与审计。Chromium 1280 × 720 合成组件检查了中英文、深浅主题、管理员与只读用户八种组合的显示、横向溢出和管理员键盘预览及取消。未在隔离 Debian 13 上联合核验独立 Helper、真实挂载、ZFS 和普通账户所有权转移。递归权限修改另行验收，USER-002 保持未勾选。
+
+## USER-003 Samba 账户
+
+管理员从 Linux 用户详情操作同名 Samba 账户。POST /api/identities 的 list 在管理员清单返回 samba，取值 absent、enabled、disabled、unknown。状态描述 Samba 账户库中的启停标志，实际访问还受服务状态、共享授权和目录权限限制。状态未知时检查 Debian 13 的 samba 和 python3-samba、独立服务器配置、用户名映射及默认 tdbsam 库是否已初始化。缺少依赖时由管理员手动处理。
+
+sambaCreate 创建并启用，sambaEnable 和 sambaDisable 切换状态，sambaPassword 重置密码并保留启停状态，sambaDelete 删除 Samba 账户。预览传 action、name 和当前 Linux UID（id）。提交追加 ticket、confirmTarget 和操作者当前面板密码 password。仅创建和重置在提交时另传 sambaPassword（8 至 128 个 UTF-8 字节，拒绝 NUL、回车和换行）。结果中的 samba 表示回读状态。applied 和 missing 中的 sambaCreated、sambaState、sambaPassword 分别表示已创建记录、预期状态及密码核对。创建中断可能留下停用记录，先核实身份、重置密码再启用。未知结果先刷新并用新的 SMB 会话验证，不重放请求。
+
+合成验证覆盖授权、撤权、目标与预览变化、凭据脱敏、回读失败、部分结果和表单清理。1280 × 720 Chromium 使用合成接口验证中英及深浅四组键盘打开、输入和取消。独立 Debian 13 临时容器通过 TestSambaIsolated，使用非交互 Linux 用户、独立测试共享及每次新建的 smbclient 连接，验证创建、停用、停用期间改密、重新启用、启用期间改密、旧密码拒绝及删除。核对 Linux 账户、组、密码和测试文件保留。确认 Linux 删除保护在 Samba 账户启用及停用时均阻止删除，删除 Samba 账户后解除此项阻塞。未在真实 NAS 上操作，浏览器与容器分开验证。

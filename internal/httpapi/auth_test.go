@@ -168,7 +168,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		if !json.Valid(w.Body.Bytes()) || w.Code != status || !strings.Contains(out, code) {
 			t.Fatalf("%s: %d expected %d %s", path, w.Code, status, code)
 		}
-		for _, secret := range []string{token, "synthetic-secret", "reader-secret", "$2a$", csrf} {
+		for _, secret := range []string{token, "synthetic-secret", "samba-private", "reader-secret", "$2a$", csrf} {
 			if secret != "" && strings.Contains(out, secret) {
 				t.Fatal("credential leaked")
 			}
@@ -255,6 +255,19 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		call("identities", request+"}", 400, "confirmation_required")
 		call("identities", request+`,"confirmTarget":"family","password":"synthetic-secret"}`, 200, `"code":"ok"`)
 	}
+	samba := `{"action":"sambaPassword","name":"alex","id":1050,"sambaPassword":"samba-private","ticket":"` + strings.Repeat("x", 26) + `"`
+	call("identities", samba+"}", 400, "confirmation_required")
+	call("identities", samba+`,"linuxPassword":"synthetic-private"}`, 400, "invalid_request")
+	call("identities", `{"action":"resetPassword","name":"alex","id":1050,"linuxPassword":"synthetic-private","sambaPassword":"samba-private"}`, 400, "invalid_request")
+	call("identities", samba+`,"confirmTarget":"family","password":"synthetic-secret"}`, 400, "confirmation_required")
+	s.IdentityOperation = func(_ context.Context, f identities.Frame) identities.Result {
+		if !f.Valid() || !f.Admin || f.Target != "alex" || f.Query.SambaPassword != "samba-private" {
+			t.Fatal("invalid Samba authorization")
+		}
+		return identities.Result{Code: "ok", Samba: "enabled"}
+	}
+	call("identities", samba+`,"confirmTarget":"alex","password":"synthetic-secret"}`, 200, `"samba":"enabled"`)
+	call("audit", "", 200, "identity_sambaPassword")
 	s.IdentityOperation = nil
 	result := call("audit", "", 200, "identity_group")
 	if strings.Contains(result, "synthetic-private") || !strings.Contains(result, "identity_resetPassword") || !strings.Contains(result, "pending") || !strings.Contains(result, "success") || strings.Contains(result, strings.Repeat("t", 26)) {
@@ -485,6 +498,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("identities", `{"action":"resetPassword","linuxPassword":"synthetic-private","name":"alex","id":1001}`, 403, "forbidden")
 	call("directories", directory, 403, "forbidden")
 	call("directories", `{"action":"inspect","path":"/srv/data"}`, 403, "forbidden")
+	call("identities", samba+`,"confirmTarget":"alex","password":"reader-secret"}`, 403, "forbidden")
 	call("identities", identity+`,"confirmTarget":"family","password":"synthetic-private"}`, 403, "forbidden")
 	call("identities", `{"action":"user","name":"guest","primary":"family"}`, 403, "forbidden")
 	call("remotes", transfer+"}", 403, "forbidden")

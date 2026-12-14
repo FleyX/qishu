@@ -173,3 +173,64 @@ it.each(["zh-CN", "en"] as const)(
     p.unmount();
   },
 );
+
+it.each(["zh-CN", "en"] as const)(
+  "keeps Samba credentials out of preview and clears them after submission (%s)",
+  async (locale) => {
+    i18n.global.locale.value = locale;
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (path: string, init: RequestInit) => {
+        if (path === "/api/csrf")
+          return Response.json({ data: { csrf: "token" } });
+        const q = JSON.parse(String(init.body));
+        calls.push(q);
+        if (q.action === "list")
+          return Response.json({
+            data: {
+              code: "ok",
+              users: [{ ...user, samba: "disabled" }],
+              groups: [],
+            },
+          });
+        if (q.ticket) throw new Error();
+        return Response.json({
+          data: { code: "preview", ticket: "ticket", samba: "disabled" },
+        });
+      }),
+    );
+    const p = page(true);
+    await flushPromises();
+    await p.get('button[aria-label*="Samba"]').trigger("click");
+    const reset = p
+      .findAll("button")
+      .find((b) => b.text() === i18n.global.t("identity_sambaPassword"))!;
+    await reset.trigger("click");
+    await flushPromises();
+    expect(calls[1]).toEqual({
+      action: "sambaPassword",
+      name: "alex",
+      id: 1001,
+    });
+    await p.get('[autocomplete="new-password"]').setValue("synthetic-samba");
+    await p
+      .get('[autocomplete="current-password"]')
+      .setValue("synthetic-admin");
+    await p.get("form").trigger("submit");
+    expect(calls).toHaveLength(2);
+    await p.get('[autocomplete="off"]').setValue("alex");
+    await p.get("form").trigger("submit");
+    await flushPromises();
+    expect(calls[2]).toMatchObject({
+      sambaPassword: "synthetic-samba",
+      password: "synthetic-admin",
+      ticket: "ticket",
+      confirmTarget: "alex",
+    });
+    expect(p.text()).toContain(i18n.global.t("li_sambaRecover"));
+    expect(p.html()).not.toContain("synthetic-");
+    expect(p.find('input[type="password"]').exists()).toBe(false);
+    p.unmount();
+  },
+);
