@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, watch, onBeforeUnmount } from "vue";
 import { useI18n } from "vue-i18n";
-import { ElButton, ElInput, ElDialog } from "element-plus";
+import { ElButton, ElInput, ElDialog, ElCheckbox } from "element-plus";
 import "element-plus/theme-chalk/el-dialog.css";
+import "element-plus/theme-chalk/el-checkbox.css";
 import "element-plus/theme-chalk/el-input.css";
 import { request, ApiError } from "../../api";
 import { write, message } from "../auth/session";
@@ -25,12 +26,66 @@ const draft = ref<Root>(),
   preview = ref<Result>(),
   revoking = ref(false);
 let controller: AbortController | undefined;
+type Entry = NonNullable<Result["entries"]>[number];
+const operation = ref<Query>(),
+  directory = ref(false),
+  recursive = ref(false),
+  fileBits = ref("0640"),
+  password = ref(""),
+  confirmPath = ref(""),
+  notice = ref("");
+function start(
+  q: Query,
+  action: "move" | "permissions" | "newFile" | "newDirectory",
+  entry?: Entry,
+) {
+  const relative = [q.relative, entry?.name].filter(Boolean).join("/");
+  operation.value = {
+    action,
+    path: q.path,
+    revision: q.revision,
+    relative,
+    identity: entry?.identity ?? listing.value?.identity,
+  };
+  directory.value = !entry || entry.kind === "directory";
+  if (action === "permissions") {
+    const mode = entry?.mode ?? listing.value?.current?.mode;
+    operation.value.mode = (parseInt(mode ?? "0", 8) & 0o2777)
+      .toString(8)
+      .padStart(4, "0");
+  } else operation.value.destination = action === "move" ? relative : "";
+  error.value = notice.value = "";
+  done.value = false;
+}
+function apply() {
+  if (!operation.value) return;
+  const q = { ...operation.value };
+  if (recursive.value) {
+    q.scope = "all";
+    q.fileMode = fileBits.value;
+    if (preview.value) {
+      q.confirm = confirmPath.value;
+      q.password = password.value;
+      password.value = "";
+    }
+  }
+  if (preview.value) {
+    q.confirmed = true;
+    q.ticket = preview.value.ticket;
+  }
+  return run(q);
+}
 function close() {
+  operation.value = undefined;
+  recursive.value = false;
+  fileBits.value = "0640";
+  password.value = confirmPath.value = "";
   draft.value = preview.value = undefined;
   revoking.value = false;
 }
 function reset() {
   controller?.abort();
+  notice.value = "";
   busy.value = false;
   close();
   roots.value = listing.value = undefined;
@@ -52,17 +107,41 @@ async function run(q: Query) {
       signal: c.signal,
     });
     if (c.signal.aborted) return;
-    if (r.code === "preview" && r.ticket && q.action === "grant") {
+    if (
+      r.code === "preview" &&
+      r.ticket &&
+      (q.action === "grant" || operation.value)
+    ) {
       preview.value = r;
+      return;
+    }
+    if (operation.value && !q.confirmed && r.code === "ok") {
+      error.value = "invalid_response";
+      return;
+    }
+    if (
+      operation.value &&
+      q.confirmed &&
+      (r.code === "queued" || r.code === "ok")
+    ) {
+      close();
+      trail.value = [];
+      listing.value = undefined;
+      notice.value = r.code === "queued" ? common("dir_queued") : t("applied");
       return;
     }
     if (r.code !== "ok") {
       error.value =
         r.code === "identity"
           ? "identityError"
-          : r.code === "unknown"
-            ? "unknown"
-            : "failed";
+          : r.code === "partial"
+            ? "partial"
+            : operation.value &&
+                ["unsafe", "unverified", "acl"].includes(r.code)
+              ? "readonly"
+              : r.code === "unknown"
+                ? "unknown"
+                : "failed";
       preview.value = undefined;
       return;
     }
@@ -76,7 +155,7 @@ async function run(q: Query) {
     }
   } catch (e) {
     if (c.signal.aborted) return;
-    if (e instanceof ApiError && [401, 403].includes(e.status)) reset();
+    if (!(e instanceof ApiError) || [401, 403, 0].includes(e.status)) reset();
     error.value =
       e instanceof ApiError && e.status === 400
         ? "invalid"
@@ -159,8 +238,9 @@ onBeforeUnmount(reset);
       }}</ElButton>
     </header>
     <p>{{ t("hint") }}</p>
-    <p v-if="error && !draft" role="alert">{{ t(error) }}</p>
-    <p v-if="busy && !draft" role="status">{{ t("busy") }}</p>
+    <p v-if="error && !draft && !operation" role="alert">{{ t(error) }}</p>
+    <p v-if="busy && !draft && !operation" role="status">{{ t("busy") }}</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="done" role="status">{{ t("done") }}</p>
     <p v-if="roots?.length === 0">{{ t("none") }}</p>
     <div v-for="root in roots" :key="root.revision" class="root">
@@ -204,6 +284,15 @@ onBeforeUnmount(reset);
           t("next")
         }}</ElButton>
       </header>
+      <div v-if="listing?.identity">
+        <ElButton
+          v-for="action in ['newFile', 'newDirectory', 'permissions'] as const"
+          :key="action"
+          :disabled="busy"
+          @click="start(q, action)"
+          >{{ t(action) }}</ElButton
+        >
+      </div>
       <p v-if="listing?.current">
         {{ t("current") }} · {{ t("ids") }} {{ listing.current.uid }} /
         {{ listing.current.gid }} · {{ t("bits") }} {{ listing.current.mode }}
@@ -212,7 +301,15 @@ onBeforeUnmount(reset);
         <thead>
           <tr>
             <th
-              v-for="k in ['name', 'kind', 'size', 'ids', 'bits', 'modified']"
+              v-for="k in [
+                'name',
+                'kind',
+                'size',
+                'ids',
+                'bits',
+                'modified',
+                'actions',
+              ]"
               :key="k"
             >
               {{ t(k) }}
@@ -224,6 +321,7 @@ onBeforeUnmount(reset);
             <td>
               <ElButton
                 v-if="entry.kind === 'directory' && entry.identity"
+                :disabled="busy"
                 link
                 type="primary"
                 @click="
@@ -246,11 +344,108 @@ onBeforeUnmount(reset);
             <td>{{ entry.uid }} / {{ entry.gid }}</td>
             <td>{{ entry.mode }}</td>
             <td>{{ new Date(entry.modified).toLocaleString(locale) }}</td>
+            <td>
+              <template v-if="entry.identity"
+                ><ElButton
+                  v-for="action in ['move', 'permissions'] as const"
+                  :key="action"
+                  link
+                  type="primary"
+                  :disabled="busy"
+                  @click="start(q, action, entry)"
+                  >{{ t(action) }}</ElButton
+                ></template
+              >
+            </td>
           </tr>
         </tbody>
       </table>
       <p v-else-if="listing">{{ t("empty") }}</p>
     </template>
+    <ElDialog
+      :model-value="!!operation"
+      :title="operation ? t(operation.action) : ''"
+      width="540px"
+      :show-close="!busy"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!busy"
+      @close="close"
+    >
+      <form v-if="operation" @submit.prevent="apply">
+        <p class="target">
+          {{ [operation.path, operation.relative].filter(Boolean).join("/") }}
+        </p>
+        <template v-if="operation.action === 'permissions'">
+          <label
+            v-for="field in ['user', 'group', 'mode'] as const"
+            :key="field"
+            >{{
+              t(
+                field === "mode" ? "bits" : field === "user" ? "owner" : "team",
+              )
+            }}<ElInput
+              v-model="operation[field]"
+              :required="field === 'mode'"
+              :placeholder="field === 'mode' ? '' : common('dir_keep')"
+              :disabled="busy || !!preview"
+          /></label>
+          <ElCheckbox
+            v-if="directory"
+            v-model="recursive"
+            :disabled="busy || !!preview"
+            >{{ common("directory_recursive") }}</ElCheckbox
+          >
+          <label v-if="recursive"
+            >{{ t("fileMode")
+            }}<ElInput
+              v-model="fileBits"
+              required
+              :disabled="busy || !!preview"
+          /></label>
+        </template>
+        <label v-else
+          >{{ t(operation.action === "move" ? "destination" : "name")
+          }}<ElInput
+            v-model="operation.destination"
+            required
+            :disabled="busy || !!preview"
+        /></label>
+        <p v-if="preview?.next">
+          {{ preview.source }} · {{ t("ids") }} {{ preview.next.uid }} /
+          {{ preview.next.gid }} · {{ t("bits") }} {{ preview.next.mode }}
+        </p>
+        <template v-if="recursive && preview">
+          <p>
+            {{
+              t("scope", {
+                changed: preview.summary?.changed,
+                skipped: preview.summary?.skipped,
+              })
+            }}
+          </p>
+          <label
+            >{{ common("dir_confirm")
+            }}<ElInput v-model="confirmPath" required :disabled="busy"
+          /></label>
+          <label
+            >{{ common("dir_password")
+            }}<ElInput
+              v-model="password"
+              type="password"
+              autocomplete="current-password"
+              required
+              :disabled="busy"
+          /></label>
+        </template>
+        <p v-if="error" role="alert">{{ t(error) }}</p>
+        <ElButton :disabled="busy" @click="close">{{
+          common("cancel")
+        }}</ElButton>
+        <ElButton native-type="submit" type="primary" :loading="busy">{{
+          t(preview ? "commit" : "review")
+        }}</ElButton>
+      </form>
+    </ElDialog>
     <ElDialog
       :model-value="!!draft"
       :title="t(revoking ? 'revoke' : draft?.revision ? 'edit' : 'add')"
@@ -317,7 +512,8 @@ header,
 }
 .root div,
 h2,
-h3 {
+h3,
+.target {
   flex: 1;
   overflow-wrap: anywhere;
 }

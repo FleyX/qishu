@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
+	"fmt"
 
 	"qishu/internal/database/schema"
 	"qishu/internal/modules/directories"
@@ -24,6 +26,7 @@ func (s *Service) files(ctx context.Context, token string, f directories.Frame, 
 			if json.Unmarshal([]byte(row.DefaultsJson), &root, json.RejectUnknownMembers(true)) != nil || root.Path != row.Path || root.Revision != row.Revision {
 				return directories.Result{}, Invalid
 			}
+			root.DefaultIDs = ""
 			out.Roots = append(out.Roots, root)
 		}
 		_, err = s.Observe(ctx, token, true)
@@ -76,11 +79,13 @@ func (s *Service) files(ctx context.Context, token string, f directories.Frame, 
 		if !q.Confirmed || out.Code != "ok" {
 			return out, nil
 		}
-		if len(proof) != 64 {
+		if len(proof) != 64 || out.Next == nil {
 			return directories.Result{}, Invalid
 		}
 	}
 	// 撤销只依赖面板库，目标离线或身份已经改变也允许清除。
+	s.fileMu.Lock()
+	defer s.fileMu.Unlock()
 	err := s.adminTx(ctx, token, e, true, func(db *schema.Queries) error {
 		if err := check(db); err != nil {
 			return err
@@ -94,6 +99,7 @@ func (s *Service) files(ctx context.Context, token string, f directories.Frame, 
 			return nil
 		}
 		root := directories.Root{Path: q.Path, Revision: rand.Text(), User: q.User, Group: q.Group, Mode: q.Mode, FileMode: q.FileMode}
+		root.DefaultIDs = fmt.Sprintf("%d:%d", out.Next.UID, out.Next.GID)
 		raw, err := json.Marshal(root)
 		if err != nil {
 			return err
@@ -101,4 +107,47 @@ func (s *Service) files(ctx context.Context, token string, f directories.Frame, 
 		return db.AddFileRoot(ctx, schema.AddFileRootParams{Path: q.Path, Revision: root.Revision, Proof: proof, DefaultsJson: string(raw)})
 	})
 	return out, err
+}
+
+var errMissingDefaults = errors.New("需重新核对授权默认身份")
+
+// 授权变更与单次写入串行。递归任务每处理一个对象就释放锁，允许撤权。
+func (s *Service) bindFile(ctx context.Context, f *directories.Frame) error {
+	q := &f.Query
+	row, err := schema.New(s.db).FileRoot(ctx, q.Path)
+	if err != nil || row.Revision != q.Revision || row.Proof == "" || q.Proof != "" && q.Proof != row.Proof {
+		return Forbidden
+	}
+	q.Proof = row.Proof
+	if q.Action == "newFile" || q.Action == "newDirectory" {
+		var root directories.Root
+		if json.Unmarshal([]byte(row.DefaultsJson), &root, json.RejectUnknownMembers(true)) != nil || root.Path != row.Path || root.Revision != row.Revision {
+			return Forbidden
+		}
+		if root.DefaultIDs == "" {
+			return errMissingDefaults
+		}
+		q.User, q.Group, q.DefaultIDs, q.Mode = root.User, root.Group, root.DefaultIDs, root.Mode
+		if q.Action == "newFile" {
+			q.Mode = root.FileMode
+		}
+	}
+	if !f.Valid() {
+		return Invalid
+	}
+	return nil
+}
+
+func (s *Service) permissionStep(ctx context.Context, token string, f directories.Frame) directories.Result {
+	if f.Query.FileWrite() {
+		s.fileMu.Lock()
+		defer s.fileMu.Unlock()
+		if s.bindFile(ctx, &f) != nil {
+			return directories.Result{}
+		}
+	}
+	if _, err := s.Observe(ctx, token, true); err != nil || ctx.Err() != nil {
+		return directories.Result{}
+	}
+	return s.DirectoryOperation(ctx, f)
 }

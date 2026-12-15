@@ -30,6 +30,8 @@ import (
 	"qishu/internal/modules/zfs"
 )
 
+const fileWrite = `{"action":"newFile","path":"/srv/data","destination":"note","revision":"abcdefghijklmnopqrstuvwxyz","identity":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`
+
 func TestAuthentication(t *testing.T) {
 	db, err := database.Open(t.Context(), t.TempDir())
 	if err != nil {
@@ -92,6 +94,7 @@ func TestAuthentication(t *testing.T) {
 	call("POST", "admin-init", login, 404, "not_found")
 	call("GET", "session", "", 401, "unauthorized")
 	call("GET", "csrf", "", 200, "")
+	call("POST", "directories", fileWrite, 401, "unauthorized")
 	call("POST", "password", change, 401, "unauthorized")
 	if err = s.Admin(t.Context(), "test", "synthetic", false); err != nil {
 		t.Fatal(err)
@@ -102,10 +105,12 @@ func TestAuthentication(t *testing.T) {
 	origin = host
 	call("POST", "session", login, 200, "")
 	origin = "https://example.invalid"
+	call("POST", "directories", fileWrite, 403, "forbidden")
 	call("GET", "network/listeners", "", 403, "forbidden")
 	call("POST", "alerts", "{}", 403, "forbidden")
 	origin = host
 	call("GET", "network", "", 503, "unavailable")
+	call("POST", "directories", fileWrite, 403, "forbidden")
 	call("POST", "power", `{"action":"poweroff"}`, 403, "forbidden")
 	call("POST", "password", change, 403, "forbidden")
 	call("POST", "packages", `{"action":"refresh"}`, 403, "forbidden")
@@ -115,6 +120,7 @@ func TestAuthentication(t *testing.T) {
 	origin = ""
 	call("POST", "packages", `{"action":"refresh"}`, 403, "forbidden")
 	call("POST", "packages/upgrade", `{}`, 403, "forbidden")
+	call("POST", "directories", fileWrite, 403, "forbidden")
 	call("DELETE", "session", "", 403, "forbidden")
 	origin = host
 	call("GET", "session", "", 200, "")
@@ -296,6 +302,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		return directories.Result{Code: "partial"}
 	}
 	call("directories", directory, 200, `"code":"partial"`)
+	call("directories", fileWrite, 403, "forbidden")
 	recursive := strings.TrimSuffix(directory, "}") + `,"scope":"directories"`
 	call("directories", recursive+"}", 400, "confirmation_required")
 	call("directories", recursive+`,"target":"/srv/private-data","step":true}`, 400, "invalid_request")
@@ -672,6 +679,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	ownerToken, ownerCSRF := token, csrf
 	login("guest", "replacement")
 	guestToken, guestCSRF := token, csrf
+	call("directories", fileWrite, 403, "forbidden")
 	for _, proto := range []string{"smb", "nfs"} {
 		list := `{"action":"` + proto + `History"}`
 		preview := `{"action":"` + proto + `Restore","version":"314159"`

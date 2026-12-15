@@ -13,12 +13,13 @@ import (
 )
 
 type Root struct {
-	Path     string `json:"path"`
-	Revision string `json:"revision"`
-	User     string `json:"user"`
-	Group    string `json:"group"`
-	Mode     string `json:"mode"`
-	FileMode string `json:"fileMode"`
+	DefaultIDs string `json:"defaultIDs,omitempty"`
+	Path       string `json:"path"`
+	Revision   string `json:"revision"`
+	User       string `json:"user"`
+	Group      string `json:"group"`
+	Mode       string `json:"mode"`
+	FileMode   string `json:"fileMode"`
 }
 
 type Entry struct {
@@ -28,6 +29,10 @@ type Entry struct {
 	Size     int64  `json:"size"`
 	Modified int64  `json:"modified"`
 	Identity string `json:"identity,omitempty"`
+}
+
+func fileNameOK(name string) bool {
+	return utf8.ValidString(name) && !strings.ContainsRune(name, utf8.RuneError)
 }
 
 func (q Request) validFiles() bool {
@@ -50,7 +55,7 @@ func (q Request) validFiles() bool {
 		if q.Relative == "" {
 			return q.Identity == ""
 		}
-		return key.MatchString(q.Identity) && dataPath(q.Path+"/"+q.Relative)
+		return key.MatchString(q.Identity) && fileNameOK(q.Relative) && dataPath(q.Path+"/"+q.Relative)
 	}
 	return false
 }
@@ -117,7 +122,7 @@ func (m *Manager) browse(ctx context.Context, q Request) Result {
 	if e != nil && e != io.EOF {
 		return Result{Code: "unsafe"}
 	}
-	r := Result{Code: "ok", More: len(names) > 100, Current: &Permissions{int(before.Uid), int(before.Gid), octal(before.Mode & 07777)}}
+	r := Result{Code: "ok", Identity: childIdentity(q, q.Relative, before), More: len(names) > 100, Current: &Permissions{int(before.Uid), int(before.Gid), octal(before.Mode & 07777)}}
 	for _, name := range names[:min(100, len(names))] {
 		if ctx.Err() != nil {
 			return stale
@@ -126,7 +131,7 @@ func (m *Manager) browse(ctx context.Context, q Request) Result {
 		if q.Relative != "" {
 			relative = q.Relative + "/" + name
 		}
-		if !utf8.ValidString(name) || strings.ContainsRune(name, '\uFFFD') || !dataPath(q.Path+"/"+relative) {
+		if !fileNameOK(name) || !dataPath(q.Path+"/"+relative) {
 			continue
 		}
 		// O_PATH 只取链接自身属性，禁止跨挂载，连挂载根的属性也不返回。
@@ -152,6 +157,9 @@ func (m *Manager) browse(ctx context.Context, q Request) Result {
 			item.Kind = "link"
 		case unix.S_IFREG:
 			item.Kind = "file"
+			if s.Nlink == 1 {
+				item.Identity = childIdentity(q, relative, s)
+			}
 		default:
 			item.Kind = "special"
 		}

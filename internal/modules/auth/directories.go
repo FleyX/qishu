@@ -23,11 +23,11 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	if a.Role != "admin" {
 		return out, Forbidden
 	}
-	if q.Proof != "" || q.Discard || q.Step || q.Target != "" {
+	if q.DefaultIDs != "" || q.Proof != "" || q.Discard || q.Step || q.Target != "" {
 		return out, Invalid
 	}
 	if q.Confirmed && q.Scope != "" {
-		if password == "" || confirm != q.Path {
+		if password == "" || confirm != q.FullPath() {
 			return out, Confirmation
 		}
 		q.Target = confirm
@@ -39,7 +39,7 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	}
 	f := directories.Frame{Owner: fmt.Sprintf("%x", sha256.Sum256([]byte("directories:"+token))), Admin: a.Role == "admin", Query: q}
 	e.action = "directory_" + q.Action
-	e.target = fmt.Sprintf("%x", sha256.Sum256([]byte(q.Path)))[:16]
+	e.target = fmt.Sprintf("%x", sha256.Sum256([]byte(q.FullPath())))[:16]
 	s.mu.Lock()
 	native := s.policy.Mode == "native"
 	private := filepath.Clean(s.policy.DataDir)
@@ -68,6 +68,18 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 			return out, Unauthorized
 		}
 		e.action = "directory_recursive"
+	}
+	if q.FileWrite() {
+		if q.Confirmed {
+			s.fileMu.Lock()
+			defer s.fileMu.Unlock()
+		}
+		if err = s.bindFile(ctx, &f); err != nil {
+			if err == errMissingDefaults {
+				return directories.Result{Code: "identity"}, nil
+			}
+			return out, err
+		}
 	}
 	if q.Ticket != "" {
 		if err = s.record(ctx, db, e, "pending"); err != nil {
@@ -102,6 +114,11 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	}
 	if _, err = s.Observe(ctx, token, f.Admin); err != nil {
 		return directories.Result{}, err
+	}
+	if q.FileWrite() && !q.Confirmed {
+		if err = s.bindFile(ctx, &f); err != nil {
+			return directories.Result{}, err
+		}
 	}
 	return out, nil
 }

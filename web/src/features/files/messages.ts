@@ -1,7 +1,22 @@
 export const messages = {
   "zh-CN": {
+    newFile: "新建文件",
+    newDirectory: "新建目录",
+    move: "移动或重命名",
+    permissions: "修改权限",
+    actions: "操作",
+    destination: "目标路径（相对授权目录，含新名称，不覆盖）",
+    owner: "属主",
+    team: "属组",
+    review: "预览变更",
+    commit: "确认变更",
+    scope: "将修改 {changed} 项，跳过 {skipped} 项。中断不会回滚。",
+    applied: "变更已核实，请重新浏览。",
+    partial: "部分变更已生效，请重新浏览并核对权限。",
+    readonly: "无法安全写入。请核对 ACL、挂载、重名及父目录保护。",
+
     roots: "授权目录",
-    hint: "仅面板管理员可只读浏览。共享不会自动授权，子挂载须另行授权。预览和浏览可能唤醒磁盘。",
+    hint: "仅面板管理员可管理文件。共享不会自动授权，子挂载须另行授权。预览和浏览可能唤醒磁盘。",
     add: "授权目录",
     edit: "修改默认值或重新授权",
     revoke: "撤销",
@@ -13,12 +28,13 @@ export const messages = {
     fileMode: "文件权限",
     preview: "预览授权",
     save: "确认授权",
-    warn: "所有面板管理员都将能浏览此目录。请核对当前目标，新建默认值不会更改已有对象或 ACL。",
+    warn: "所有面板管理员都将能管理此目录。请核对当前目标，新建默认值不会更改已有对象或 ACL。",
     none: "尚未授权目录",
     busy: "正在核对…",
     failed:
       "无法核实目录、挂载或授权。刷新列表并核对目标，重启或重新挂载后需重新授权。",
-    identityError: "请核对本地普通 Linux 用户和组。",
+    identityError:
+      "请核对本地普通 Linux 用户和组。新建时如身份缺失或换号，请重新授权。",
     invalid: "请检查数据路径和八进制权限。",
     unknown: "结果未知，请刷新授权目录并核对审计。",
     browse: "浏览",
@@ -41,8 +57,26 @@ export const messages = {
     done: "已保存授权变更",
   },
   en: {
+    newFile: "New file",
+    newDirectory: "New directory",
+    move: "Move or rename",
+    permissions: "Change permissions",
+    actions: "Actions",
+    destination:
+      "Destination relative to the grant, including name (no overwrite)",
+    owner: "Owner",
+    team: "Group",
+    review: "Review changes",
+    commit: "Apply changes",
+    scope:
+      "{changed} changes, {skipped} skipped. Interruptions leave applied changes in place.",
+    applied: "Changes verified. Browse again to refresh.",
+    partial: "Some changes took effect. Browse again and check permissions.",
+    readonly:
+      "Cannot write safely. Check ACLs, mounts, name collisions and parent protection.",
+
     roots: "Authorized directories",
-    hint: "Read-only browsing for panel administrators. Shares are not automatically authorized. Authorize nested mounts separately. Preview and browsing may wake disks.",
+    hint: "File management for panel administrators. Shares are not automatically authorized. Authorize nested mounts separately. Preview and browsing may wake disks.",
     add: "Authorize directory",
     edit: "Edit defaults or reauthorize",
     revoke: "Revoke",
@@ -55,12 +89,13 @@ export const messages = {
     fileMode: "File mode",
     preview: "Preview access",
     save: "Confirm access",
-    warn: "All panel administrators will be able to browse this directory. Verify the current target. Defaults leave existing objects and ACLs unchanged.",
+    warn: "All panel administrators will be able to manage this directory. Verify the current target. Defaults leave existing objects and ACLs unchanged.",
     none: "No authorized directories",
     busy: "Checking…",
     failed:
       "Cannot verify the directory, mount or grant. Refresh and check the target. Reauthorize after reboot or remount.",
-    identityError: "Check the local, non-privileged Linux user and group.",
+    identityError:
+      "Check the local, non-privileged Linux user and group. Reauthorize before creating items if IDs changed or are missing.",
     invalid: "Check the data path and octal modes.",
     unknown: "Outcome unknown. Refresh grants and check the audit log.",
     browse: "Browse",

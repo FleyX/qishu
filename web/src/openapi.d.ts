@@ -175,11 +175,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description USER-002 目录权限与 FILE-001 文件管理授权、浏览 */
+        /** @description USER-002 目录权限与 FILE-001 文件管理授权、浏览及文件操作 */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    Origin: string;
+                    "X-CSRF-Token": string;
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -187,9 +190,10 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse";
+                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "newFile" | "newDirectory" | "move" | "permissions";
                         revision?: string;
                         relative?: string;
+                        destination?: string;
                         identity?: string;
                         offset?: number;
                         /** @enum {string} */
@@ -232,6 +236,7 @@ export interface paths {
                                     gid: number;
                                     mode: string;
                                 };
+                                identity?: string;
                                 roots?: {
                                     path: string;
                                     revision: string;

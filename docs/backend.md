@@ -821,13 +821,19 @@ GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员�
 
 基线 ebac1f6，Debian 13 AMD64 无网卡 QEMU/TCG 来宾，非特权运行，无宿主盘及目录透传。临时程序直接调用 zfs.Initialize，在具有独立 WWN 的 160 MiB SCSI 虚拟盘上核对整盘 ext4、GPT 和 DOS 下的 ext4 分区。预览列出分区与整盘签名，确认后返回 complete，指纹和 diskseq 不变，内核分区节点消失，再预览为 blank。混合 DOS 与 ext4、fstab 指定整盘或以 UUID 引用 GPT、DOS 分区时均拒绝，前后整盘 SHA-256 一致。加载 ZFS 后空池清单可核对。第二块盘通过 WWN 建立活动池，成员盘被拒绝，wipefs 复查整盘及成员分区签名一致，另一块非成员盘仍可完成初始化。未演练真实休眠、部分写入中断和浏览器经 Helper 的全链路，ZFS-008 保持待验。
 
-## FILE-001 授权目录与只读浏览
+## FILE-001 授权目录与文件操作
 
-仅 native 面板管理员可通过同源、CSRF 保护的 POST /api/directories 操作。沿用 USER-002 路径规则。本批次只存新建默认值，不提供文件写入接口。
+仅 native 面板管理员可通过 POST /api/directories 操作，必须携带会话 Cookie、同源 Origin 和 X-CSRF-Token。沿用 USER-002 路径规则。授权目录、文件操作和 USER-002 共用端点，动作及参数分别校验。
 
 - roots 传空 path，返回 roots 数组（无授权时省略）。每项包含 path、随机 revision、普通本地 Linux user 和 group、目录 mode 与文件 fileMode。使用三位或四位八进制，目录可带 setgid，文件最高 0777。
 - grant 传路径和全部默认值，修改或重新授权另传当前 revision。核对 preview 的 source、current 和 next 后带原参数、ticket 和 confirmed=true 提交。修改时对现路径重新授权。revoke 传 path、revision 和 confirmed=true，撤销不访问目标。两者成功返回 ok。旧版本拒绝，响应丢失后重读列表和审计。
 - browse 传 path 和 revision。进入子目录另传相对根的 relative 与列表返回的目录 identity。offset 从零开始，按原生顺序每次前进 100（上限 10000000）。more 为真时有下一页，过滤后本页可为空。current 为当前目录的 UID、GID、权限，entries 为子项，大小按字节，修改时间为 Unix 毫秒。只在 ok 时解释空结果。跨页不保证一致快照，stale 时重新从根打开，目标替换、重挂或重启后先核对真实目录再重新授权。
+- browse 还返回当前目录 identity。普通单链接文件也返回 identity。此标识只供复核对象，无法代替授权。
+- newFile、newDirectory、move、permissions 均传授权根 path、revision、相对路径 relative 和对应 identity。先预览，再携带原参数、ticket 与 confirmed=true 确认。变更后从根重新浏览。unsafe、acl、unverified 均不允许写入，identity 表示请核对本地身份或重新授权，partial 或 unknown 时先核对实际状态和审计，禁止自动重试。
+- 新建时 relative 指向父目录，destination 是单个名称。默认身份与权限由 Web 从授权记录填入。move 的 relative 指向源，destination 是同一授权根内含新名称的相对路径，目标必须不存在。同目录改名也使用 move。
+- permissions 传 mode，user 和 group 留空分别保留原值。文件最高 0777，目录允许 setgid。目录递归另传 scope=all、fileMode，确认时加 password 及完整目标绝对路径 confirm。预览 summary 显示变更和跳过范围。FILE-001 浏览和直接写入排除无效 UTF-8 或含 U+FFFD 的相对名称，递归遇到此类条目或不可信子目录时按 protected 计一次并跳过整个子树。queued 后凭 operation 在后台操作查看进度、取消及核对失败项。
+
+整合基线 089ff1a，Linux AMD64 临时目录和合成 HTTP 请求回归。TestFileRecursiveProtectedNames 核对含 U+FFFD 的文件和目录在 FILE-001 下跳过、在 USER-002 下沿用原规则。TestFilePermissionParentAndLink 和 TestFileRecursiveReplacementAfterChange 核对可写父目录拒绝、受保护子树跳过、写后新增硬链接或替换对象返回 unknown，并核实已生效部分及替换物权限。TestAuthentication 和 TestAccountAuthorizationAndAudit 核对新建请求缺少会话、跨源、缺少 Origin、旧 CSRF、只读账户及无目录授权时拒绝。未覆盖外部进程在系统调用间瞬时修改后还原的情况。
 
 ## CORE-012 手动加密备份
 

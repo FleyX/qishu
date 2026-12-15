@@ -29,9 +29,13 @@ type node struct {
 
 func metadata(fd int) (stat, string) {
 	var s unix.Statx_t
-	const mask = unix.STATX_INO | unix.STATX_MNT_ID | unix.STATX_UID | unix.STATX_GID | unix.STATX_MODE | unix.STATX_CTIME
+	const mask = unix.STATX_TYPE | unix.STATX_NLINK | unix.STATX_INO | unix.STATX_MNT_ID | unix.STATX_UID | unix.STATX_GID | unix.STATX_MODE | unix.STATX_CTIME
 	if unix.Statx(fd, "", unix.AT_EMPTY_PATH, mask, &s) != nil || s.Mask&mask != mask {
 		return stat{}, "unsafe"
+	}
+	// 固定描述符后仍可能增加硬链接，改权前后都要复核。
+	if s.Mode&unix.S_IFMT == unix.S_IFREG && (s.Nlink != 1 || s.Mode&07000 != 0) {
+		return stat{}, "protected"
 	}
 	n := stat{Permissions{int(s.Uid), int(s.Gid), octal(uint32(s.Mode) & 07777)}, s.Mnt_id, s.Ino, s.Ctime, fmt.Sprintf("%d:%d", s.Dev_major, s.Dev_minor)}
 	for _, kind := range []string{"access", "default"} {

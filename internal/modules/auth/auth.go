@@ -36,6 +36,7 @@ var (
 )
 
 type Service struct {
+	fileMu             sync.Mutex
 	backupMu           sync.Mutex
 	backupTrial        backupTrial
 	BackupMetrics      func(context.Context, string) (*os.File, error)

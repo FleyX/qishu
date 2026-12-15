@@ -83,10 +83,7 @@ func (s *Service) runPermissions(j *permissionJob, token string, f directories.F
 	status := "running"
 	for status == "running" {
 		// 每次授权只允许一个对象，取消或会话失效时不再提交后续对象。
-		var r directories.Result
-		if _, err := s.Observe(j.ctx, token, true); err == nil && j.ctx.Err() == nil {
-			r = s.DirectoryOperation(j.ctx, f)
-		}
+		r := s.permissionStep(j.ctx, token, f)
 		st.mu.Lock()
 		if r.Summary != nil {
 			j.report = *r.Summary

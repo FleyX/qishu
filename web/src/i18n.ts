@@ -1009,6 +1009,11 @@ export const i18n = createI18n({
       directory_grant: "授权文件管理目录",
       directory_revoke: "撤销文件管理授权",
       directory_browse: "浏览授权目录",
+      directory_newFile: "新建文件",
+      directory_newDirectory: "新建目录",
+      directory_move: "移动或重命名",
+      directory_permissions: "修改权限",
+
       directory_roots: "查看授权目录",
       shareRequest: "共享配置预览",
       exportCreate: "新增 NFS 导出",
@@ -2814,6 +2819,11 @@ export const i18n = createI18n({
       directory_grant: "Authorize directory",
       directory_revoke: "Revoke directory access",
       directory_browse: "Browse directory",
+      directory_newFile: "New file",
+      directory_newDirectory: "New directory",
+      directory_move: "Move or rename",
+      directory_permissions: "Change permissions",
+
       directory_roots: "List authorized directories",
       shareRequest: "Share preview",
       exportCreate: "Create NFS export",

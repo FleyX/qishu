@@ -102,7 +102,7 @@ func child(fd int, name string) (int, bool, stat, string) {
 }
 
 func (p *plan) scan(ctx context.Context, fd int) bool {
-	p.report = Summary{Path: p.frame.Query.Path, Reasons: map[string]int{}}
+	p.report = Summary{Path: p.frame.Query.FullPath(), Reasons: map[string]int{}}
 	h := sha256.New()
 	root := &item{dir: true, before: p.root.stat}
 	if !p.walk(ctx, h, root, fd, 0) {
@@ -122,6 +122,10 @@ func (p *plan) walk(ctx context.Context, h hash.Hash, it *item, fd, depth int) b
 		return false
 	}
 	q := p.frame.Query
+	if it.dir && q.FileWrite() && !trustedParent(it.before) {
+		p.skip("protected")
+		return true
+	}
 	if it.dir {
 		dup, e := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
 		if e != nil {
@@ -145,7 +149,7 @@ func (p *plan) walk(ctx context.Context, h hash.Hash, it *item, fd, depth int) b
 				return false
 			}
 			fmt.Fprintf(h, "%q ", rel)
-			if !utf8.ValidString(name) || !dataPath(q.Path+rel) {
+			if !utf8.ValidString(name) || q.FileWrite() && !fileNameOK(name) || !dataPath(q.FullPath()+rel) {
 				p.skip("protected")
 				continue
 			}
@@ -252,7 +256,11 @@ func (m *Manager) step(ctx context.Context, f Frame) Result {
 		return Result{Code: "ok"}
 	}
 	q := f.Query
+	it := p.items[0]
 	stop := func(reason string) Result {
+		if q.FileWrite() && len(p.report.Failures) < 10 {
+			p.report.Failures = append(p.report.Failures, q.FullPath()+it.rel)
+		}
 		p.report.Stop = reason
 		return Result{Code: reason, Summary: &p.report}
 	}
@@ -260,7 +268,7 @@ func (m *Manager) step(ctx context.Context, f Frame) Result {
 	if !valid || q.User != "" && uid != p.uid || q.Group != "" && gid != p.gid {
 		return stop("identity")
 	}
-	root, n, c := m.open(ctx, q)
+	root, n, c := m.checked(ctx, q, false)
 	if root < 0 {
 		return stop("stale")
 	}
@@ -268,7 +276,6 @@ func (m *Manager) step(ctx context.Context, f Frame) Result {
 	if n != p.root || c != "ok" {
 		return stop("stale")
 	}
-	it := p.items[0]
 	fd, ok := it.reopen(root)
 	if !ok {
 		return stop("stale")
@@ -295,7 +302,7 @@ func (m *Manager) step(ctx context.Context, f Frame) Result {
 	}
 	after, c := metadata(fd)
 	it.before = after
-	check, checked, code := m.open(ctx, q)
+	check, checked, code := m.checked(ctx, q, it.parent == nil)
 	verified := false
 	if check >= 0 {
 		defer unix.Close(check)
@@ -313,7 +320,7 @@ func (m *Manager) step(ctx context.Context, f Frame) Result {
 	if e != nil {
 		p.report.Failed++
 		if len(p.report.Failures) < 10 {
-			p.report.Failures = append(p.report.Failures, q.Path+it.rel)
+			p.report.Failures = append(p.report.Failures, q.FullPath()+it.rel)
 		}
 	} else {
 		p.report.Success++

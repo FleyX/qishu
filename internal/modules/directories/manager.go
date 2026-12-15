@@ -16,11 +16,13 @@ import (
 )
 
 type Request struct {
-	Revision string `json:"revision,omitempty"`
-	Relative string `json:"relative,omitempty"`
-	Identity string `json:"identity,omitempty"`
-	Offset   int    `json:"offset,omitempty"`
-	Proof    string `json:"proof,omitempty"`
+	Destination string `json:"destination,omitempty"`
+	DefaultIDs  string `json:"defaultIDs,omitempty"`
+	Revision    string `json:"revision,omitempty"`
+	Relative    string `json:"relative,omitempty"`
+	Identity    string `json:"identity,omitempty"`
+	Offset      int    `json:"offset,omitempty"`
+	Proof       string `json:"proof,omitempty"`
 
 	Discard    bool   `json:"discard,omitempty"`
 	Scope      string `json:"scope,omitempty"`
@@ -49,10 +51,11 @@ type Permissions struct {
 	Mode string `json:"mode"`
 }
 type Result struct {
-	Proof   string  `json:"proof,omitempty"`
-	Roots   []Root  `json:"roots,omitempty"`
-	Entries []Entry `json:"entries,omitempty"`
-	More    bool    `json:"more,omitempty"`
+	Identity string  `json:"identity,omitempty"`
+	Proof    string  `json:"proof,omitempty"`
+	Roots    []Root  `json:"roots,omitempty"`
+	Entries  []Entry `json:"entries,omitempty"`
+	More     bool    `json:"more,omitempty"`
 
 	Summary   *Summary     `json:"summary,omitempty"`
 	Operation string       `json:"operation,omitempty"`
@@ -87,6 +90,12 @@ func (q Request) Valid() bool {
 		return false
 	}
 	if !dataPath(q.Path) || q.Path == "/mnt" || q.Path == "/srv" || q.Path == "/media" || len(q.User) > 31 || len(q.Group) > 31 {
+		return false
+	}
+	if q.FileWrite() {
+		return q.validWrite()
+	}
+	if q.Destination != "" || q.DefaultIDs != "" {
 		return false
 	}
 	if q.Action == "grant" || q.Action == "browse" || q.Action == "revoke" {
@@ -130,7 +139,7 @@ func (q Request) Valid() bool {
 }
 func (f Frame) Valid() bool {
 	q := f.Query
-	return f.Admin && key.MatchString(f.Owner) && q.Valid() && q.Action != "roots" && q.Action != "revoke" && (q.Action != "browse" || q.Proof != "")
+	return f.Admin && key.MatchString(f.Owner) && q.Valid() && q.Action != "roots" && q.Action != "revoke" && (q.Action != "browse" && !q.FileWrite() || q.Proof != "")
 }
 func bits(v string) uint32 { n, _ := strconv.ParseUint(v, 8, 32); return uint32(n) }
 func octal(v uint32) string {
@@ -187,7 +196,10 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	if q.Confirmed && (g.base.Frame != f || !time.Now().Before(g.expires)) {
 		return Result{Code: "stale"}
 	}
-	fd, n, code := m.open(ctx, q)
+	if q.FileWrite() && q.Action != "permissions" {
+		return m.arrange(ctx, f, q, g)
+	}
+	fd, n, code := m.checked(ctx, q, false)
 	if fd < 0 {
 		return Result{Code: code}
 	}
@@ -247,25 +259,13 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		}
 	}
 	if !q.Confirmed {
-		for k, p := range m.grants {
-			if p.base.Frame.Owner == f.Owner || !time.Now().Before(p.expires) {
-				delete(m.grants, k)
-			}
-		}
-		if len(m.grants) >= 128 {
-			return Result{Code: "unavailable"}
-		}
-		r.Proof = ""
-		r.Code = "preview"
-		r.Ticket = rand.Text()
-		m.grants[r.Ticket] = grant{base, time.Now().Add(2 * time.Minute)}
-		return r
+		return m.issue(f, base, r)
 	}
 	if base != g.base || !time.Now().Before(g.expires) || ctx.Err() != nil {
 		return Result{Code: "stale"}
 	}
 	// 挂载和身份查询可能耗时，写入前再次从路径打开并核对，后续只操作描述符。
-	current, checked, c := m.open(ctx, q)
+	current, checked, c := m.checked(ctx, q, false)
 	if current < 0 {
 		return Result{Code: "stale"}
 	}
@@ -334,14 +334,19 @@ func (m *Manager) commit(ctx context.Context, q Request, fd int, n node, next Pe
 	if cur, c := metadata(fd); c != "ok" || cur.UID != next.UID || cur.GID != next.GID || bits(cur.Mode)&0777 != bits(n.Mode)&0777 {
 		return Result{Code: "unknown"}
 	}
-	err := unix.Fchmod(fd, bits(next.Mode))
-	q.Action = "inspect"
-	check, after, c := m.open(ctx, q)
+	err := m.change(fd, bits(next.Mode))
+	if !q.FileWrite() {
+		q.Action = "inspect"
+	}
+	check, after, c := m.checked(ctx, q, true)
 	if check < 0 {
 		return Result{Code: "unknown"}
 	}
 	defer unix.Close(check)
 	if c != "ok" || after.Inode != n.Inode || after.Mount != n.Mount || after.Source != n.Source || after.Evidence != n.Evidence {
+		return Result{Code: "unknown"}
+	}
+	if cur, code := metadata(fd); q.FileWrite() && (code != "ok" || cur != after.stat) {
 		return Result{Code: "unknown"}
 	}
 	r := Result{Code: "ok", Current: &after.Permissions, Source: after.Source}
@@ -351,5 +356,21 @@ func (m *Manager) commit(ctx context.Context, q Request, fd int, n node, next Pe
 			r.Code = "failed"
 		}
 	}
+	return r
+}
+
+func (m *Manager) issue(f Frame, base baseline, r Result) Result {
+	for k, p := range m.grants {
+		if p.base.Frame.Owner == f.Owner || !time.Now().Before(p.expires) {
+			delete(m.grants, k)
+		}
+	}
+	if len(m.grants) >= 128 {
+		return Result{Code: "unavailable"}
+	}
+	r.Proof = ""
+	r.Code = "preview"
+	r.Ticket = rand.Text()
+	m.grants[r.Ticket] = grant{base, time.Now().Add(2 * time.Minute)}
 	return r
 }

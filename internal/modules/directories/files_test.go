@@ -77,23 +77,35 @@ func TestIsolatedNestedMount(t *testing.T) {
 		t.Skip("需在隔离用户及挂载命名空间运行")
 	}
 	m, f, p := fixture(t)
-	if err := os.Mkdir(p+"/nested", 0700); err != nil {
+	if err := os.MkdirAll(p+"/parent/nested", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := unix.Mount(p+"/nested", p+"/nested", "", unix.MS_BIND, ""); err != nil {
+	if err := unix.Mount(p+"/parent/nested", p+"/parent/nested", "", unix.MS_BIND, ""); err != nil {
 		t.Fatal(err)
 	}
-	defer unix.Unmount(p+"/nested", 0)
+	defer unix.Unmount(p+"/parent/nested", 0)
 	f = grantFixture(t, m, f)
-	if got := m.Apply(t.Context(), f); got.Code != "ok" || len(got.Entries) != 0 {
+	move := writeFrame(t, m, f, "move", "parent", "other")
+	if r := m.Apply(t.Context(), move); r.Code == "preview" {
+		t.Fatal(r)
+	}
+	sub := f
+	sub.Query.Relative, sub.Query.Identity = "parent", move.Query.Identity
+	if got := m.Apply(t.Context(), sub); got.Code != "ok" || len(got.Entries) != 0 {
 		t.Fatal(got)
 	}
 	var st unix.Stat_t
-	if err := unix.Stat(p+"/nested", &st); err != nil {
+	if err := unix.Stat(p+"/parent/nested", &st); err != nil {
 		t.Fatal(err)
 	}
-	f.Query.Relative = "nested"
-	f.Query.Identity = childIdentity(f.Query, "nested", st)
+	op := writeFrame(t, m, f, "newFile", "", "note")
+	op.Query.Relative = "parent/nested"
+	op.Query.Identity = childIdentity(op.Query, "parent/nested", st)
+	if got := m.Apply(t.Context(), op); got.Code != "unsafe" {
+		t.Fatal(got)
+	}
+	f.Query.Relative = "parent/nested"
+	f.Query.Identity = childIdentity(f.Query, "parent/nested", st)
 	if got := m.Apply(t.Context(), f); got.Code != "stale" {
 		t.Fatal(got)
 	}

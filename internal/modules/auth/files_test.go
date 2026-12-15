@@ -34,7 +34,7 @@ func TestFileGrants(t *testing.T) {
 	q.Path = "/data/docs"
 	proof := strings.Repeat("a", 64)
 	s.DirectoryOperation = func(context.Context, directories.Frame) directories.Result {
-		return directories.Result{Code: "ok", Proof: proof}
+		return directories.Result{Code: "ok", Proof: proof, Next: &directories.Permissions{UID: 1001, GID: 1002}}
 	}
 	if r, e := call(q); e != nil || r.Proof != "" {
 		t.Fatal(r, e)
@@ -45,6 +45,31 @@ func TestFileGrants(t *testing.T) {
 	}
 	browse := directories.Request{Action: "browse", Path: q.Path, Revision: r.Roots[0].Revision}
 	revoke := directories.Request{Action: "revoke", Path: q.Path, Revision: browse.Revision, Confirmed: true}
+	create := directories.Request{Action: "newFile", Path: q.Path, Revision: browse.Revision, Identity: proof, Destination: "note"}
+	s.DirectoryOperation = func(_ context.Context, f directories.Frame) directories.Result {
+		if !f.Valid() || f.Query.Proof != proof || f.Query.DefaultIDs != "1001:1002" || f.Query.Mode != "0640" || f.Query.User != "owner" || f.Query.Group != "team" {
+			t.Fatal(f)
+		}
+		return directories.Result{Code: "preview"}
+	}
+	if got, err := call(create); err != nil || got.Code != "preview" {
+		t.Fatal(got, err)
+	}
+	forged := create
+	forged.Mode = "0777"
+	if _, err := call(forged); err != Invalid {
+		t.Fatal(err)
+	}
+	step := directories.Frame{Admin: true, Owner: proof, Query: directories.Request{Action: "permissions", Path: q.Path, Relative: "folder", Revision: browse.Revision, Proof: proof, Identity: proof, Mode: "0750", Scope: "all", FileMode: "0640", Step: true, Confirmed: true, Target: q.Path + "/folder", Ticket: q.Ticket}}
+	s.DirectoryOperation = func(_ context.Context, f directories.Frame) directories.Result {
+		if !f.Valid() || f != step {
+			t.Fatal(f)
+		}
+		return directories.Result{Code: "more"}
+	}
+	if got := s.permissionStep(ctx, token, step); got.Code != "more" {
+		t.Fatal(got)
+	}
 	s.DirectoryOperation = func(_ context.Context, f directories.Frame) directories.Result {
 		if f.Query.Proof != proof {
 			t.Fatal(f)
@@ -58,7 +83,30 @@ func TestFileGrants(t *testing.T) {
 	if got, err := call(browse); err != Forbidden || len(got.Entries) != 0 {
 		t.Fatal(got, err)
 	}
+	s.DirectoryOperation = func(context.Context, directories.Frame) directories.Result {
+		t.Fatal("revoked")
+		return directories.Result{}
+	}
+	create.Confirmed, create.Ticket = true, q.Ticket
+	if _, err := call(create); err != Forbidden {
+		t.Fatal(err)
+	}
+	if got := s.permissionStep(ctx, token, step); got.Code != "" {
+		t.Fatal(got)
+	}
 	if got, err := call(list); err != nil || len(got.Roots) != 0 {
 		t.Fatal(got, err)
+	}
+	s.DirectoryOperation = func(context.Context, directories.Frame) directories.Result {
+		return directories.Result{Code: "ok", Proof: proof, Next: &directories.Permissions{UID: 1001, GID: 1002}}
+	}
+	if got, err := call(q); err != nil || got.Code != "ok" {
+		t.Fatal(got, err)
+	}
+	if got := s.permissionStep(ctx, token, step); got.Code != "" {
+		t.Fatal("reused revision", got)
+	}
+	if _, err := call(create); err != Forbidden {
+		t.Fatal(err)
 	}
 }
