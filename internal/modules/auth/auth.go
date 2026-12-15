@@ -19,6 +19,7 @@ import (
 	"qishu/internal/database/schema"
 	"qishu/internal/modules/directories"
 	"qishu/internal/modules/identities"
+	"qishu/internal/modules/journal"
 	"qishu/internal/modules/tasks"
 )
 
@@ -38,6 +39,7 @@ type Service struct {
 	snapshotActions    map[string]snapshotAction
 	sender             channelSender
 	TaskArchive        tasks.Archive
+	Journal            func(context.Context, journal.Filter) (journal.Result, error)
 	Protection         func(context.Context) (tasks.ProtectionEvidence, error)
 	notificationDays   int
 	samplingMu         sync.Mutex

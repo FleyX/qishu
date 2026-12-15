@@ -133,6 +133,10 @@ func (e endpoint) handle(c *net.UnixConn) {
 		io.WriteString(c, success)
 	case "poolEvents":
 		servePoolEvents(c)
+	case "journal":
+		if e.owner == 0 && e.currentWeb() {
+			serveJournal(c, body)
+		}
 	case "task":
 		if string(body) == protectionFrame && (e.owner != 0 || !e.currentWeb()) {
 			return
@@ -310,6 +314,9 @@ func readFrame(r io.Reader) (string, []byte, error) {
 		return "", nil, err
 	}
 	limit := 300
+	if first[0] == 'j' {
+		limit = 4096
+	}
 	if first[0] == 'd' {
 		limit = 1024
 	}
@@ -332,6 +339,8 @@ func readFrame(r io.Reader) (string, []byte, error) {
 		return "diagnose", body, nil
 	case bytes.HasPrefix(body, []byte("disk ")):
 		return "disk", body[5:], nil
+	case bytes.HasPrefix(body, []byte("journal ")):
+		return "journal", body[8:], nil
 	case bytes.HasPrefix(body, []byte("task ")):
 		return "task", body, nil
 	case body[0] == '{':

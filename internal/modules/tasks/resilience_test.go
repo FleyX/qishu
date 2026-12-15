@@ -67,7 +67,8 @@ func TestIndependentRetry(t *testing.T) {
 
 func TestAttemptRedaction(t *testing.T) {
 	for raw, want := range map[string]string{
-		"attempt 11": "attempt 11", "exit 124": "exit 124", "attempt 12": "[REDACTED]", "exit 1 secret": "[REDACTED]",
+		"password=synthetic\n<b>": "[REDACTED]",
+		"attempt 11":              "attempt 11", "exit 124": "exit 124", "attempt 12": "[REDACTED]", "exit 1 secret": "[REDACTED]",
 		"timeout: sending signal TERM to command ‘/bin/sh’": "timeout",
 		"timeout: sending signal TERM to command '/bin/sh'": "timeout",
 		"timeout: sending signal TERM to command 'secret'":  "[REDACTED]",

@@ -41,6 +41,7 @@ const adminPages = [
   { name: "diagnostics", icon: Monitor },
   { name: "operations", icon: List },
   { name: "accounts", icon: User },
+  { name: "journal", icon: Document },
   { name: "audit", icon: Document },
   { name: "settings", icon: Setting },
 ];
@@ -311,6 +312,7 @@ watchEffect(() => {
               [
                 '/network',
                 '/protection',
+                '/journal',
                 '/shares',
                 '/cloud',
                 '/replication',

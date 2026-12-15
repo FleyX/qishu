@@ -647,6 +647,18 @@ bytes、errors、dropped 和 rates 均按接收、发送排列，速率为 B/s�
 
 仅面板管理员可 GET /api/network/listeners，返回 TCP、UDP 的协议、本地端点和可取得的进程信息。Helper 离线或读取失败返回 503。两接口均不接受查询参数，mock 无采集器时返回 503。
 
+## SYS-003 系统日志
+
+面板管理员 POST /api/journal，使用同源 JSON 与 CSRF。只读核验，不延长会话。text 为区分大小写的消息子串，最多 256 个字符。service 精确匹配 _SYSTEMD_UNIT 的完整服务名，level 为单个优先级字符串 0 至 7。空字符串取消对应条件。since、until 为含边界的 Unix 毫秒，零或省略表示该端不限。export 只区分审计动作。返回 entries 包含 UTC 时间 at、来源 source（单元、标识符、进程名依次回退）、级别 level 和原文 message。来源或级别未知为空字符串。400 输入错误，401 会话失效，403 拒绝，503 区分 journal_unavailable 和 journal_failed。
+
+最近记录优先。单次最多扫描 8 MiB，单行小于 512 KiB，返回最多 200 条、记录编码合计不超过 900 KiB。超过限制、缺失消息、非 UTF-8 消息或部分读取警告以 truncated 标明，建议缩小原生过滤范围。超时和读取错误不返回旧数据。跟踪每次响应后 2 秒按原条件重新查询，窗口可能滚动，不保证覆盖期间全部记录。下载重新读取当前筛选范围，浏览器收到完整响应后生成 UTF-8 JSON Lines，每行一条记录，多行原文由 JSON 解码还原。截断文件名带 partial。
+
+2026-12-15 按开发规范用临时 Debian 13 容器构建无网 QEMU 来宾（Debian 13.8）。以 qishu 普通账户运行临时 HTTP 测试，通过 Unix 套接字调用独立 root Helper，读取来宾 journald。一次性服务用 systemd-cat 写入合成凭据及对照消息。按服务、时间、级别和全文组合查询，追加后相同条件复查和导出均命中两条，保留凭据，排除其他级别和正文。用 35 条合成消息产生多段响应，首段写入后将账户降为只读，响应停在 16384 字节，后续跟踪和导出均为 403，注销后为 401。审计的操作者、目标、动作和结果均未命中搜索词和合成凭据。
+
+任务执行日志脱敏由 TestAttemptRedaction 单独验证。来宾使用 httptest 调用实际处理器，未串联浏览器、HTTPS 与计划任务详情页。长消息未串联 HTTP 和浏览器下载验证。
+
+第二轮在无网 Debian 13 QEMU 来宾中分别通过原生套接字和 systemd-cat 写入不同标记的 40000 字符 ASCII 消息。按标记用 journalctl -a -o cat 核对，两者各存一条，全文查询均逐字节一致且未标记截断。加 probe.service 条件后分别命中一条和零条。临时探针预期两条均有服务归属，断言失败。逐条检查 journalctl JSON，原生条目带 _SYSTEMD_UNIT=probe.service，流式条目缺少该字段，按服务排除符合精确匹配规则。本次未观察到源端分行或读取丢失，无法追溯上轮未命中的具体原因。TestLongJournalMessages 另用合成输入核对单条全文保留、跨条目不拼接匹配及超限时保留已有结果并标记截断。
+
 ## SYS-001 系统服务
 
 登录后同源 POST /api/services。list 合并 systemctl list-unit-files 和 list-units 的系统级 service。未加载的已安装项在两份清单都完整时标为 inactive / unloaded，未独立加载的别名保留 unknown。任一读取失败返回 partial 并保留未知值，全部失败返回 503。只读用户只能取得名称、运行状态、子状态及开机配置，不返回命令行、路径、日志或依赖。

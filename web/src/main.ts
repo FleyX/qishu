@@ -82,6 +82,11 @@ const router = createRouter({
       component: () => import("./features/auth/Accounts.vue"),
     },
     {
+      path: "/journal",
+      name: "journal",
+      component: () => import("./features/journal/Journal.vue"),
+    },
+    {
       path: "/audit",
       name: "audit",
       component: () => import("./features/auth/Audit.vue"),

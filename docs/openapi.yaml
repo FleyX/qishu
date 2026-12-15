@@ -1169,6 +1169,63 @@ paths:
                       code: { type: string, enum: [ready, ok, started, busy, changed, unavailable, failed, missing, unsupported, unknown] }
                       ticket: { type: string }
         default: *error
+  /api/journal:
+    post:
+      description: 管理员只读查询，下载前须确认原文风险。时间为 Unix 毫秒，含首尾。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                text: {type: string, maxLength: 256}
+                service: {type: string, maxLength: 255}
+                level: {type: string, pattern: '^[0-7]?$'}
+                since: {type: integer, format: int64}
+                until: {type: integer, format: int64}
+                export: {type: boolean}
+      responses:
+        '200':
+          description: 最近的匹配记录，按时间倒序。truncated 表示不完整。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [entries, truncated]
+                    properties:
+                      truncated: {type: boolean}
+                      entries:
+                        type: array
+                        items:
+                          type: object
+                          required: [at, source, level, message]
+                          properties:
+                            at: {type: string, format: date-time}
+                            source: {type: string}
+                            level: {type: string}
+                            message: {type: string}
+        '503':
+          description: 系统日志读取失败、日志不可用或面板服务不可用
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code]
+                    properties:
+                      code:
+                        type: string
+                        enum: [journal_failed, journal_unavailable, unavailable, settings_recovery]
+        default: *error
   /api/tasks/logs:
     get:
       security: *session

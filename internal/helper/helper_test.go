@@ -351,3 +351,17 @@ func TestDrillFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestJournalRejectsInvalidFrames(t *testing.T) {
+	if f, ok := parseJournal([]byte(`{"text":"abc","service":"demo.service"}`)); !ok || f.Text != "abc" {
+		t.Fatal(f)
+	}
+	for _, body := range []string{`null`, `{}{}`, `{"level":"2","level":"3"}`, `{"text":"ok","file":"/tmp/demo"}`, `{"service":"../a.service"}`, `{"level":"8"}`} {
+		if _, ok := parseJournal([]byte(body)); ok {
+			t.Fatal(body)
+		}
+	}
+	if _, _, err := readFrame(strings.NewReader("journal " + strings.Repeat("x", 4089))); err == nil {
+		t.Fatal("oversized journal frame")
+	}
+}
