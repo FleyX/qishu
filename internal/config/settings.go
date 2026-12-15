@@ -341,3 +341,25 @@ func (s RestoreSettings) Apply() error {
 func (s RestoreSettings) Verify() bool {
 	return s.path == "" || matches(s.path, s.candidate)
 }
+
+// PrepareReset 沿用部署环境。仅由文件指定 native 时不能退回 mock。
+func (c Config) PrepareReset() (RestoreSettings, error) {
+	s, err := c.Settings()
+	if err != nil || s.path != "" && !s.Writable {
+		return RestoreSettings{}, Recovery
+	}
+	if s.path == "" {
+		return RestoreSettings{}, nil
+	}
+	data := []byte("{}")
+	if os.Getenv("QISHU_MODE") == "" && c.Mode == "native" {
+		data = []byte(`{"mode":"native"}`)
+	}
+	next, err := loadFrom(os.Getuid(), os.Geteuid(), func(string, int) ([]byte, error) { return data, nil })
+	if err != nil || next.Mode != c.Mode || next.DataDir != c.DataDir {
+		return RestoreSettings{}, Recovery
+	}
+	return RestoreSettings{path: s.path, original: s.raw, candidate: data}, nil
+}
+
+func (s RestoreSettings) Path() string { return s.path }

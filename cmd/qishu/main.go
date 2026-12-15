@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"golang.org/x/term"
@@ -54,6 +55,24 @@ func run(args []string) error {
 	}
 	if len(args) == 1 {
 		switch args[0] {
+		case "reset":
+			if !term.IsTerminal(int(os.Stdin.Fd())) {
+				return fmt.Errorf("清除须从本机交互终端确认")
+			}
+			c, err := config.Load()
+			if err != nil {
+				return err
+			}
+			err = app.Reset(context.Background(), c, func(path string, count int) bool {
+				phrase := "RESET " + c.DataDir
+				fmt.Fprintf(os.Stderr, "将永久清除 %q 中 %d 个面板文件（含迁移副本、账户、会话、审计、渠道秘密、任务摘要、监控历史、HTTPS 私钥和备份公钥绑定），重置配置 %q。保留独立密文和主机业务。无法撤销。请核对已停服并输入 %q（不含引号）确认：", c.DataDir, count, path, phrase)
+				line, e := bufio.NewReader(os.Stdin).ReadString('\n')
+				return e == nil && line == phrase+"\n"
+			})
+			if err == nil {
+				fmt.Println("面板已清除。请隔离网络，重新初始化管理员并核对监听、新证书及备份密钥。")
+			}
+			return err
 		case "version":
 			fmt.Println("qishu dev")
 			return nil
@@ -98,5 +117,5 @@ func run(args []string) error {
 			return app.Serve(ctx, c)
 		}
 	}
-	return fmt.Errorf("usage: qishu restore FILE|access-repair PORT|backup-run|serve|helper|doctor|db-check|version|admin-init USER|admin-reset USER")
+	return fmt.Errorf("usage: qishu reset|restore FILE|access-repair PORT|backup-run|serve|helper|doctor|db-check|version|admin-init USER|admin-reset USER")
 }

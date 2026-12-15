@@ -120,3 +120,9 @@ func finish(path, suffix string) error {
 	}
 	return nil
 }
+
+// CheckMigrationCopy 仅认可与迁移文件名版本一致的完整面板库。
+func CheckMigrationCopy(ctx context.Context, path, version string) bool {
+	v, err := verify(ctx, path)
+	return err == nil && fmt.Sprint(v) == version
+}

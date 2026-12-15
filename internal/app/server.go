@@ -320,5 +320,9 @@ func lockState(dir, name string, mode int) (*os.File, error) {
 		f.Close()
 		return nil, errRestorePending
 	}
+	if _, err := os.Lstat(filepath.Join(dir, "reset.pending")); !os.IsNotExist(err) {
+		f.Close()
+		return nil, errResetPending
+	}
 	return f, nil
 }
