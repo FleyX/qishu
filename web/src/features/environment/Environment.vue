@@ -1,15 +1,32 @@
 <script setup lang="ts">
+import { useRouter } from "vue-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/vue-query";
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { request } from "../../api";
 import type { paths } from "../../openapi";
-import { write } from "../auth/session";
+import { write, message } from "../auth/session";
 import ResultList from "../../components/ResultList.vue";
 defineProps<{ diagnostics?: boolean }>();
 type Snapshot =
   paths["/api/environment"]["get"]["responses"][200]["content"]["application/json"]["data"];
 const { t, locale } = useI18n();
+const router = useRouter();
+const dependencies = {
+  zfs: "zfsutils-linux",
+  smb: "samba",
+  nfs: "nfs-kernel-server",
+  rclone: "rclone",
+};
+const install = useMutation({
+  mutationFn: async (feature: keyof typeof dependencies) => {
+    const body: paths["/api/packages"]["post"]["requestBody"]["content"]["application/json"] =
+      { action: "install", names: [feature] };
+    await request("packages", await write(body));
+  },
+  onSuccess: () => router.push("/packages"),
+  retry: false,
+});
 const client = useQueryClient();
 const queryKey = ["environment", client.getQueryData(["session"])];
 async function read(init: RequestInit) {
@@ -24,7 +41,7 @@ async function read(init: RequestInit) {
     !Array.isArray(v.resources) ||
     v.resources.some(
       (r) =>
-        !["zfs", "smb", "nfs", "timers"].includes(r.name) ||
+        !["zfs", "smb", "nfs", "rclone", "timers"].includes(r.name) ||
         ![
           "manageable",
           "partial",
@@ -84,6 +101,9 @@ const {
     {{ t("scanId") }} · {{ submitted }} ·
     <RouterLink to="/operations">{{ t("operations") }}</RouterLink>
   </p>
+  <p role="alert" v-if="install.error.value">
+    {{ t(message(install.error.value)) }}
+  </p>
   <ResultList
     :pending="isPending || scanning"
     :refreshing="scanning || isFetching"
@@ -115,7 +135,7 @@ const {
     <tbody>
       <tr v-for="row in data?.resources" :key="row.name">
         <td>{{ t(row.name) }}</td>
-        <td>{{ row.count ?? t("unknown") }}</td>
+        <td>{{ row.name === "rclone" ? "—" : (row.count ?? t("unknown")) }}</td>
         <td>{{ t("scan_" + row.state) }}</td>
         <td>{{ t(row.reason) }}</td>
         <td v-if="diagnostics">
@@ -129,6 +149,21 @@ const {
                   : "scan_missing",
             )
           }}
+          <ElButton
+            v-if="
+              row.name !== 'timers' &&
+              data?.mode === 'native' &&
+              data.helper &&
+              !data.stale &&
+              row.installed === false &&
+              row.state === 'missing' &&
+              row.reason === 'absent'
+            "
+            :disabled="install.isPending.value || scanning || isFetching"
+            @click="install.mutate(row.name)"
+          >
+            {{ t("package_install") }} · {{ dependencies[row.name] }}
+          </ElButton>
         </td>
       </tr>
     </tbody>

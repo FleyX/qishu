@@ -39,6 +39,7 @@ type Actual struct {
 }
 
 type Result struct {
+	Feature        string   `json:"feature,omitempty"`
 	Code           string   `json:"code"`
 	Ticket         string   `json:"ticket,omitempty"`
 	ID             string   `json:"id,omitempty"`
@@ -63,22 +64,44 @@ func (f Frame) Valid() bool {
 	if !f.Query.Valid() || f.Query.Action == "refresh" || !hashPattern.MatchString(f.Digest) || len(f.Target) > 32768 {
 		return false
 	}
+	required := dependencyPackages[f.Query.Feature()]
 	for _, item := range strings.Split(f.Target, ",") {
 		n, v, _ := strings.Cut(item, "=")
+		if strings.HasPrefix(n, required+":") {
+			required = ""
+		}
 		if !namePattern.MatchString(n) || !versionPattern.MatchString(v) {
 			return false
 		}
+	}
+	if required != "" {
+		return false
 	}
 	return f.Action == "prepare" && f.Ticket == "" || f.Action == "upgrade" && len(f.Ticket) == 26
 }
 
 func (r Report) Target(q Request) string {
+	if !q.Valid() {
+		return ""
+	}
+	required := dependencyPackages[q.Feature()]
 	var items []string
 	for _, p := range r.Changes {
+		if q.Action == "install" {
+			if p.Current != "" || (p.Kind != "regular" && p.Kind != "security") {
+				return ""
+			}
+			if strings.HasPrefix(p.Name, required+":") {
+				required = ""
+			}
+		}
 		if (q.Action == "selected" && p.Current != "" && !slices.Contains(q.Names, p.Name)) || p.Held || p.Downgrade || p.Target == "" || strings.HasPrefix(p.Name, "qishu:") {
 			return ""
 		}
 		items = append(items, p.Name+"="+p.Target)
+	}
+	if required != "" {
+		return ""
 	}
 	return strings.Join(items, ",")
 }
@@ -142,7 +165,7 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		return denied
 	}
 	m.grant = Frame{}
-	r := Result{Code: "running", ID: rand.Text(), Started: time.Now().UnixMilli()}
+	r := Result{Feature: f.Query.Feature(), Code: "running", ID: rand.Text(), Started: time.Now().UnixMilli()}
 	for _, item := range strings.Split(f.Target, ",") {
 		n, v, _ := strings.Cut(item, "=")
 		r.Rows = append(r.Rows, Actual{Name: n, Target: v})
@@ -243,6 +266,9 @@ func reviewReboot(r Result, now bootEvidence, check func(Result, string) Result,
 }
 
 func validRecord(r Result) bool {
+	if r.Feature != "" && dependencyPackages[r.Feature] == "" {
+		return false
+	}
 	if r.RecordedReboot != "" || r.evidence != (bootEvidence{}) && (r.Code != "success" ||
 		!hashPattern.MatchString(r.evidence.Machine) || !hashPattern.MatchString(r.evidence.Boot)) {
 		return false
@@ -404,7 +430,7 @@ func install(f Frame, progress func(string)) string {
 		return "locked"
 	case 11:
 		return "source"
-	case 12:
+	case 12, 16:
 		return "blocked"
 	case 13:
 		return "drift"

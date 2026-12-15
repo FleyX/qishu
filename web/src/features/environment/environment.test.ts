@@ -75,3 +75,38 @@ it("distinguishes stale, empty and denied scans", async () => {
     i18n.global.locale.value = "zh-CN";
   }
 });
+
+it("offers previews only for supported, confirmed missing tools", async () => {
+  const missing = { installed: false, state: "missing", reason: "absent" };
+  const data = {
+    mode: "native",
+    system: "test",
+    privilege: "ordinary",
+    helper: true,
+    scannedAt: 1,
+    stale: false,
+    resources: [
+      { ...missing, name: "timers" },
+      { ...missing, name: "zfs" },
+      { name: "nfs", state: "unavailable", reason: "unreadable" },
+      { ...missing, name: "smb", installed: true },
+      { ...missing, name: "rclone" },
+    ],
+  };
+  vi.stubGlobal("fetch", async () => Response.json({ data }));
+  const page = mount(Environment, {
+    props: { diagnostics: true },
+    global: { plugins: [VueQueryPlugin, i18n] },
+  });
+  try {
+    await flushPromises();
+    expect(
+      page.findAll("tbody button").map((b) => b.text().split(" · ")[1]),
+    ).toEqual(["zfsutils-linux", "rclone"]);
+    await page.setProps({ diagnostics: false });
+    expect(page.findAll("tbody button")).toHaveLength(0);
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});

@@ -9,17 +9,26 @@ import (
 	"time"
 
 	"qishu/internal/database/schema"
+	"qishu/internal/modules/environment"
 	"qishu/internal/modules/packages"
 )
 
+type packageScanner interface {
+	Missing(string) (bool, error)
+	Invalidate()
+	Read(context.Context, bool, *environment.Rescan) (environment.Snapshot, error)
+}
+
 type PackageState struct {
-	Target    string           `json:"target,omitempty"`
-	Upgrade   *packages.Result `json:"upgrade,omitempty"`
-	ID        string           `json:"id"`
-	Status    string           `json:"status"`
-	UpdatedAt int64            `json:"updatedAt"`
-	Request   packages.Request `json:"request"`
-	Report    *packages.Report `json:"report,omitempty"`
+	InstallReason string           `json:"installReason,omitempty"`
+	Availability  string           `json:"availability,omitempty"`
+	Target        string           `json:"target,omitempty"`
+	Upgrade       *packages.Result `json:"upgrade,omitempty"`
+	ID            string           `json:"id"`
+	Status        string           `json:"status"`
+	UpdatedAt     int64            `json:"updatedAt"`
+	Request       packages.Request `json:"request"`
+	Report        *packages.Report `json:"report,omitempty"`
 }
 
 func newPackageJob(mode string) packageJob {
@@ -30,14 +39,15 @@ func newPackageJob(mode string) packageJob {
 }
 
 type packageJob struct {
-	expiry  time.Time
-	grant   packages.Frame
-	mu      sync.Mutex
-	state   PackageState
-	cancel  context.CancelFunc
-	done    chan struct{}
-	closed  bool
-	preview func(context.Context, packages.Request) (packages.Report, error)
+	scannedID string
+	expiry    time.Time
+	grant     packages.Frame
+	mu        sync.Mutex
+	state     PackageState
+	cancel    context.CancelFunc
+	done      chan struct{}
+	closed    bool
+	preview   func(context.Context, packages.Request) (packages.Report, error)
 }
 
 func (j *packageJob) close() {
@@ -74,6 +84,7 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 			result := s.PackageOperation(ctx, packages.Frame{Action: "status", Owner: owner})
 			if result.Code != "empty" {
 				state.Upgrade = &result
+				state.Availability = s.packageAvailability(ctx, result)
 			}
 			if _, err = s.Observe(ctx, token, true); err != nil {
 				return PackageState{}, err
@@ -89,6 +100,9 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 	}
 	id := rand.Text()
 	e := event{user.Username, "package_" + r.Action, id}
+	if r.Feature() != "" {
+		e.target += "-" + r.Feature()
+	}
 	if err = s.adminTx(ctx, token, event{"?", "packages", "-"}, true, func(q *schema.Queries) error {
 		return s.record(ctx, q, e, "pending")
 	}); err != nil {
@@ -103,10 +117,17 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 		defer cancel()
 		var report packages.Report
 		result := "failed"
-		if j.preview != nil {
+		reason := ""
+		if req.Feature() != "" {
+			reason = s.dependencyRefusal(req.Feature())
+		}
+		if reason == "" && j.preview != nil {
 			var previewErr error
-			if report, previewErr = j.preview(work, req); previewErr == nil {
+			report, previewErr = j.preview(work, req)
+			if previewErr == nil {
 				result = "success"
+			} else if req.Feature() != "" {
+				reason = packages.InstallReason(previewErr)
 			}
 		}
 		j.mu.Lock()
@@ -117,6 +138,9 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 		defer stop()
 		if s.record(audit, schema.New(s.db), e, result) != nil {
 			result = "unknown"
+		}
+		if result == "failed" {
+			j.state.InstallReason = reason
 		}
 		j.state.Status = result
 		j.state.UpdatedAt = s.now().UnixMilli()
@@ -166,6 +190,14 @@ func (s *Service) Upgrade(ctx context.Context, token, source string, in UpgradeI
 		return state, Confirmation
 	}
 	e.target = fmt.Sprintf("%s-%x", in.ID, sha256.Sum256([]byte(f.Target)))
+	if f.Query.Feature() != "" {
+		e.action = "package_install_confirm"
+		e.target += "-" + f.Query.Feature()
+		if s.dependencyRefusal(f.Query.Feature()) != "" {
+			j.grant = packages.Frame{}
+			return state, Confirmation
+		}
+	}
 	checked, err := s.verify(ctx, account.Username, in.Password, source)
 	if err != nil {
 		return state, err
@@ -190,11 +222,11 @@ func (s *Service) Upgrade(ctx context.Context, token, source string, in UpgradeI
 		for r.Code == "running" {
 			select {
 			case <-work.Done():
-				r.Code = "unknown"
+				r = packages.Result{Code: "unknown"}
 			case <-time.After(2 * time.Second):
 				next := s.PackageOperation(work, packages.Frame{Action: "status", Owner: f.Owner})
 				if next.ID != r.ID {
-					r.Code = "unknown"
+					r = packages.Result{Code: "unknown"}
 				} else {
 					r = next
 				}
@@ -210,6 +242,9 @@ func (s *Service) Upgrade(ctx context.Context, token, source string, in UpgradeI
 		defer j.mu.Unlock()
 		defer close(j.done)
 		j.cancel = nil
+		scanCtx, stopScan := context.WithTimeout(context.Background(), 5*time.Second)
+		s.packageAvailability(scanCtx, r)
+		stopScan()
 		audit, stop := context.WithTimeout(context.Background(), 2*time.Second)
 		defer stop()
 		if s.record(audit, schema.New(s.db), e, status) != nil {
@@ -219,4 +254,48 @@ func (s *Service) Upgrade(ctx context.Context, token, source string, in UpgradeI
 		j.state.UpdatedAt = s.now().UnixMilli()
 	}()
 	return j.state, nil
+}
+
+func (s *Service) dependencyRefusal(feature string) string {
+	if s.PackageScanner == nil {
+		return "check"
+	}
+	missing, err := s.PackageScanner.Missing(feature)
+	if err != nil {
+		return "check"
+	}
+	if !missing {
+		return "present"
+	}
+	return ""
+}
+
+// 持有 packages.mu。重启或查询中断后，首次看到 Helper 终态必须排除安装期间的缓存。
+func (s *Service) packageAvailability(ctx context.Context, r packages.Result) string {
+	if r.Feature == "" || r.ID == "" || s.PackageScanner == nil {
+		return ""
+	}
+	switch r.Code {
+	case "success", "partial", "failed", "unknown":
+	default:
+		return ""
+	}
+	if s.packages.scannedID != r.ID {
+		s.PackageScanner.Invalidate()
+		defer s.scans.revision.Add(1)
+	}
+	snapshot, err := s.PackageScanner.Read(ctx, true, nil)
+	if err != nil || snapshot.Stale || snapshot.Mode != "native" {
+		return ""
+	}
+	for _, row := range snapshot.Resources {
+		if row.Name == r.Feature {
+			s.packages.scannedID = r.ID
+			if row.Installed == nil {
+				return ""
+			}
+			return row.State
+		}
+	}
+	return ""
 }

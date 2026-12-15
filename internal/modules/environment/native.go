@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,7 @@ var probes = []struct{ name, bin, path string }{
 	{"smb", "usr/sbin/smbd", "etc/samba/smb.conf"},
 	{"nfs", "usr/sbin/exportfs", "etc/exports"},
 	{"timers", "usr/bin/systemctl", "etc/systemd/system"},
+	{"rclone", "usr/bin/rclone", ""},
 }
 
 // 只打开固定路径，拒绝链接和跨挂载点。先检查类型，避免打开设备或管道。
@@ -47,11 +49,43 @@ func open(root, path string, executable bool) (*os.File, error) {
 	return os.Open("/proc/self/fd/" + strconv.Itoa(fd))
 }
 
+// 只有父目录可以可靠定位且工具条目不存在时，才接受缺失证据。
+func tool(root, path string) (*os.File, error) {
+	f, err := open(root, path, true)
+	if errors.Is(err, os.ErrNotExist) {
+		parent, parentErr := open(root, filepath.Dir(path), false)
+		if parentErr != nil {
+			return nil, os.ErrInvalid
+		}
+		parent.Close()
+	}
+	return f, err
+}
+
+func (s *Scanner) Missing(feature string) (bool, error) {
+	if s.mode != "native" {
+		return false, os.ErrInvalid
+	}
+	for _, p := range probes {
+		if p.name == feature {
+			f, err := tool("/", p.bin)
+			if err == nil {
+				f.Close()
+			}
+			if errors.Is(err, os.ErrNotExist) {
+				return true, nil
+			}
+			return false, err
+		}
+	}
+	return false, os.ErrInvalid
+}
+
 func inspect(ctx context.Context, root string) []Resource {
 	var out []Resource
 	for _, p := range probes {
 		r := Resource{Name: p.name, Dependency: "/" + p.bin, State: "unavailable", Reason: "unreadable"}
-		bin, err := open(root, p.bin, true)
+		bin, err := tool(root, p.bin)
 		if err == nil {
 			bin.Close()
 			r.Installed = new(true)
@@ -60,17 +94,25 @@ func inspect(ctx context.Context, root string) []Resource {
 			r.State = "missing"
 			r.Reason = "absent"
 		}
+		if p.path == "" {
+			if r.Installed != nil && *r.Installed {
+				r.State = "readonly"
+				r.Reason = "observed"
+			}
+			out = append(out, r)
+			continue
+		}
 		f, err := open(root, p.path, false)
 		if err == nil {
 			count, ok := countResources(ctx, f, p.name)
 			f.Close()
 			if ok {
 				r.Count = &count
-				if r.State != "missing" {
+				if r.Installed != nil && *r.Installed {
 					r.State = "readonly"
 					r.Reason = "observed"
 				}
-			} else if r.State != "missing" {
+			} else if r.Installed != nil && *r.Installed {
 				r.Reason = "incomplete"
 			}
 		}

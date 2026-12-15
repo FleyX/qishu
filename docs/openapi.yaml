@@ -1907,11 +1907,14 @@ paths:
                     properties:
                       status: { type: string, enum: [unknown, running, success, failed, partial] }
                       target: { type: string }
+                      installReason: { type: string, enum: [check, present, source, apt], description: 安装预览拒绝原因 }
+                      availability: { type: string, description: 最近安装功能的复扫状态，缺省表示未知 }
                       upgrade:
                         type: object
                         required: [code]
                         properties:
                           id: { type: string }
+                          feature: { type: string, enum: [zfs, smb, nfs, rclone] }
                           code: { type: string }
                           reason: { type: string }
                           reboot:
@@ -1975,7 +1978,7 @@ paths:
               additionalProperties: false
               required: [action]
               properties:
-                action: { type: string, enum: [refresh, selected, all] }
+                action: { type: string, enum: [refresh, selected, all, install], description: install 时 names 仅允许一个功能标识 zfs、smb、nfs 或 rclone }
                 names: { type: array, uniqueItems: true, items: { type: string } }
       responses: *packagesResponse
   /api/packages/upgrade:
@@ -2024,7 +2027,7 @@ paths:
                           type: object
                           required: [name, state, reason]
                           properties:
-                            name: { type: string, enum: [zfs, smb, nfs, timers] }
+                            name: { type: string, enum: [zfs, smb, nfs, timers, rclone] }
                             state: { type: string, enum: [manageable, partial, readonly, unavailable, missing] }
                             reason: { type: string, enum: [observed, incomplete, unreadable, absent, simulated] }
                             count: { type: integer, minimum: 0 }

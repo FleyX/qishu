@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import sys
+import stat
 
 import apt
 import apt_pkg
@@ -43,6 +44,36 @@ def check_status(records):
             raise RuntimeError()
 
 
+# Web 与 Helper 分别用自身权限核对，链接、父目录缺失或无权遍历均不能证明缺包。
+def missing_package(cache, names):
+    feature, = names
+    name, path = {
+        "zfs": ("zfsutils-linux", "/usr/sbin/zpool"),
+        "smb": ("samba", "/usr/sbin/smbd"),
+        "nfs": ("nfs-kernel-server", "/usr/sbin/exportfs"),
+        "rclone": ("rclone", "/usr/bin/rclone"),
+    }[feature]
+    directory = os.path.dirname(path)
+    try:
+        if os.path.realpath(directory, strict=True) != directory:
+            sys.exit(16)
+        try:
+            entry = os.lstat(path)
+        except FileNotFoundError:
+            os.stat(directory)
+        else:
+            sys.exit(12 if stat.S_ISREG(entry.st_mode) else 16)
+    except OSError:
+        sys.exit(16)
+    if name not in cache:
+        sys.exit(11)
+    pkg = cache[name]
+    if pkg.is_installed:
+        sys.exit(12)
+    if not pkg.candidate:
+        sys.exit(11)
+    return pkg
+
 def preview(request, execute=False):
     if (os.getuid() == 0) != execute or open("/etc/debian_version").read().split(".")[0] != "13":
         raise RuntimeError()
@@ -70,9 +101,14 @@ def preview(request, execute=False):
     if cache.broken_count or not any(f.index_type == "Debian Package Index"
                                      for f in cache._cache.file_list):
         raise RuntimeError()
-    upgrades = {p.fullname: p for p in cache if p.is_upgradable}
+    installing = request["action"] == "install"
+    upgrades = {} if installing else {p.fullname: p for p in cache if p.is_upgradable}
     updates = [row(p) for p in upgrades.values()]
     selected = list(upgrades) if request["action"] == "all" else request["names"]
+    if installing:
+        dependency = missing_package(cache, selected)
+        selected = [dependency.fullname]
+        upgrades = {dependency.fullname: dependency}
     changes = []
     archives = {}
     services = set()
@@ -84,7 +120,7 @@ def preview(request, execute=False):
                 pkg.mark_install(auto_fix=False, auto_inst=True, from_user=True)
                 resolver.protect(pkg)
         resolver.resolve()
-        if cache.broken_count or any(not upgrades[n].marked_upgrade for n in selected):
+        if cache.broken_count or any(not (upgrades[n].marked_install if installing else upgrades[n].marked_upgrade) for n in selected):
             raise RuntimeError()
         for pkg in cache.get_changes():
             if not pkg.marked_delete:
@@ -93,6 +129,8 @@ def preview(request, execute=False):
                 archives[pkg.fullname] = [checksum, sorted(
                     (o.site, o.origin, o.label, o.codename, o.component, o.trusted)
                     for o in version.origins)]
+                if installing and (category(version) == "unknown" or len(checksum) != 64):
+                    sys.exit(11)
                 if execute and (len(checksum) != 64 or not version.origins
                                 or any(not o.trusted or o.codename not in
                                        ("trixie", "trixie-security", "trixie-updates", "trixie-backports")
@@ -105,6 +143,8 @@ def preview(request, execute=False):
                     if (os.path.dirname(path) in ("/lib/systemd/system", "/usr/lib/systemd/system")
                             and path.endswith(".service")):
                         services.add(os.path.basename(path))
+    if installing:
+        missing_package(cache, request["names"])
     after = os.stat(status)
     if before.st_ino != after.st_ino or before.st_ctime_ns != after.st_ctime_ns:
         raise RuntimeError()
@@ -114,7 +154,7 @@ def preview(request, execute=False):
     if execute:
         names = set(selected)
         if not changes or any(not p["target"] or p["held"] or p["downgrade"]
-                              or (p["current"] and p["name"] not in names)
+                              or (p["current"] and (installing or p["name"] not in names))
                               or p["name"].split(":")[0] == "qishu" for p in changes):
             sys.exit(12)
         if digest != expected or targets != ",".join(p["name"] + "=" + p["target"] for p in changes):
@@ -142,7 +182,10 @@ def preview(request, execute=False):
 
 
 if __name__ == "__main__" and len(sys.argv) == 1:
-    print(json.dumps(preview(json.load(sys.stdin))))
+    try:
+        print(json.dumps(preview(json.load(sys.stdin))))
+    except PermissionError:
+        sys.exit(16)
 elif __name__ == "__main__":
     # 仅在安装子进程恢复 Debian 常规权限，避免维护脚本继承 Helper 的私有掩码。
     os.umask(0o022)

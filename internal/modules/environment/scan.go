@@ -40,6 +40,13 @@ type Scanner struct {
 
 func New(mode string) *Scanner { return &Scanner{mode: mode} }
 
+// 软件包变更后旧快照不能再证明依赖仍缺失。等待在途扫描发布后再失效。
+func (s *Scanner) Invalidate() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.last = Snapshot{}
+}
+
 type Rescan struct {
 	Collected func() error
 	Publish   func(Snapshot) error
@@ -62,7 +69,7 @@ func (s *Scanner) Read(ctx context.Context, admin bool, scan *Rescan) (Snapshot,
 		case "mock":
 			v.System = "Linux/amd64"
 			for i, p := range probes {
-				v.Resources = append(v.Resources, Resource{p.name, []string{"manageable", "partial", "readonly", "readonly"}[i], "simulated", new(i), "/" + p.bin, new(true)})
+				v.Resources = append(v.Resources, Resource{p.name, []string{"manageable", "partial", "readonly", "readonly", "readonly"}[i], "simulated", new(i), "/" + p.bin, new(true)})
 			}
 		default:
 			return Snapshot{}, errors.New("未知模式")

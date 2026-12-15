@@ -3,8 +3,10 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
+	"qishu/internal/modules/environment"
 	"qishu/internal/modules/packages"
 )
 
@@ -106,5 +108,138 @@ func TestUpgradeConfirmation(t *testing.T) {
 	events, err := s.Audit(ctx, token, 0)
 	if err != nil || len(events) < 3 || events[1].Result != "partial" || events[2].Result != "pending" {
 		t.Fatal(err, events)
+	}
+}
+
+type dependencyScan struct {
+	missing bool
+	scans   int
+}
+
+func (s *dependencyScan) Missing(feature string) (bool, error) {
+	return feature == "zfs" && s.missing, nil
+}
+func (s *dependencyScan) Invalidate() { s.scans++ }
+func (s *dependencyScan) Read(context.Context, bool, *environment.Rescan) (environment.Snapshot, error) {
+	return environment.Snapshot{Mode: "native", Resources: []environment.Resource{{Name: "zfs", State: "unavailable", Installed: new(true)}}}, nil
+}
+func TestDependencyConfirmation(t *testing.T) {
+	s, _ := fixture(t)
+	defer s.StopScans()
+	ctx := t.Context()
+	token := signedIn(t, s, "test")
+	scan := &dependencyScan{}
+	s.PackageScanner = scan
+	s.packages.preview = func(context.Context, packages.Request) (packages.Report, error) {
+		return packages.Report{Changes: []packages.Row{{Name: "zfsutils-linux:amd64", Kind: "regular", Target: "1"}}}, nil
+	}
+	calls := 0
+	s.PackageOperation = func(_ context.Context, f packages.Frame) packages.Result {
+		if f.Action == "prepare" {
+			return packages.Result{Code: "ready", Ticket: "private"}
+		}
+		if f.Action == "upgrade" {
+			calls++
+		}
+		return packages.Result{ID: "first", Code: "success", Feature: "zfs"}
+	}
+	preview := func() UpgradeInput {
+		job, err := s.Packages(ctx, token, &packages.Request{Action: "install", Names: []string{"zfs"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-s.packages.done
+		return UpgradeInput{ID: job.ID, Target: "zfsutils-linux:amd64=1", Confirmed: true, Password: "synthetic"}
+	}
+	preview()
+	if s.packages.state.Status != "failed" || s.packages.state.InstallReason != "present" {
+		t.Fatal("missing evidence")
+	}
+	scan.missing = true
+	in := preview()
+	scan.missing = false
+	if _, err := s.Upgrade(ctx, token, "test", in); err != Confirmation || calls != 0 {
+		t.Fatal(err, calls)
+	}
+	scan.missing = true
+	in = preview()
+	if _, err := s.Upgrade(ctx, token, "test", in); err != nil {
+		t.Fatal(err)
+	}
+	<-s.packages.done
+	state, err := s.Packages(ctx, token, nil)
+	if err != nil || state.Availability != "unavailable" || state.Upgrade.Code != "success" || scan.scans != 1 || calls != 1 {
+		t.Fatal(state, err)
+	}
+	events, err := s.Audit(ctx, token, 0)
+	if err != nil || len(events) < 2 || events[0].Result != "success" || events[1].Result != "pending" || !strings.HasSuffix(events[0].Target, "-zfs") {
+		t.Fatal(events, err)
+	}
+}
+
+type recoveryScan struct {
+	dependencyScan
+	busy bool
+}
+
+func (s *recoveryScan) Read(ctx context.Context, admin bool, scan *environment.Rescan) (environment.Snapshot, error) {
+	if s.busy {
+		return environment.Snapshot{}, errors.New("busy")
+	}
+	if s.scans == 0 {
+		return environment.Snapshot{Mode: "native", Resources: []environment.Resource{{Name: "zfs", State: "missing"}}}, nil
+	}
+	return s.dependencyScan.Read(ctx, admin, scan)
+}
+
+func TestRecoveredInstallationRescan(t *testing.T) {
+	s, _ := fixture(t)
+	defer s.StopScans()
+	token := signedIn(t, s, "test")
+	scan := &recoveryScan{}
+	s.PackageScanner = scan
+	result := packages.Result{ID: "first", Feature: "zfs"}
+	s.PackageOperation = func(context.Context, packages.Frame) packages.Result { return result }
+	check := func(code, want string, count int) {
+		t.Helper()
+		result.Code = code
+		state, err := s.Packages(t.Context(), token, nil)
+		if err != nil || state.Availability != want || scan.scans != count {
+			t.Fatal(state, err, scan.scans)
+		}
+	}
+	check("running", "", 0)
+	check("unavailable", "", 0)
+	check("success", "unavailable", 1)
+	check("success", "unavailable", 1)
+	result.ID = "second"
+	scan.busy = true
+	check("partial", "", 2)
+	scan.busy = false
+	check("partial", "unavailable", 3)
+	check("partial", "unavailable", 3)
+	result.ID = ""
+	check("unknown", "", 3)
+}
+
+func TestInstallRefusal(t *testing.T) {
+	s, _ := fixture(t)
+	defer s.StopScans()
+	token := signedIn(t, s, "test")
+	s.packages.preview = func(context.Context, packages.Request) (packages.Report, error) {
+		return packages.Report{}, errors.New("private source")
+	}
+	for _, want := range []string{"check", "apt"} {
+		if want == "apt" {
+			s.PackageScanner = &dependencyScan{missing: true}
+		}
+		if _, err := s.Packages(t.Context(), token, &packages.Request{Action: "install", Names: []string{"zfs"}}); err != nil {
+			t.Fatal(err)
+		}
+		<-s.packages.done
+		state, err := s.Packages(t.Context(), token, nil)
+		if err != nil || state.InstallReason != want || state.Status != "failed" || state.Report != nil || state.Target != "" {
+			t.Fatal(state, err)
+		}
 	}
 }

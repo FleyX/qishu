@@ -293,6 +293,30 @@ export const i18n = createI18n({
       diagnostics: "环境诊断",
       packages: "软件包更新",
       pkgUnits: "可能中断的关联服务",
+      feature_zfs: "ZFS",
+      feature_smb: "Samba",
+      feature_nfs: "NFS",
+      feature_rclone: "Rclone",
+      rclone: "Rclone",
+      package_install: "预览安装",
+      package_install_confirm: "确认安装",
+      installLatest: "最近一次依赖安装",
+      installVerified: "安装版本和包状态已核实",
+      availability: "功能复扫",
+      limit_zfs:
+        "须核实 ZFS 内核模块及存储池状态。无法读取内核统计时功能受限。",
+      limit_smb: "仅检查工具和主配置。请核实 Samba 配置、服务和访问权限。",
+      limit_nfs: "仅检查工具和导出配置。请核实 NFS 内核支持、服务和导出。",
+      limit_rclone: "仅检查工具。使用前须核实远端配置和连接。",
+      installExtra: "禁止连带升级已有包",
+      install_check: "工具检查失败，请核对路径和访问权限后重新扫描。",
+      install_present: "工具或软件包已存在，请核对安装内容后重新扫描。",
+      install_source:
+        "没有可用候选版本或无法核实 Debian 13 来源，请检查软件源。",
+      install_apt: "索引读取或依赖求解失败，请检查网络、索引和软件包状态。",
+      install_unknown: "安装预览失败，原因未知。",
+      installRisk:
+        "安装可能启动服务并启用已有配置。请备份配置并检查网络暴露范围。不会接管现有资源。",
       package_refresh: "刷新索引",
       package_selected: "预览所选",
       package_all: "预览全部",
@@ -1892,6 +1916,36 @@ export const i18n = createI18n({
       diagnostics: "Diagnostics",
       packages: "Package updates",
       pkgUnits: "Associated services at risk",
+      feature_zfs: "ZFS",
+      feature_smb: "Samba",
+      feature_nfs: "NFS",
+      feature_rclone: "Rclone",
+      rclone: "Rclone",
+      package_install: "Preview installation",
+      package_install_confirm: "Confirm installation",
+      installLatest: "Latest dependency installation",
+      installVerified: "Installed versions and package status verified",
+      availability: "Feature rescan",
+      limit_zfs:
+        "Verify the ZFS kernel module and pools. Missing kernel statistics limit functionality.",
+      limit_smb:
+        "Tool and main configuration only. Verify Samba configuration, service and access.",
+      limit_nfs:
+        "Tool and exports file only. Verify kernel support, NFS service and exports.",
+      limit_rclone:
+        "Tool only. Verify remote configuration and connectivity before use.",
+      installExtra: "Upgrading existing packages is blocked",
+      install_check:
+        "Tool check failed. Verify paths and permissions, then rescan.",
+      install_present:
+        "The tool or package is already present. Check installed files and rescan.",
+      install_source:
+        "No candidate or unverified Debian 13 source. Check APT sources.",
+      install_apt:
+        "Index retrieval or dependency resolution failed. Check the network, indexes and package state.",
+      install_unknown: "Installation preview failed for an unknown reason.",
+      installRisk:
+        "Installation may start services with existing settings. Back up configuration and check network exposure. Existing resources remain unmanaged.",
       package_refresh: "Refresh index",
       package_selected: "Preview selected",
       package_all: "Preview all",

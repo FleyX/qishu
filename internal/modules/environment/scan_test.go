@@ -26,6 +26,7 @@ func TestInventory(t *testing.T) {
 	write("etc/samba/smb.conf", "[global]\ninclude = /never/read\n"+strings.Repeat("[test]\npath = /never/read\n", 100000))
 	write("etc/exports", "# empty\n")
 	write("etc/systemd/system/test.timer", "")
+	write("usr/bin/rclone", "exit 0")
 	write("etc/systemd/system/test.service", "")
 	rows := inspect(t.Context(), root)
 	for i, n := range []int{1, 100000, 0, 1} {
@@ -33,7 +34,7 @@ func TestInventory(t *testing.T) {
 			t.Fatal(rows[i])
 		}
 	}
-	if rows[3].State != "missing" || rows[0].State != "readonly" {
+	if rows[4].State != "readonly" || rows[3].State != "missing" || rows[0].State != "readonly" {
 		t.Fatal(rows)
 	}
 	write("etc/exports", "unexpected")
@@ -67,5 +68,38 @@ func TestSnapshot(t *testing.T) {
 	fresh, err := s.Read(ctx, true, &Rescan{func() error { return nil }, func(Snapshot) error { return nil }})
 	if err != nil || fresh.Stale || fresh.ScannedAt <= old.ScannedAt {
 		t.Fatal(fresh, err)
+	}
+}
+
+func TestUnknownToolPaths(t *testing.T) {
+	for _, kind := range []string{"missingParent", "linkedParent", "danglingTool", "nonExecutable"} {
+		t.Run(kind, func(t *testing.T) {
+			root := t.TempDir() + "/"
+			if err := os.Mkdir(root+"usr", 0700); err != nil {
+				t.Fatal(err)
+			}
+			dir := root + "usr/sbin"
+			var err error
+			switch kind {
+			case "linkedParent":
+				err = os.Symlink(t.TempDir(), dir)
+			case "danglingTool", "nonExecutable":
+				if err = os.Mkdir(dir, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if kind == "danglingTool" {
+					err = os.Symlink("missing", dir+"/zpool")
+				} else {
+					err = os.WriteFile(dir+"/zpool", nil, 0600)
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			row := inspect(t.Context(), root)[0]
+			if row.Installed != nil || row.State != "unavailable" || row.Reason != "unreadable" {
+				t.Fatal(row)
+			}
+		})
 	}
 }

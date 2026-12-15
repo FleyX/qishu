@@ -207,3 +207,89 @@ it.each(["zh-CN", "en"] as const)(
     }
   },
 );
+
+it.each(["zh-CN", "en"] as const)(
+  "keeps installation and availability separate (%s)",
+  async (locale) => {
+    const old = i18n.global.locale.value;
+    i18n.global.locale.value = locale;
+    const data = {
+      status: "success",
+      request: { action: "install", names: ["zfs"] },
+      report: {
+        changes: [
+          {
+            name: "zfsutils-linux:amd64",
+            current: "",
+            target: "1",
+            kind: "regular",
+            download: 1,
+            space: 2,
+          },
+        ],
+        updates: [],
+        services: [],
+      },
+      target: "zfsutils-linux:amd64=1",
+      upgrade: { feature: "zfs", code: "success" },
+      availability: "unavailable",
+    };
+    vi.stubGlobal("fetch", async () => Response.json({ data }));
+    const page = mount(Packages, {
+      global: { plugins: [VueQueryPlugin, i18n] },
+    });
+    try {
+      await flushPromises();
+      for (const key of [
+        "installVerified",
+        "scan_unavailable",
+        "limit_zfs",
+        "installRisk",
+        "package_install_confirm",
+      ])
+        expect(page.text()).toContain(i18n.global.t(key));
+      expect(page.text()).not.toContain(i18n.global.t("pkgEmpty"));
+      expect(page.text()).not.toContain(i18n.global.t("package_all"));
+      expect(page.get("form button").attributes("disabled")).toBeDefined();
+    } finally {
+      page.unmount();
+      vi.unstubAllGlobals();
+      i18n.global.locale.value = old;
+    }
+  },
+);
+
+it.each(["zh-CN", "en"] as const)(
+  "explains install refusals (%s)",
+  async (locale) => {
+    const old = i18n.global.locale.value;
+    i18n.global.locale.value = locale;
+    try {
+      for (const installReason of ["check", "present", "source", "apt"]) {
+        vi.stubGlobal("fetch", async () =>
+          Response.json({
+            data: {
+              status: "failed",
+              request: { action: "install", names: ["zfs"] },
+              installReason,
+            },
+          }),
+        );
+        const page = mount(Packages, {
+          global: { plugins: [VueQueryPlugin, i18n] },
+        });
+        try {
+          await flushPromises();
+          const key = "install_" + installReason;
+          expect(i18n.global.te(key, locale)).toBe(true);
+          expect(page.get('[role="alert"]').text()).toBe(i18n.global.t(key));
+        } finally {
+          page.unmount();
+        }
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      i18n.global.locale.value = old;
+    }
+  },
+);

@@ -38,6 +38,7 @@ type Service struct {
 	packages           packageJob
 	DirectoryOperation func(context.Context, directories.Frame) directories.Result
 	ProcessOperation   func(context.Context, processes.Frame) processes.Result
+	PackageScanner     packageScanner
 	PackageOperation   func(context.Context, packages.Frame) packages.Result
 	ServiceOperation   func(context.Context, services.Frame) services.Result
 	PowerOperation     func(context.Context, power.Frame) power.Result

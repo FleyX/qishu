@@ -131,6 +131,7 @@ CORE-008、CORE-009。以 Web 普通账户沿用启动环境运行 `./bin/qishu 
 | SMB | /etc/samba/smb.conf 非 global 节数 | /usr/sbin/smbd |
 | NFS | /etc/exports 中以绝对路径开头的导出行 | /usr/sbin/exportfs |
 | systemd | /etc/systemd/system 直属普通 .timer 文件 | /usr/bin/systemctl |
+| Rclone | 仅检查工具，不统计或读取远端配置 | /usr/bin/rclone |
 
 仅检查工具文件及执行位，不执行程序。未安装表示固定位置缺失，仍可展示已读计数。可读项最多只读，可管理和部分可管理仅在模拟环境演示。无法确认时显示未知，不以零填补。主文件最多读取 8 MiB，不展开引用、解析续行或核验生效状态。统计不包含额外配置目录、发行版定时器和运行时任务。固定路径拒绝符号链接及跨挂载读取，不访问设备、池内容或共享目标，不安装、导入、接管或更改系统资源。配置和系统目录应位于常在线系统盘。
 

@@ -737,3 +737,7 @@ GET /api/packages 的 request.action 为 upgrade 时，status 表示本次提交
 断线后刷新并按完整目标核对清单及安全审计。running 的审计结果为 partial，仅表示正常终止信号已送达但尚未观察到退出。单独 pending、未知结果、清单不全或同 PID 不同启动时钟均不能证明本操作成功。由管理员检查依赖业务和残留子进程，按需从服务页或原应用恢复。
 
 管理员清单中，comm 为空、全为空白或不是有效 UTF-8 时保留资源和 PID，标记 partial，不签发身份摘要。其他字段无法编码时跳过该行并继续。只读摘要不依赖名称。无法安全操作返回 HTTP 409 unsafe，身份复核失败或票据失效返回 HTTP 409 changed，均须刷新复核。
+
+## CORE-010 依赖安装
+
+POST /api/packages 的 install 动作仅接受 names 中一个功能标识 zfs、smb、nfs 或 rclone。拒绝传入包名或复合选择。GET /api/packages 查询共享进度，POST /api/packages/upgrade 沿用完整目标、当前密码及确认编号。安装预览失败时 installReason 限定为 check（检查失败或权限不足）、present（工具或包已存在）、source（无候选或无法核实来源）、apt（索引或求解失败），不传递原始输出。upgrade.feature 标识安装记录，availability 独立表示环境复扫状态，缺省时未知。详见[固定映射和验收](package-preview.md#缺失依赖安装)。

@@ -498,6 +498,19 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("packages", "", 200, "unknown")
 	call("packages", `{"action":"selected","names":["--help"]}`, 400, "invalid_request")
 	call("packages", `{"action":"install"}`, 400, "invalid_request")
+	call("packages", `{"action":"install","names":["samba"]}`, 400, "invalid_request")
+	call("packages", `{"action":"install","names":["smb","nfs"]}`, 400, "invalid_request")
+	call("packages", `{"action":"install","names":["smb"]}`, 200, "running")
+	for deadline := time.Now().Add(3 * time.Second); ; {
+		out := call("packages", "", 200, `"action":"install"`)
+		if strings.Contains(out, `"status":"failed"`) && strings.Contains(out, `"installReason":"check"`) {
+			break
+		}
+		if !strings.Contains(out, `"status":"running"`) || time.Now().After(deadline) {
+			t.Fatal("missing install refusal")
+		}
+		time.Sleep(time.Millisecond * 10)
+	}
 	call("packages/upgrade", `{}`, 400, "confirmation_required")
 	call("environment", "", 200, `"helper":true`)
 	var settings struct{ Data config.Settings }
@@ -532,6 +545,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	login("guest", "reader-secret")
 	call("packages", "", 403, "forbidden")
 	call("packages", `{"action":"refresh"}`, 403, "forbidden")
+	call("packages", `{"action":"install","names":["smb"]}`, 403, "forbidden")
 	call("power", changePower, 403, "forbidden")
 	call("power", `{"action":"status"}`, 403, "forbidden")
 	if powerCalls != 1 {
@@ -782,6 +796,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("services", `{"action":"list"}`, 401, "unauthorized")
 	call("packages", "", 401, "unauthorized")
 	call("packages", `{"action":"all"}`, 401, "unauthorized")
+	call("packages", `{"action":"install","names":["smb"]}`, 401, "unauthorized")
 	call("packages/upgrade", `{}`, 401, "unauthorized")
 	call("identities", `{"action":"list"}`, 401, "unauthorized")
 	call("shares", `{"action":"preview"}`, 401, "unauthorized")

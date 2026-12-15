@@ -217,7 +217,7 @@ func (s *Service) runScan(ctx context.Context, token, id string, scan Scan) {
 			}
 			result := "published"
 			for _, r := range v.Resources {
-				if r.Count == nil || r.State == "unavailable" || v.Helper != nil && !*v.Helper {
+				if (r.Name != "rclone" && r.Count == nil) || r.State == "unavailable" || v.Helper != nil && !*v.Helper {
 					result = "degraded"
 				}
 			}

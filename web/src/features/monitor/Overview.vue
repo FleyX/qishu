@@ -439,7 +439,9 @@ const charts = computed(() =>
             latest.network.partial ||
             latest.disks.partial ||
             !data.cores.length ||
-            snapshot.resources.some((r) => r.count === undefined) ||
+            snapshot.resources.some(
+              (r) => r.name !== 'rclone' && r.count === undefined,
+            ) ||
             (data.points.length > 1 &&
               (latest.cpu === undefined ||
                 data.cores.some((c) => c.usage === undefined)))

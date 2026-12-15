@@ -40,7 +40,21 @@ type Report struct {
 
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]+:[a-z0-9][a-z0-9-]*$`)
 
+var dependencyPackages = map[string]string{
+	"zfs": "zfsutils-linux", "smb": "samba", "nfs": "nfs-kernel-server", "rclone": "rclone",
+}
+
+func (r Request) Feature() string {
+	if r.Action == "install" && len(r.Names) == 1 && dependencyPackages[r.Names[0]] != "" {
+		return r.Names[0]
+	}
+	return ""
+}
+
 func (r Request) Valid() bool {
+	if r.Action == "install" {
+		return r.Feature() != ""
+	}
 	if r.Action == "refresh" || r.Action == "all" {
 		return len(r.Names) == 0
 	}
@@ -81,6 +95,25 @@ func Preview(ctx context.Context, r Request) (Report, error) {
 const maxOutput = 8 << 20
 
 var errOutputLimit = errors.New("preview output too large")
+
+// 仅将约定的退出状态提供给页面，禁止转发命令输出或本机路径。
+func InstallReason(err error) string {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		switch exit.ExitCode() {
+		case 11:
+			return "source"
+		case 12:
+			return "present"
+		case 16:
+			return "check"
+		}
+	}
+	if errors.Is(err, os.ErrPermission) {
+		return "check"
+	}
+	return "apt"
+}
 
 func runPreview(cmd *exec.Cmd) (Report, error) {
 	out, err := boundedOutput(cmd)

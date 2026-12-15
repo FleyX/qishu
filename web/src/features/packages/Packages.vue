@@ -59,6 +59,7 @@ watch([() => data.value?.id, () => data.value?.target, error, failure], () => {
   selected.value = [];
   password.value = target.value = "";
 });
+const installing = computed(() => data.value?.request.action === "install");
 const report = computed(() =>
   data.value?.status === "success" ? data.value.report : undefined,
 );
@@ -102,14 +103,28 @@ const running = computed(
     >
     <aside v-if="latest" aria-live="polite">
       <h3>
-        {{ t("pkgLatest") }} ·
+        {{
+          latest.feature
+            ? t("installLatest") + " · " + t("feature_" + latest.feature)
+            : t("pkgLatest")
+        }}
+        ·
         {{
           latest.started ? new Date(latest.started).toLocaleString(locale) : "—"
         }}
       </h3>
       <p>
-        {{ t("upgrade_" + latest.code) }}
+        {{
+          latest.feature && latest.code === "success"
+            ? t("installVerified")
+            : t("upgrade_" + latest.code)
+        }}
         {{ latest.reason ? t("reason_" + latest.reason) : "" }}
+      </p>
+      <p v-if="latest.feature && latest.code !== 'running'">
+        {{ t("availability") }} ·
+        {{ data?.availability ? t("scan_" + data.availability) : t("unknown") }}
+        · {{ t("limit_" + latest.feature) }}
       </p>
       <p v-if="latest.recordedReboot">
         {{ t("pkgRecordedReboot") }} ·
@@ -157,28 +172,45 @@ const running = computed(
         )
       }}
     </p>
-    <p v-else-if="data?.request.action === 'upgrade'" role="status">
-      {{ t("upgrade_" + data.status) }}
-    </p>
+    <template v-else-if="data?.request.action === 'upgrade'">
+      <p v-if="!latest?.feature || latest.code !== data.status" role="status">
+        {{ t("upgrade_" + data.status) }}
+      </p>
+    </template>
     <p v-else-if="data?.status === 'failed'" role="alert">
-      {{ t("pkgFailed") }}
+      {{
+        t(
+          installing
+            ? "install_" + (data.installReason ?? "unknown")
+            : "pkgFailed",
+        )
+      }}
     </p>
     <p v-else-if="!report || !data" role="status">{{ t("pkgUnknown") }}</p>
     <template v-else>
       <p>
         {{ new Date(data.updatedAt).toLocaleString(locale) }} ·
         {{ t("package_" + data.request.action) }}
-        {{ data.request.names.join(", ") }}
+        {{
+          installing
+            ? t("feature_" + data.request.names[0])
+            : data.request.names.join(", ")
+        }}
       </p>
-      <p v-if="!report.updates.length">{{ t("pkgEmpty") }}</p>
+      <p v-if="!installing && !report.updates.length">{{ t("pkgEmpty") }}</p>
       <template v-else>
-        <ElButton
-          type="primary"
-          :disabled="!selected.length"
-          @click="mutate('selected')"
-          >{{ t("package_selected") }} ({{ selected.length }})</ElButton
+        <template v-if="!installing"
+          ><ElButton
+            type="primary"
+            :disabled="!selected.length"
+            @click="mutate('selected')"
+            >{{ t("package_selected") }} ({{ selected.length }})</ElButton
+          >
+          <ElButton @click="mutate('all')">{{
+            t("package_all")
+          }}</ElButton></template
         >
-        <ElButton @click="mutate('all')">{{ t("package_all") }}</ElButton>
+        <p v-else role="alert">{{ t("installRisk") }}</p>
         <template v-if="changes.length">
           <p role="alert">{{ t("pkgService") }}</p>
           <p v-if="report.services.length">
@@ -247,13 +279,13 @@ const running = computed(
                   <strong
                     v-if="
                       key === 'changes' &&
-                      data.request.action === 'selected' &&
+                      (installing || data.request.action === 'selected') &&
                       row.current &&
                       row.target &&
                       !row.downgrade &&
                       !data.request.names.includes(row.name)
                     "
-                    >{{ t("pkgExtra") }}</strong
+                    >{{ t(installing ? "installExtra" : "pkgExtra") }}</strong
                   >
                 </td>
               </tr>
@@ -281,7 +313,9 @@ const running = computed(
           native-type="submit"
           type="danger"
           :disabled="target !== data.target || !password"
-          >{{ t("package_upgrade") }}</ElButton
+          >{{
+            t(installing ? "package_install_confirm" : "package_upgrade")
+          }}</ElButton
         >
       </form>
       <p v-else-if="changes.length" role="alert">{{ t("pkgDenied") }}</p>

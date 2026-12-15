@@ -55,3 +55,30 @@ Chromium 158 在 1280 × 800 使用合成接口直达软件包页，中文、英
 一次性断网 Debian 13 slim amd64 容器内，以合成 machine-id、上次启动标识和历史重启判断运行 TestIsolatedRebootReview（QISHU_DISPOSABLE_REBOOT=demo）。临时目录写入并重新读取 root 私有记录，使用来宾当前启动标识及真实 dpkg-query 核对 base-files，当前返回 no，历史仍为 yes。记录边界测试通过。make check 通过，含 141 项前端测试。
 
 本轮未实际重启来宾、执行软件包升级或验证内核、DKMS 兼容性，未重跑浏览器和双服务联验。SYS-006 保持未勾选。
+
+## 缺失依赖安装
+
+CORE-010。管理员在环境诊断重扫。仅 native、快照未过期、Helper 可用、固定工具明确缺失时提供预览。父目录无法定位、链接、读取权限不足或检查失败均不可推断缺失。仅检测工具，扫描本身不安装软件。
+
+| 功能 | 固定工具 | Debian 13 包 | 复扫限制 |
+|---|---|---|---|
+| ZFS | /usr/sbin/zpool | zfsutils-linux | 还需内核支持和可读池统计 |
+| Samba | /usr/sbin/smbd | samba | 主配置可读不保证服务和权限可用 |
+| NFS | /usr/sbin/exportfs | nfs-kernel-server | 另查内核、服务和实际导出 |
+| Rclone | /usr/bin/rclone | rclone | 不读取远端凭据或测试连接 |
+
+预览后在软件包页查看新增包、版本、下载量、空间和服务风险。按上文更新流程进行 L3 确认、跨页跟踪和中断复查。新增服务可能使用已有配置并开始监听，须先备份并核对暴露范围。来源不明时检查原生 APT 配置，已装包却缺少工具时人工核实包内容，禁止用安装入口修复。不会自动改源、加载模块、导入池、设置共享或接管资源。
+
+安装和功能状态分开核验。Helper 持久化功能标识和各包目标，按 dpkg 版本和配置状态确认结果。Web 后台完成或重连查询首次取得带操作编号的 Helper 安装终态时，作废旧快照并重扫，失败或部分生效也要复查。复扫失败后再次查询会重试。已复扫的同一操作复用后续快照，Web 重启后重新核实。复扫不可读或过期时功能显示未知，请回环境诊断重扫。只读仅说明观察到工具及相应可读证据。
+
+### CORE-010 隔离验证
+
+返工复验使用一次性 Debian 13 容器、普通账户和本地合成源。Rclone 正常预览通过。工具存在、包已装但工具移除均返回 present，悬空链接返回 check，未知 Origin 和 Samba 无候选返回 source，索引目录不可达返回 apt。合成测试覆盖 Web 无本地任务时恢复、查询中断、复扫忙后重试和同编号去重，未实测双服务重启。
+
+基线 aab20c7e。一次性 Debian 13 slim amd64 容器准备 python3-apt 后切换到唯一的本地 file 源，使用合成 trixie Release、Debian 来源与标签、带 SHA-256 的索引及四个版本 1 的测试包。仅在此隔离源显式设置信任。TestDisposableDependency 以 QISHU_DISPOSABLE_DEPENDENCY 指定功能，普通账户生成预览，容器 root 运行 Manager 并核对 EXPECT 和重放拒绝。结果如下。
+
+- ZFS 和 Rclone 均为 success，dpkg 为 install ok installed。普通账户 native doctor 复查 ZFS 因缺少统计目录为 unavailable，Rclone 工具为 readonly。已装 ZFS 再预览被拒。
+- NFS 预览后创建测试工具，执行返回 blocked，包仍 absent。索引 Origin 改为未知后 Rclone 预览被拒。
+- Samba 合成 postinst 失败，结果 partial，版本 1 保留 half-configured，缺少主配置时复扫不可用。
+
+Chromium 1280 × 800 合成接口，中文和英文、浅色和深色、管理员和只读用户交叉八组。管理员从诊断页用回车预览，输入完整目标和合成密码，Tab 和回车提交，核对安装成功与 ZFS 不可用分别呈现。只读用户直达两个页面均无受限请求。未在整机联验真实软件包、双服务安装、真实网络中断、内核模块、维护脚本兼容性或服务启动。未改动宿主机软件包。

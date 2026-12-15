@@ -3405,8 +3405,17 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "unknown" | "running" | "success" | "failed" | "partial";
                                 target?: string;
+                                /**
+                                 * @description 安装预览拒绝原因
+                                 * @enum {string}
+                                 */
+                                installReason?: "check" | "present" | "source" | "apt";
+                                /** @description 最近安装功能的复扫状态，缺省表示未知 */
+                                availability?: string;
                                 upgrade?: {
                                     id?: string;
+                                    /** @enum {string} */
+                                    feature?: "zfs" | "smb" | "nfs" | "rclone";
                                     code: string;
                                     reason?: string;
                                     /**
@@ -3503,8 +3512,11 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @enum {string} */
-                        action: "refresh" | "selected" | "all";
+                        /**
+                         * @description install 时 names 仅允许一个功能标识 zfs、smb、nfs 或 rclone
+                         * @enum {string}
+                         */
+                        action: "refresh" | "selected" | "all" | "install";
                         names?: string[];
                     };
                 };
@@ -3521,8 +3533,17 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "unknown" | "running" | "success" | "failed" | "partial";
                                 target?: string;
+                                /**
+                                 * @description 安装预览拒绝原因
+                                 * @enum {string}
+                                 */
+                                installReason?: "check" | "present" | "source" | "apt";
+                                /** @description 最近安装功能的复扫状态，缺省表示未知 */
+                                availability?: string;
                                 upgrade?: {
                                     id?: string;
+                                    /** @enum {string} */
+                                    feature?: "zfs" | "smb" | "nfs" | "rclone";
                                     code: string;
                                     reason?: string;
                                     /**
@@ -3654,8 +3675,17 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "unknown" | "running" | "success" | "failed" | "partial";
                                 target?: string;
+                                /**
+                                 * @description 安装预览拒绝原因
+                                 * @enum {string}
+                                 */
+                                installReason?: "check" | "present" | "source" | "apt";
+                                /** @description 最近安装功能的复扫状态，缺省表示未知 */
+                                availability?: string;
                                 upgrade?: {
                                     id?: string;
+                                    /** @enum {string} */
+                                    feature?: "zfs" | "smb" | "nfs" | "rclone";
                                     code: string;
                                     reason?: string;
                                     /**
@@ -3779,7 +3809,7 @@ export interface paths {
                                 stale: boolean;
                                 resources: {
                                     /** @enum {string} */
-                                    name: "zfs" | "smb" | "nfs" | "timers";
+                                    name: "zfs" | "smb" | "nfs" | "timers" | "rclone";
                                     /** @enum {string} */
                                     state: "manageable" | "partial" | "readonly" | "unavailable" | "missing";
                                     /** @enum {string} */
