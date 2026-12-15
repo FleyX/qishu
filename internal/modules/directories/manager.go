@@ -4,6 +4,7 @@ package directories
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -15,6 +16,12 @@ import (
 )
 
 type Request struct {
+	Revision string `json:"revision,omitempty"`
+	Relative string `json:"relative,omitempty"`
+	Identity string `json:"identity,omitempty"`
+	Offset   int    `json:"offset,omitempty"`
+	Proof    string `json:"proof,omitempty"`
+
 	Discard    bool   `json:"discard,omitempty"`
 	Scope      string `json:"scope,omitempty"`
 	FileMode   string `json:"fileMode,omitempty"`
@@ -42,6 +49,11 @@ type Permissions struct {
 	Mode string `json:"mode"`
 }
 type Result struct {
+	Proof   string  `json:"proof,omitempty"`
+	Roots   []Root  `json:"roots,omitempty"`
+	Entries []Entry `json:"entries,omitempty"`
+	More    bool    `json:"more,omitempty"`
+
 	Summary   *Summary     `json:"summary,omitempty"`
 	Operation string       `json:"operation,omitempty"`
 	Code      string       `json:"code"`
@@ -68,10 +80,19 @@ func dataPath(p string) bool {
 }
 
 func (q Request) Valid() bool {
+	if q.Action == "roots" {
+		return q == (Request{Action: "roots"})
+	}
 	if q.Discard && !q.Step {
 		return false
 	}
 	if !dataPath(q.Path) || q.Path == "/mnt" || q.Path == "/srv" || q.Path == "/media" || len(q.User) > 31 || len(q.Group) > 31 {
+		return false
+	}
+	if q.Action == "grant" || q.Action == "browse" || q.Action == "revoke" {
+		return q.validFiles()
+	}
+	if q.Revision != "" || q.Relative != "" || q.Identity != "" || q.Offset != 0 || q.Proof != "" {
 		return false
 	}
 	if q.Action == "inspect" {
@@ -107,8 +128,11 @@ func (q Request) Valid() bool {
 	}
 	return false
 }
-func (f Frame) Valid() bool { return f.Admin && key.MatchString(f.Owner) && f.Query.Valid() }
-func bits(v string) uint32  { n, _ := strconv.ParseUint(v, 8, 32); return uint32(n) }
+func (f Frame) Valid() bool {
+	q := f.Query
+	return f.Admin && key.MatchString(f.Owner) && q.Valid() && q.Action != "roots" && q.Action != "revoke" && (q.Action != "browse" || q.Proof != "")
+}
+func bits(v string) uint32 { n, _ := strconv.ParseUint(v, 8, 32); return uint32(n) }
 func octal(v uint32) string {
 	s := strconv.FormatUint(uint64(v), 8)
 	return strings.Repeat("0", 4-len(s)) + s
@@ -146,6 +170,12 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		m.active = nil
 	}
 	q := f.Query
+	if q.Action == "browse" {
+		return m.browse(ctx, q)
+	}
+	if q.Action == "roots" || q.Action == "revoke" {
+		return Result{Code: "invalid"}
+	}
 	if q.Step {
 		return m.step(ctx, f)
 	}
@@ -166,6 +196,14 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	if q.Action != "create" {
 		r.Current = &n.Permissions
 	}
+	if q.Action == "grant" {
+		proof := rootProof(fd, n)
+		if proof == "" {
+			return Result{Code: "unsafe"}
+		}
+		r.Proof = proof
+		code = "ok"
+	}
 	if code != "ok" || q.Action == "inspect" {
 		return r
 	}
@@ -184,12 +222,15 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		v = (bits(n.Mode) | v) &^ bits(q.Remove)
 	}
 	// 不提供 sticky 或 setuid 编辑，覆盖时也保留。
-	if q.Action != "create" {
+	if q.Action != "create" && q.Action != "grant" {
 		v |= bits(n.Mode) & 05000
 	}
 	next := Permissions{uid, gid, octal(v)}
 	r.Next = &next
 	base := baseline{Frame: f, Node: n, Next: next}
+	if q.Action == "grant" {
+		base.Digest = sha256.Sum256([]byte(r.Proof))
+	}
 	var work *plan
 	if q.Scope != "" {
 		if q.Snapshot && !dataset.MatchString(n.Source) {
@@ -214,6 +255,7 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		if len(m.grants) >= 128 {
 			return Result{Code: "unavailable"}
 		}
+		r.Proof = ""
 		r.Code = "preview"
 		r.Ticket = rand.Text()
 		m.grants[r.Ticket] = grant{base, time.Now().Add(2 * time.Minute)}
@@ -228,6 +270,13 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		return Result{Code: "stale"}
 	}
 	defer unix.Close(current)
+	if q.Action == "grant" {
+		if checked != n || rootProof(current, checked) != r.Proof || ctx.Err() != nil || !time.Now().Before(g.expires) {
+			return Result{Code: "stale"}
+		}
+		r.Code = "ok"
+		return r
+	}
 	if c != "ok" || checked != n || ctx.Err() != nil || !time.Now().Before(g.expires) {
 		return Result{Code: "stale"}
 	}

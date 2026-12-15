@@ -285,6 +285,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	directory := `{"path":"/srv/private-data","action":"adjust","mode":"0020","remove":"0000","confirmed":true,"ticket":"abcdefghijklmnopqrstuvwxyz"}`
 	call("directories", `{"action":"inspect","path":"/etc"}`, 400, "invalid_request")
 	call("directories", `{"action":"inspect","path":"/srv/data","admin":true}`, 400, "invalid_request")
+	call("directories", `{"action":"roots","path":""}`, 200, `"code":"ok"`)
+	call("directories", `{"action":"browse","path":"/srv/data","revision":"abcdefghijklmnopqrstuvwxyz","proof":"fake"}`, 400, "invalid_request")
+	call("directories", `{"action":"browse","path":"/srv/data","revision":"abcdefghijklmnopqrstuvwxyz"}`, 403, "forbidden")
 	call("directories", directory, 503, "unavailable")
 	s.DirectoryOperation = func(_ context.Context, f directories.Frame) directories.Result {
 		if !f.Valid() || !f.Query.Confirmed {
@@ -743,6 +746,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("services", serviceChange+"}", 403, "forbidden")
 	call("identities", `{"action":"list"}`, 503, "unavailable")
 	call("identities", `{"action":"resetPassword","linuxPassword":"synthetic-private","name":"alex","id":1001}`, 403, "forbidden")
+	call("directories", `{"action":"roots","path":""}`, 403, "forbidden")
 	call("directories", directory, 403, "forbidden")
 	call("directories", directoryConfirmed, 403, "forbidden")
 	call("directories", `{"action":"inspect","path":"/srv/data"}`, 403, "forbidden")

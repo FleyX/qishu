@@ -37,7 +37,10 @@ export type Hit = {
 export function pages(admin: string[]): Hit[] {
   return [
     ...Object.entries(routes).map(([category, path]) => ({ category, path })),
-    ...admin.map((category) => ({ category, path: "/" + category })),
+    ...admin.map((category) => ({
+      category,
+      path: category === "fileManager" ? "/files" : "/" + category,
+    })),
   ];
 }
 export function match(query: string, terms: string[]) {

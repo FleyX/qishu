@@ -248,7 +248,7 @@ func TestUpgradeMessageChannels(t *testing.T) {
 			}
 			var current int
 			must(t, db.QueryRow("SELECT max(version) FROM schema_versions").Scan(&current))
-			if current != 12 {
+			if current != len(migrations) {
 				t.Fatalf("version = %d", current)
 			}
 			var got string

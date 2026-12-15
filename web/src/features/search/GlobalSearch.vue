@@ -119,7 +119,7 @@ async function start() {
     if (signal.aborted || !(await verify(signal))) return;
     missing.value = all.filter((s) => s.partial).map((s) => s.category);
     hits.value = [
-      ...pages(admin ? [...props.adminPages, "shares"] : []),
+      ...pages(admin ? [...props.adminPages, "shares", "fileManager"] : []),
       ...all.flatMap((s) => s.hits),
     ];
     loading.value = false;

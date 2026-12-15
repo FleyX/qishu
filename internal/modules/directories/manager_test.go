@@ -126,6 +126,10 @@ func TestACL(t *testing.T) {
 		if m.Apply(t.Context(), q).Code != "acl" || m.Apply(t.Context(), f).Code != "acl" {
 			t.Fatal(kind)
 		}
+		browse := grantFixture(t, m, f)
+		if got := m.Apply(t.Context(), browse); got.Code != "ok" {
+			t.Fatal(got)
+		}
 		b := make([]byte, len(data))
 		if _, e := unix.Getxattr(p, name, b); e != nil || string(b) != string(data) {
 			t.Fatal("ACL changed")
@@ -141,11 +145,15 @@ func TestPaths(t *testing.T) {
 	}
 	n := stat{Mount: 5, Device: "8:1"}
 	line := "5 1 8:1 / /srv/data rw - ext4 /dev/sda1 rw\n"
-	if _, ok := mount(t.Context(), n, "/srv/data", line); !ok {
+	if _, ok := checkMount(t.Context(), n, "/srv/data", line, false); !ok {
 		t.Fatal("local")
 	}
-	for _, bad := range []string{line + "1 1 8:1 / / rw - ext4 /dev/sda1 rw", strings.Replace(line, " / ", " /etc ", 1), strings.Replace(line, "ext4", "nfs", 1)} {
-		if _, ok := mount(t.Context(), n, "/srv/data", bad); ok {
+	ro := strings.Replace(line, " rw ", " ro ", 1)
+	if _, ok := checkMount(t.Context(), n, "/srv/data", ro, true); !ok {
+		t.Fatal("read-only")
+	}
+	for _, bad := range []string{ro, line + "1 1 8:1 / / rw - ext4 /dev/sda1 rw", strings.Replace(line, " / ", " /etc ", 1), strings.Replace(line, "ext4", "nfs", 1)} {
+		if _, ok := checkMount(t.Context(), n, "/srv/data", bad, false); ok {
 			t.Fatal(bad)
 		}
 	}

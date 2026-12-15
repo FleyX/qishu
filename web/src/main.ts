@@ -20,6 +20,11 @@ const router = createRouter({
       component: () => import("./features/power/Power.vue"),
     },
     {
+      path: "/files",
+      name: "fileManager",
+      component: () => import("./features/files/Files.vue"),
+    },
+    {
       path: "/shares",
       name: "shares",
       component: () => import("./features/shares/Shares.vue"),

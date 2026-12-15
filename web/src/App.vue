@@ -52,8 +52,8 @@ const adminPages = [
   { name: "settings", icon: Setting },
 ];
 const page = computed(() =>
-  route.name === "shares"
-    ? { name: "shares" }
+  route.name === "shares" || route.name === "fileManager"
+    ? { name: route.name }
     : adminPages.find((p) => p.name === route.name),
 );
 const title = computed(() =>
@@ -221,6 +221,14 @@ watchEffect(() => {
             ><ElIcon :size="18"><FolderOpened /></ElIcon
             ><span v-if="!collapsed">{{ t("shares") }}</span></RouterLink
           >
+          <RouterLink
+            v-if="user.role === 'admin'"
+            to="/files"
+            :title="t('fileManager')"
+            :aria-label="t('fileManager')"
+            ><ElIcon :size="18"><Document /></ElIcon
+            ><span v-if="!collapsed">{{ t("fileManager") }}</span></RouterLink
+          >
           <RouterLink to="/tasks" :title="t('tasks')" :aria-label="t('tasks')"
             ><ElIcon :size="18"><Timer /></ElIcon
             ><span v-if="!collapsed">{{ t("tasks") }}</span></RouterLink
@@ -336,6 +344,7 @@ watchEffect(() => {
                 '/journal',
                 '/power',
                 '/shares',
+                '/files',
                 '/cloud',
                 '/replication',
                 '/linux/users',

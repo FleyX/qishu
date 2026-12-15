@@ -68,7 +68,7 @@ func openTarget(ctx context.Context, q Request) (int, node, string) {
 	if e != nil {
 		return reject()
 	}
-	n, ok := mount(ctx, s, p, string(b))
+	n, ok := checkMount(ctx, s, p, string(b), q.Action == "grant" || q.Action == "browse")
 	if !ok {
 		return reject()
 	}
@@ -93,7 +93,7 @@ func openTarget(ctx context.Context, q Request) (int, node, string) {
 
 var dataset = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.:-]*(/[A-Za-z0-9_.:-]+)*$`)
 
-func mount(ctx context.Context, s stat, p, info string) (node, bool) {
+func checkMount(ctx context.Context, s stat, p, info string, allowReadOnly bool) (node, bool) {
 	var n node
 	for line := range strings.Lines(info) {
 		f := strings.Fields(line)
@@ -108,7 +108,8 @@ func mount(ctx context.Context, s stat, p, info string) (node, bool) {
 			}
 		}
 		point := f[4]
-		if f[2] != s.Device || f[3] != "/" || point != "/" && point != p && !strings.HasPrefix(p, point+"/") || !(f[5] == "rw" || strings.HasPrefix(f[5], "rw,")) || f[len(f)-4] != "-" {
+		options, _, _ := strings.Cut(f[5], ",")
+		if f[2] != s.Device || f[3] != "/" || point != "/" && point != p && !strings.HasPrefix(p, point+"/") || options != "rw" && !(allowReadOnly && options == "ro") || f[len(f)-4] != "-" {
 			return node{}, false
 		}
 		source := f[len(f)-2]

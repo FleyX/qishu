@@ -106,7 +106,7 @@ paths:
         default: *error
   /api/directories:
     post:
-      description: USER-002 共享目录核对、改权、递归预览和后台提交
+      description: USER-002 目录权限与 FILE-001 文件管理授权、浏览
       requestBody:
         required: true
         content:
@@ -115,7 +115,11 @@ paths:
               type: object
               required: [action, path]
               properties:
-                action: { type: string, enum: [inspect, create, adjust, replace] }
+                action: { type: string, enum: [inspect, create, adjust, replace, roots, grant, revoke, browse] }
+                revision: { type: string }
+                relative: { type: string }
+                identity: { type: string }
+                offset: { type: integer }
                 scope: { type: string, enum: [directories, files, all] }
                 fileMode: { type: string }
                 fileRemove: { type: string }
@@ -153,6 +157,33 @@ paths:
                           gid: { type: integer }
                           mode: { type: string }
                       next: *directoryPermissions
+                      roots:
+                        type: array
+                        items:
+                          type: object
+                          required: [path, revision, user, group, mode, fileMode]
+                          properties:
+                            path: { type: string }
+                            revision: { type: string }
+                            user: { type: string }
+                            group: { type: string }
+                            mode: { type: string }
+                            fileMode: { type: string }
+                      more: { type: boolean }
+                      entries:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, kind, uid, gid, mode, size, modified]
+                          properties:
+                            name: { type: string }
+                            kind: { type: string, enum: [directory, file, link, special] }
+                            uid: { type: integer }
+                            gid: { type: integer }
+                            mode: { type: string }
+                            size: { type: integer }
+                            modified: { type: integer }
+                            identity: { type: string }
                       operation: { type: string }
                       summary: &permissionSummary
                         type: object

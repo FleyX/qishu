@@ -1,0 +1,100 @@
+package directories
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"golang.org/x/sys/unix"
+)
+
+func grantFixture(t *testing.T, m *Manager, f Frame) Frame {
+	t.Helper()
+	f.Query = Request{Action: "grant", Path: "/srv/data", User: "owner", Group: "users", Mode: "0750", FileMode: "0640"}
+	r := m.Apply(t.Context(), preview(t, m, f))
+	if r.Code != "ok" || r.Proof == "" {
+		t.Fatal(r)
+	}
+	f.Query = Request{Action: "browse", Path: f.Query.Path, Proof: r.Proof, Revision: strings.Repeat("x", 26)}
+	return f
+}
+
+func TestFileBoundary(t *testing.T) {
+	m, f, p := fixture(t)
+	must := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	must(os.Mkdir(p+"/sub", 0755))
+	must(os.Symlink("sub", p+"/alias"))
+	must(os.WriteFile(p+"/note", []byte("abc"), 0600))
+	f = grantFixture(t, m, f)
+	r := m.Apply(t.Context(), f)
+	if r.Code != "ok" || len(r.Entries) != 3 {
+		t.Fatal(r)
+	}
+	for _, entry := range r.Entries {
+		switch entry.Name {
+		case "alias":
+			if entry.Kind != "link" || entry.Identity != "" {
+				t.Fatal(entry)
+			}
+		case "sub":
+			f.Query.Identity = entry.Identity
+		case "note":
+			if entry.Size != 3 || entry.Mode != "0600" {
+				t.Fatal(entry)
+			}
+		}
+	}
+	for _, path := range []string{"alias", "../other", "/etc", "sub/..", "sub//x", ".zfs"} {
+		f.Query.Relative = path
+		if got := m.Apply(t.Context(), f); got.Code == "ok" || len(got.Entries) != 0 {
+			t.Fatal(path, got)
+		}
+	}
+	f.Query.Relative = "sub"
+	if got := m.Apply(t.Context(), f); got.Code != "ok" {
+		t.Fatal(got)
+	}
+	must(os.Rename(p+"/sub", p+"/old"))
+	must(os.Mkdir(p+"/sub", 0755))
+	if got := m.Apply(t.Context(), f); got.Code != "stale" {
+		t.Fatal(got)
+	}
+	f.Query.Relative, f.Query.Identity = "", ""
+	must(os.Rename(p, p+"-old"))
+	must(os.Mkdir(p, 0755))
+	if got := m.Apply(t.Context(), f); got.Code != "stale" {
+		t.Fatal(got)
+	}
+}
+
+func TestIsolatedNestedMount(t *testing.T) {
+	if os.Getenv("QISHU_TEST_MOUNT_NS") != "1" {
+		t.Skip("需在隔离用户及挂载命名空间运行")
+	}
+	m, f, p := fixture(t)
+	if err := os.Mkdir(p+"/nested", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Mount(p+"/nested", p+"/nested", "", unix.MS_BIND, ""); err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Unmount(p+"/nested", 0)
+	f = grantFixture(t, m, f)
+	if got := m.Apply(t.Context(), f); got.Code != "ok" || len(got.Entries) != 0 {
+		t.Fatal(got)
+	}
+	var st unix.Stat_t
+	if err := unix.Stat(p+"/nested", &st); err != nil {
+		t.Fatal(err)
+	}
+	f.Query.Relative = "nested"
+	f.Query.Identity = childIdentity(f.Query, "nested", st)
+	if got := m.Apply(t.Context(), f); got.Code != "stale" {
+		t.Fatal(got)
+	}
+}

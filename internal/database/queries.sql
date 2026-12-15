@@ -294,3 +294,15 @@ DELETE FROM dashboard_layouts WHERE account_id = ?;
 SELECT timer, ended FROM task_runs
 WHERE result='failed' AND ended>=sqlc.arg(cutoff) AND ended<=sqlc.arg(now_ms)
 ORDER BY ended DESC, timer, service, invocation LIMIT 5;
+
+-- name: FileRoots :many
+SELECT * FROM file_roots ORDER BY path;
+
+-- name: FileRoot :one
+SELECT * FROM file_roots WHERE path=?;
+
+-- name: AddFileRoot :exec
+INSERT INTO file_roots(path,revision,proof,defaults_json) VALUES(?,?,?,?);
+
+-- name: RemoveFileRoot :exec
+DELETE FROM file_roots WHERE path=?;

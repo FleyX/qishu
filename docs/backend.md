@@ -810,3 +810,11 @@ GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员�
 基线 835cf05。临时 SQLite、配置目录及真实 HTTP 处理器使用合成账户密码、会话、Webhook 令牌和 https.pem 私钥标记，修改两组策略后比对完整 JSON，八个字段与设置值一致且无额外内容，未登录和只读访问均被拒。组件测试验证空响应、额外令牌字段和拒绝响应不触发下载。make check 通过（155 项前端测试）。
 
 1280 × 720 无头 Chromium 加载生产构建并拦截接口，合成中英文、深浅主题、管理员与只读用户八组通过。核对空历史、Tab 与 Shift+Tab 聚焦、Enter 下载、加载状态、文件名与 JSON 全文、空格再次请求遇 403 未新增下载。只读访问无入口且不读取设置。浏览器与后端分层验证，未联机验证跨机手工迁移、加密备份、恢复或清除。
+
+## FILE-001 授权目录与只读浏览
+
+仅 native 面板管理员可通过同源、CSRF 保护的 POST /api/directories 操作。沿用 USER-002 路径规则。本批次只存新建默认值，不提供文件写入接口。
+
+- roots 传空 path，返回 roots 数组（无授权时省略）。每项包含 path、随机 revision、普通本地 Linux user 和 group、目录 mode 与文件 fileMode。使用三位或四位八进制，目录可带 setgid，文件最高 0777。
+- grant 传路径和全部默认值，修改或重新授权另传当前 revision。核对 preview 的 source、current 和 next 后带原参数、ticket 和 confirmed=true 提交。修改时对现路径重新授权。revoke 传 path、revision 和 confirmed=true，撤销不访问目标。两者成功返回 ok。旧版本拒绝，响应丢失后重读列表和审计。
+- browse 传 path 和 revision。进入子目录另传相对根的 relative 与列表返回的目录 identity。offset 从零开始，按原生顺序每次前进 100（上限 10000000）。more 为真时有下一页，过滤后本页可为空。current 为当前目录的 UID、GID、权限，entries 为子项，大小按字节，修改时间为 Unix 毫秒。只在 ok 时解释空结果。跨页不保证一致快照，stale 时重新从根打开，目标替换、重挂或重启后先核对真实目录再重新授权。

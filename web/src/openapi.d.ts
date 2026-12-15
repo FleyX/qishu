@@ -175,7 +175,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description USER-002 共享目录核对、改权、递归预览和后台提交 */
+        /** @description USER-002 目录权限与 FILE-001 文件管理授权、浏览 */
         post: {
             parameters: {
                 query?: never;
@@ -187,7 +187,11 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "inspect" | "create" | "adjust" | "replace";
+                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse";
+                        revision?: string;
+                        relative?: string;
+                        identity?: string;
+                        offset?: number;
                         /** @enum {string} */
                         scope?: "directories" | "files" | "all";
                         fileMode?: string;
@@ -228,6 +232,26 @@ export interface paths {
                                     gid: number;
                                     mode: string;
                                 };
+                                roots?: {
+                                    path: string;
+                                    revision: string;
+                                    user: string;
+                                    group: string;
+                                    mode: string;
+                                    fileMode: string;
+                                }[];
+                                more?: boolean;
+                                entries?: {
+                                    name: string;
+                                    /** @enum {string} */
+                                    kind: "directory" | "file" | "link" | "special";
+                                    uid: number;
+                                    gid: number;
+                                    mode: string;
+                                    size: number;
+                                    modified: number;
+                                    identity?: string;
+                                }[];
                                 operation?: string;
                                 summary?: {
                                     changed: number;

@@ -23,7 +23,7 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	if a.Role != "admin" {
 		return out, Forbidden
 	}
-	if q.Discard || q.Step || q.Target != "" {
+	if q.Proof != "" || q.Discard || q.Step || q.Target != "" {
 		return out, Invalid
 	}
 	if q.Confirmed && q.Scope != "" {
@@ -44,10 +44,19 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	native := s.policy.Mode == "native"
 	private := filepath.Clean(s.policy.DataDir)
 	s.mu.Unlock()
+	if !native {
+		return directories.Result{Code: "unavailable"}, nil
+	}
+	if q.Action == "roots" || q.Action == "revoke" {
+		return s.files(ctx, token, f, e)
+	}
 	if strings.HasPrefix(q.Path+"/", private+"/") || strings.HasPrefix(private+"/", q.Path+"/") {
 		return out, Forbidden
 	}
-	if !native || s.DirectoryOperation == nil {
+	if q.Action == "grant" || q.Action == "browse" {
+		return s.files(ctx, token, f, e)
+	}
+	if s.DirectoryOperation == nil {
 		return directories.Result{Code: "unavailable"}, nil
 	}
 	if q.Target != "" {

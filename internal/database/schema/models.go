@@ -23,6 +23,13 @@ type Channel struct {
 	Config  string
 }
 
+type FileRoot struct {
+	Path         string
+	Revision     string
+	Proof        string
+	DefaultsJson string
+}
+
 type Operation struct {
 	ID        string
 	Kind      string

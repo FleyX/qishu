@@ -1005,6 +1005,11 @@ export const i18n = createI18n({
       repConflict:
         "无法核实范围、基线或目标状态，或任务正在执行。请只读核对。证据不足时保留现场，联系系统管理员核查或换用新位置重新预览。",
       shares: "共享",
+      fileManager: "文件管理",
+      directory_grant: "授权文件管理目录",
+      directory_revoke: "撤销文件管理授权",
+      directory_browse: "浏览授权目录",
+      directory_roots: "查看授权目录",
       shareRequest: "共享配置预览",
       exportCreate: "新增 NFS 导出",
       exportUpdate: "修改 NFS 导出",
@@ -2759,6 +2764,11 @@ export const i18n = createI18n({
       repConflict:
         "Cannot verify scope, baseline or destination, or a job is running. Inspect first. Preserve uncertain state for administrator review or preview a new destination.",
       shares: "Shares",
+      fileManager: "File manager",
+      directory_grant: "Authorize directory",
+      directory_revoke: "Revoke directory access",
+      directory_browse: "Browse directory",
+      directory_roots: "List authorized directories",
       shareRequest: "Share preview",
       exportCreate: "Create NFS export",
       exportUpdate: "Edit NFS export",

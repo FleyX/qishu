@@ -106,6 +106,27 @@ func (q *Queries) AddDelivery(ctx context.Context, arg AddDeliveryParams) error 
 	return err
 }
 
+const addFileRoot = `-- name: AddFileRoot :exec
+INSERT INTO file_roots(path,revision,proof,defaults_json) VALUES(?,?,?,?)
+`
+
+type AddFileRootParams struct {
+	Path         string
+	Revision     string
+	Proof        string
+	DefaultsJson string
+}
+
+func (q *Queries) AddFileRoot(ctx context.Context, arg AddFileRootParams) error {
+	_, err := q.db.ExecContext(ctx, addFileRoot,
+		arg.Path,
+		arg.Revision,
+		arg.Proof,
+		arg.DefaultsJson,
+	)
+	return err
+}
+
 const addInstanceDelivery = `-- name: AddInstanceDelivery :exec
 INSERT INTO delivery_instances(delivery_id,instance,trial) VALUES(last_insert_rowid(),?,?)
 `
@@ -446,6 +467,54 @@ func (q *Queries) Favorite(ctx context.Context, arg FavoriteParams) (int64, erro
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const fileRoot = `-- name: FileRoot :one
+SELECT path, revision, proof, defaults_json FROM file_roots WHERE path=?
+`
+
+func (q *Queries) FileRoot(ctx context.Context, path string) (FileRoot, error) {
+	row := q.db.QueryRowContext(ctx, fileRoot, path)
+	var i FileRoot
+	err := row.Scan(
+		&i.Path,
+		&i.Revision,
+		&i.Proof,
+		&i.DefaultsJson,
+	)
+	return i, err
+}
+
+const fileRoots = `-- name: FileRoots :many
+SELECT path, revision, proof, defaults_json FROM file_roots ORDER BY path
+`
+
+func (q *Queries) FileRoots(ctx context.Context) ([]FileRoot, error) {
+	rows, err := q.db.QueryContext(ctx, fileRoots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FileRoot
+	for rows.Next() {
+		var i FileRoot
+		if err := rows.Scan(
+			&i.Path,
+			&i.Revision,
+			&i.Proof,
+			&i.DefaultsJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const finishAlert = `-- name: FinishAlert :exec
@@ -1053,6 +1122,15 @@ WHERE kind = 'permissions' AND status IN ('running','cancelling')
 
 func (q *Queries) RecoverPermissions(ctx context.Context, updatedAt int64) error {
 	_, err := q.db.ExecContext(ctx, recoverPermissions, updatedAt)
+	return err
+}
+
+const removeFileRoot = `-- name: RemoveFileRoot :exec
+DELETE FROM file_roots WHERE path=?
+`
+
+func (q *Queries) RemoveFileRoot(ctx context.Context, path string) error {
+	_, err := q.db.ExecContext(ctx, removeFileRoot, path)
 	return err
 }
 

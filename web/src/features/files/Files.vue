@@ -1,0 +1,348 @@
+<script setup lang="ts">
+import { ref, watch, onBeforeUnmount } from "vue";
+import { useI18n } from "vue-i18n";
+import { ElButton, ElInput, ElDialog } from "element-plus";
+import "element-plus/theme-chalk/el-dialog.css";
+import "element-plus/theme-chalk/el-input.css";
+import { request, ApiError } from "../../api";
+import { write, message } from "../auth/session";
+import type { paths } from "../../openapi";
+import { messages } from "./messages";
+type Endpoint = paths["/api/directories"]["post"];
+type Query = Endpoint["requestBody"]["content"]["application/json"];
+type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
+type Root = NonNullable<Result["roots"]>[number];
+const props = defineProps<{ admin: boolean }>();
+const { t, locale } = useI18n({ messages });
+const { t: common } = useI18n({ useScope: "global" });
+const roots = ref<Root[]>(),
+  listing = ref<Result>(),
+  trail = ref<Query[]>([]),
+  busy = ref(false),
+  error = ref(""),
+  done = ref(false);
+const draft = ref<Root>(),
+  preview = ref<Result>(),
+  revoking = ref(false);
+let controller: AbortController | undefined;
+function close() {
+  draft.value = preview.value = undefined;
+  revoking.value = false;
+}
+function reset() {
+  controller?.abort();
+  busy.value = false;
+  close();
+  roots.value = listing.value = undefined;
+  trail.value = [];
+  error.value = "";
+  done.value = false;
+}
+async function run(q: Query) {
+  if (!props.admin || busy.value) return;
+  const c = (controller = new AbortController());
+  busy.value = true;
+  error.value = "";
+  done.value = false;
+  try {
+    const init = await write(q);
+    if (c.signal.aborted) return;
+    const r = await request<Result>("directories", {
+      ...init,
+      signal: c.signal,
+    });
+    if (c.signal.aborted) return;
+    if (r.code === "preview" && r.ticket && q.action === "grant") {
+      preview.value = r;
+      return;
+    }
+    if (r.code !== "ok") {
+      error.value =
+        r.code === "identity"
+          ? "identityError"
+          : r.code === "unknown"
+            ? "unknown"
+            : "failed";
+      preview.value = undefined;
+      return;
+    }
+    if (q.action === "roots") roots.value = r.roots ?? [];
+    else if (q.action === "browse") listing.value = r;
+    else {
+      close();
+      busy.value = false;
+      await refresh();
+      if (props.admin && !error.value && roots.value) done.value = true;
+    }
+  } catch (e) {
+    if (c.signal.aborted) return;
+    if (e instanceof ApiError && [401, 403].includes(e.status)) reset();
+    error.value =
+      e instanceof ApiError && e.status === 400
+        ? "invalid"
+        : q.confirmed &&
+            (!(e instanceof ApiError) || !e.status || e.status >= 500)
+          ? "unknown"
+          : message(e);
+    preview.value = undefined;
+  } finally {
+    if (!c.signal.aborted) busy.value = false;
+  }
+}
+function refresh() {
+  reset();
+  return run({ action: "roots", path: "" });
+}
+function edit(root?: Root, remove = false) {
+  error.value = "";
+  done.value = false;
+  revoking.value = remove;
+  draft.value = root
+    ? { ...root }
+    : {
+        path: "",
+        revision: "",
+        user: "",
+        group: "",
+        mode: "0750",
+        fileMode: "0640",
+      };
+}
+function submit() {
+  const d = draft.value;
+  if (!d) return;
+  if (revoking.value)
+    return run({
+      action: "revoke",
+      path: d.path,
+      revision: d.revision,
+      confirmed: true,
+    });
+  return run({
+    action: "grant",
+    ...d,
+    ...(preview.value ? { confirmed: true, ticket: preview.value.ticket } : {}),
+  });
+}
+function browse(stack: Query[]) {
+  const q = stack.at(-1);
+  if (!q) return;
+  listing.value = undefined;
+  trail.value = stack;
+  void run(q);
+}
+function page(q: Query, delta: number) {
+  browse([
+    ...trail.value.slice(0, -1),
+    { ...q, offset: (q.offset ?? 0) + delta },
+  ]);
+}
+watch(
+  () => props.admin,
+  (admin) => {
+    if (admin) void refresh();
+    else reset();
+  },
+  { immediate: true },
+);
+onBeforeUnmount(reset);
+</script>
+<template>
+  <p v-if="!admin" role="alert">{{ common("adminOnly") }}</p>
+  <section v-else>
+    <header>
+      <h2>{{ t("roots") }}</h2>
+      <ElButton :disabled="busy" @click="refresh">{{
+        common("refresh")
+      }}</ElButton><ElButton type="primary" :disabled="busy" @click="edit()">{{
+        t("add")
+      }}</ElButton>
+    </header>
+    <p>{{ t("hint") }}</p>
+    <p v-if="error && !draft" role="alert">{{ t(error) }}</p>
+    <p v-if="busy && !draft" role="status">{{ t("busy") }}</p>
+    <p v-if="done" role="status">{{ t("done") }}</p>
+    <p v-if="roots?.length === 0">{{ t("none") }}</p>
+    <div v-for="root in roots" :key="root.revision" class="root">
+      <div>
+        <strong>{{ root.path }}</strong><br />{{ t("defaults") }} ·
+        {{ root.user }} / {{ root.group }} · {{ t("mode") }} {{ root.mode }} ·
+        {{ t("fileMode") }}
+        {{ root.fileMode }}
+      </div>
+      <ElButton
+        :disabled="busy"
+        @click="
+          browse([
+            { action: 'browse', path: root.path, revision: root.revision },
+          ])
+        "
+        >{{ t("browse") }}</ElButton
+      >
+      <ElButton :disabled="busy" @click="edit(root)">{{ t("edit") }}</ElButton>
+      <ElButton
+        :disabled="busy"
+        type="danger"
+        plain
+        @click="edit(root, true)"
+        >{{ t("revoke") }}</ElButton
+      >
+    </div>
+    <template v-for="q in trail.slice(-1)" :key="q.path">
+      <header>
+        <h3>{{ [q.path, q.relative].filter(Boolean).join("/") }}</h3>
+        <ElButton
+          v-if="trail.length > 1"
+          :disabled="busy"
+          @click="browse(trail.slice(0, -1))"
+          >{{ t("back") }}</ElButton
+        >
+        <ElButton v-if="q.offset" :disabled="busy" @click="page(q, -100)">{{
+          t("prev")
+        }}</ElButton>
+        <ElButton v-if="listing?.more" :disabled="busy" @click="page(q, 100)">{{
+          t("next")
+        }}</ElButton>
+      </header>
+      <p v-if="listing?.current">
+        {{ t("current") }} · {{ t("ids") }} {{ listing.current.uid }} /
+        {{ listing.current.gid }} · {{ t("bits") }} {{ listing.current.mode }}
+      </p>
+      <table v-if="listing?.entries?.length">
+        <thead>
+          <tr>
+            <th
+              v-for="k in ['name', 'kind', 'size', 'ids', 'bits', 'modified']"
+              :key="k"
+            >
+              {{ t(k) }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="entry in listing.entries" :key="entry.name">
+            <td>
+              <ElButton
+                v-if="entry.kind === 'directory' && entry.identity"
+                link
+                type="primary"
+                @click="
+                  browse([
+                    ...trail,
+                    {
+                      ...q,
+                      relative: [q.relative, entry.name]
+                        .filter(Boolean)
+                        .join('/'),
+                      identity: entry.identity,
+                      offset: 0,
+                    },
+                  ])
+                "
+                >{{ entry.name }}</ElButton><bdi v-else>{{ entry.name }}</bdi>
+            </td>
+            <td>{{ t(entry.kind) }}</td>
+            <td>{{ entry.size }}</td>
+            <td>{{ entry.uid }} / {{ entry.gid }}</td>
+            <td>{{ entry.mode }}</td>
+            <td>{{ new Date(entry.modified).toLocaleString(locale) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else-if="listing">{{ t("empty") }}</p>
+    </template>
+    <ElDialog
+      :model-value="!!draft"
+      :title="t(revoking ? 'revoke' : draft?.revision ? 'edit' : 'add')"
+      width="540px"
+      :show-close="!busy"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!busy"
+      @close="close"
+    >
+      <form v-if="draft" @submit.prevent="submit">
+        <template v-if="revoking"
+          ><strong>{{ draft.path }}</strong>
+          <p>{{ t("remove") }}</p></template
+        >
+        <template v-else>
+          <label
+            v-for="field in [
+              'path',
+              'user',
+              'group',
+              'mode',
+              'fileMode',
+            ] as const"
+            :key="field"
+            >{{ t(field)
+            }}<ElInput
+              v-model="draft[field]"
+              :aria-label="t(field)"
+              required
+              :disabled="
+                busy || !!preview || (field === 'path' && !!draft.revision)
+              "
+          /></label>
+          <p v-if="preview">
+            {{ t("warn") }} {{ preview.source }} · {{ t("ids") }}
+            {{ preview.next?.uid }} / {{ preview.next?.gid }}
+          </p>
+          <p v-else>{{ t("hint") }}</p>
+        </template>
+        <p v-if="error" role="alert">{{ t(error) }}</p>
+        <ElButton :disabled="busy" @click="close">{{
+          common("cancel")
+        }}</ElButton>
+        <ElButton
+          :loading="busy"
+          native-type="submit"
+          :type="revoking ? 'danger' : 'primary'"
+          >{{ t(revoking ? "revoke" : preview ? "save" : "preview") }}</ElButton
+        >
+      </form>
+    </ElDialog>
+  </section>
+</template>
+<style scoped>
+header,
+.root {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.root {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--el-border-color);
+}
+.root div,
+h2,
+h3 {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+label {
+  display: block;
+  margin-bottom: 12px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+td,
+th {
+  text-align: left;
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+td:first-child {
+  max-width: 300px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+td .el-button {
+  white-space: pre-wrap;
+  height: auto;
+  text-align: left;
+}
+</style>
