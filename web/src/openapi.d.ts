@@ -974,7 +974,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        mode: "scan" | "normal" | "readonly" | "temporary" | "export";
+                        mode: "scan" | "normal" | "readonly" | "temporary" | "export" | "destroy";
+                        password?: string;
+                        confirmName?: string;
                         name?: string;
                         id?: string;
                         allowWake: boolean;
@@ -984,7 +986,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description 存储池扫描、预览及导入导出结果 */
+                /** @description 存储池扫描、预览及导入、导出或销毁结果 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -995,6 +997,12 @@ export interface paths {
                                 /** @enum {string} */
                                 code: "preview" | "scanned" | "mounted" | "tasks" | "shared" | "busy" | "complete" | "unknown" | "blocked" | "changed" | "unavailable";
                                 ticket?: string;
+                                scope?: {
+                                    size: string;
+                                    allocated: string;
+                                    datasets: string[];
+                                    snapshots: string[];
+                                };
                                 pools?: {
                                     name: string;
                                     id: string;

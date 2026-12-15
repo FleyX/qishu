@@ -10,8 +10,13 @@ import (
 )
 
 func TestTransferTicket(t *testing.T) {
+	for _, mode := range []string{"normal", "destroy"} {
+		t.Run(mode, func(t *testing.T) { testTransferTicket(t, mode) })
+	}
+}
+func testTransferTicket(t *testing.T, mode string) {
 	ctx := t.Context()
-	q := zfs.Transfer{Name: "demo", ID: "1", Mode: "normal", AllowWake: true}
+	q := zfs.Transfer{Name: "demo", ID: "1", Mode: mode, AllowWake: true}
 	f := transferFrame{strings.Repeat("c", 64), q}
 	writes := 0
 	run := func(ctx context.Context, q zfs.Transfer) zfs.TransferReport {
@@ -31,6 +36,7 @@ func TestTransferTicket(t *testing.T) {
 		func(d *transferFrame) { d.Owner = "other" },
 		func(d *transferFrame) { d.Change.Mode = "temporary" },
 		func(d *transferFrame) { d.Change.Name = "sdb" },
+		func(d *transferFrame) { d.Change.ID = "2" },
 		func(d *transferFrame) {},
 	} {
 		d := f
@@ -69,7 +75,7 @@ func TestTransferExpiresDuringReview(t *testing.T) {
 }
 
 func TestTransferRequiresChallenge(t *testing.T) {
-	for _, mode := range []string{"normal", "temporary", "readonly", "export"} {
+	for _, mode := range []string{"normal", "temporary", "readonly", "export", "destroy"} {
 		f := taskFrame{Transfer: &transferFrame{Change: zfs.Transfer{Mode: mode}}}
 		if f.needsPoolApproval() {
 			t.Fatal("preview", mode)

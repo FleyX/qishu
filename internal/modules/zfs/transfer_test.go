@@ -8,7 +8,7 @@ import (
 )
 
 func TestTransferModes(t *testing.T) {
-	for mode, want := range map[string]string{"normal": "import -N -d /dev/example 7", "readonly": "import -N -d /dev/example -o cachefile=none -o readonly=on 7", "temporary": "import -N -d /dev/example -o cachefile=none 7", "export": "export demo"} {
+	for mode, want := range map[string]string{"normal": "import -N -d /dev/example 7", "readonly": "import -N -d /dev/example -o cachefile=none -o readonly=on 7", "temporary": "import -N -d /dev/example -o cachefile=none 7", "export": "export demo", "destroy": "destroy demo"} {
 		q := Transfer{Name: "demo", ID: "7", Mode: mode, AllowWake: true}
 		if !q.Valid() || strings.Join(q.args([]string{"/dev/example"}), " ") != want {
 			t.Fatal(mode)

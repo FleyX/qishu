@@ -938,3 +938,15 @@ POST /api/directories 增加 copy 和 relocate，分别复制和核验后逐项�
 一次复验中，全部建池核验完成后，来宾在强制关机阶段报告缓存虚拟盘 I/O 错误。另起全新覆盖层重复七种布局，建池后等待六秒再查 zpool list，七池均为 ONLINE，zpool status -x 报告所有池健康，关机未复现。未验证断电持久性。make check 通过，含 168 项前端测试。ZFS、Helper 和认证包针对建池与初始化的竞态测试通过。
 
 基线 a3ec471 的授权修复仅使用临时面板库、本地 Unix 套接字及合成设备与界面。分层核对复核期间注销、降权、到期、断开、正常核准、票据重放、核准后断开、路径变化和请求取消。本轮 make check 通过（前端 170 项），建池与初始化定向竞态测试通过。上述虚拟盘结果属于修复前版本。新握手单盘复验见[建池与导入导出握手联验](#建池与导入导出握手联验)。
+
+## ZFS-008 销毁存储池
+
+复用 `POST /api/zfs/transfer`，只读核对使用 scan。管理员以 mode=destroy、allowWake=true、name 和十进制字符串 id 请求预览。preview 附单次 ticket、唯一目标池及 scope。size、allocated 为十进制字节字符串，datasets、snapshots 为完整名称数组。原生递归清单含对象 GUID、保留和克隆关系，与容量、成员身份、拓扑和导出依赖证据一起绑定。确认时附原参数、confirmed=true、ticket、confirmName 和 password。完整池名精确匹配，不接受强制参数。失败码沿用导出，范围不支持或不明返回 blocked。
+
+仅在命令成功、完整扫描无同名或同 GUID 活动池及普通候选、原成员实例仍匹配、每个成员的 zdb -l 四份标签一致且池和叶 GUID 相符、状态为 2 时返回 complete。此时 pools 包含已销毁目标和原成员分区路径，active=false。证据不全按[销毁风险和恢复](security.md#zfs-008-销毁风险和恢复)处理。
+
+基线 de8b843 加本次改动。在新建非特权容器中准备 Debian 13 AMD64 来宾后断开容器网络，核对无挂载和设备映射。以非 root 用户运行 QEMU TCG，无网卡，快照覆盖层和专用一次性 256 MiB SCSI WWN 盘。来宾只有 lo，OpenZFS 2.3.9。原生命令创建单盘池、子数据集、样本文件和快照，卸载后通过本机 HTTPS、会话和 CSRF 经 Web、Unix Socket 与 Helper 联验。启动时空虚拟软驱 fd0 报读错。
+
+预览列出容量、两个文件系统和一个快照。保持池名并用 reguid 改变 GUID 后旧确认返回 changed。一次演练中新预览后分配量仍发生变化，确认返回 changed，池保持在线。另起一次性来宾，等待状态稳定后在预览与确认间添加任务，返回 tasks，移除后重放为 changed，原 GUID 仍在。重新预览并确认返回 complete，重放为 changed。只读扫描为空，原生池清单为空，原成员标签 0 至 3 仍在且状态为 2。审计 pending 与 complete 目标匹配，未含密码和票据。容器已清除。
+
+同名替换、复制保护、快照与依赖变化、核准时撤权、期限、断线及标签缺失或冲突使用合成测试。来宾改 GUID 未实际热换盘。多盘、真实休眠、并发外部替换、掉电、命令中断及浏览器到真实双服务全链路待验。ZFS-008 保持未勾选。

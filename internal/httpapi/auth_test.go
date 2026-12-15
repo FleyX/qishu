@@ -488,6 +488,14 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("mounts", `{"action":"list","command":"bad"}`, 400, "invalid_request")
 	call("disks/initialize", `{"change":{"name":"sda"}}`, 400, "invalid_request")
 	call("zfs/transfer", `{"mode":"scan"}`, 400, "invalid_request")
+	destroy := `{"mode":"destroy","allowWake":true,"name":"demo","id":"42"`
+	call("zfs/transfer", destroy+`,"force":true}`, 400, "invalid_request")
+	call("zfs/transfer", destroy+`,"password":"unused"}`, 400, "invalid_request")
+	destroy += `,"confirmed":true,"ticket":"` + strings.Repeat("a", 64) + `"`
+	call("zfs/transfer", destroy+`}`, 400, "confirmation_required")
+	call("zfs/transfer", destroy+`,"password":"synthetic-secret","confirmName":"demo "}`, 400, "confirmation_required")
+	call("zfs/transfer", destroy+`,"password":"wrong-password","confirmName":"demo"}`, 401, "invalid_credentials")
+	call("zfs/transfer", destroy+`,"password":"synthetic-secret","confirmName":"demo"}`, 200, "unavailable")
 	call("zfs/replace", `{"change":{"pool":"tank","target":"/dev/sda"}}`, 400, "invalid_request")
 	call("zfs/replace", `{"change":{"pool":"tank"},"status":true}`, 200, "none")
 	call("zfs/properties", `{"action":"edit","name":"tank/docs","values":{"mountpoint":"/etc"}}`, 400, "invalid_request")
@@ -745,6 +753,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("disks", "{}", 405, "method_not_allowed")
 	call("disks/initialize", `{"change":{"name":"sda"}}`, 403, "forbidden")
 	call("zfs/transfer", `{"mode":"scan"}`, 403, "forbidden")
+	call("zfs/transfer", destroy+`,"password":"synthetic-secret","confirmName":"demo"}`, 403, "forbidden")
 	call("zfs/replace", `{"change":{"pool":"tank","confirmed":true}}`, 403, "forbidden")
 	call("zfs/replace", `{"change":{"pool":"tank"},"status":true}`, 403, "forbidden")
 	call("zfs/properties", `{"action":"create","name":"tank/docs","values":{}}`, 403, "forbidden")

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount } from "vue";
-import { ElButton } from "element-plus";
+import { ElButton, ElInput } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { request } from "../../api";
 import { write, message } from "../auth/session";
@@ -11,6 +11,14 @@ type Report = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type Pool = NonNullable<Report["pools"]>[number];
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
+const password = ref(""),
+  confirmName = ref(""),
+  scope = ref<Report["scope"]>();
+function reset() {
+  password.value = confirmName.value = notice.value = "";
+  preview.value = scope.value = undefined;
+  pools.value = [];
+}
 const busy = ref(false),
   notice = ref(""),
   pools = ref<Pool[]>([]),
@@ -23,9 +31,7 @@ function change(mode: Body["mode"], p: Pool) {
 async function run(body: Body) {
   if (busy.value) return;
   busy.value = true;
-  notice.value = "";
-  preview.value = undefined;
-  pools.value = [];
+  reset();
   const signal = controller.signal;
   try {
     const r = await request<Report>("zfs/transfer", {
@@ -81,7 +87,8 @@ async function run(body: Body) {
       (r.pools?.length !== 1 ||
         r.pools[0]?.id !== body.id ||
         r.pools[0]?.name !== body.name ||
-        r.pools[0]?.active !== (body.mode !== "export"))
+        r.pools[0]?.active !==
+          (body.mode !== "export" && body.mode !== "destroy"))
     )
       throw new Error();
     pools.value = r.pools ?? [];
@@ -93,17 +100,55 @@ async function run(body: Body) {
         pools.value[0]?.name !== body.name
       )
         throw new Error();
+      if (body.mode === "destroy") {
+        const p = pools.value[0],
+          s = r.scope;
+        if (
+          !p?.active ||
+          p.readonly !== "off" ||
+          p.dependency ||
+          !p.members.length ||
+          !s ||
+          !/^\d+$/.test(s.size) ||
+          !/^\d+$/.test(s.allocated) ||
+          !Array.isArray(s.datasets) ||
+          !s.datasets.includes(p.name) ||
+          !Array.isArray(s.snapshots)
+        )
+          throw new Error();
+        scope.value = s;
+      }
       preview.value = { ...body, ticket: r.ticket, confirmed: true };
+    }
+    if (body.mode === "destroy" && r.code === "complete") {
+      notice.value = "destroyComplete";
+      return;
     }
     notice.value =
       r.code === "scanned" && !pools.value.length
         ? "transfer_empty"
         : "transfer_" + r.code;
   } catch (e) {
-    notice.value = body.confirmed ? "transfer_unknown" : message(e);
+    reset();
+    const key = message(e);
+    notice.value =
+      body.confirmed &&
+      ![
+        "invalid_credentials",
+        "confirmation_required",
+        "rate_limited",
+      ].includes(key)
+        ? "transfer_unknown"
+        : key;
   } finally {
     busy.value = false;
-    if (body.confirmed && !signal.aborted) emit("refresh");
+    // 断线后刷新失败会卸载本组件，需保留未知提示和只读核对入口。
+    if (
+      body.confirmed &&
+      !signal.aborted &&
+      (body.mode !== "destroy" || notice.value === "destroyComplete")
+    )
+      emit("refresh");
   }
 }
 </script>
@@ -121,7 +166,16 @@ async function run(body: Body) {
     <section v-for="p in pools" :key="p.id">
       <p>
         <strong>{{ p.name }}</strong> · {{ p.id }} ·
-        {{ t(p.active ? "transferActive" : "transferCandidate") }} ·
+        {{
+          t(
+            notice === "destroyComplete"
+              ? "destroyedPool"
+              : p.active
+                ? "transferActive"
+                : "transferCandidate",
+          )
+        }}
+        ·
         {{ p.members.join(", ") }}
       </p>
       <p v-if="p.active">
@@ -131,19 +185,49 @@ async function run(body: Body) {
         {{ t("transfer_" + p.dependency) }}
       </p>
       <template v-if="preview">
+        <template v-if="scope">
+          <p role="alert">{{ t("destroyWarning") }}</p>
+          <p>{{ t("destroyCapacity", scope) }}</p>
+          <p>{{ t("destroyDatasets") }} ({{ scope.datasets.length }})</p>
+          <ul>
+            <li v-for="name in scope.datasets" :key="name">{{ name }}</li>
+          </ul>
+          <p>{{ t("destroySnapshots") }} ({{ scope.snapshots.length }})</p>
+          <ul>
+            <li v-for="name in scope.snapshots" :key="name">{{ name }}</li>
+          </ul>
+          <label
+            >{{ t("destroyName")
+            }}<ElInput v-model="confirmName" autocomplete="off"
+          /></label>
+          <label
+            >{{ t("password")
+            }}<ElInput
+              v-model="password"
+              type="password"
+              autocomplete="current-password"
+          /></label>
+        </template>
+        <ElButton @click="reset">{{ t("cancel") }}</ElButton>
         <ElButton
-          @click="
-            preview = undefined;
-            notice = '';
-            pools = [];
-          "
-          >{{ t("cancel") }}</ElButton
+          v-if="scope"
+          type="danger"
+          :disabled="confirmName !== p.name || !password"
+          @click="run({ ...preview, password, confirmName })"
+          >{{ t("destroyConfirm") }}</ElButton
         >
-        <ElButton type="primary" @click="run(preview)">{{
+        <ElButton v-else type="primary" @click="run(preview)">{{
           t("transferConfirm", { mode: t("transfer_" + preview.mode) })
         }}</ElButton>
       </template>
       <template v-else-if="notice === 'transfer_scanned' && !p.dependency">
+        <ElButton
+          v-if="p.active && p.readonly === 'off'"
+          type="danger"
+          plain
+          @click="change('destroy', p)"
+          >{{ t("transfer_destroy") }}</ElButton
+        >
         <ElButton v-if="p.active" @click="change('export', p)">{{
           t("transfer_export")
         }}</ElButton>

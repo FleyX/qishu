@@ -1329,7 +1329,19 @@ export const i18n = createI18n({
       poolUnlinked: "未关联",
       poolNoTree: "无法取得拓扑",
       transferRequest: "请求池导入导出",
-      transferPool: "导入或导出存储池",
+      transferPool: "导入、导出或销毁存储池",
+      previewPoolDestroy: "预览池销毁",
+      destroyPool: "销毁存储池",
+      transfer_destroy: "预览销毁",
+      destroyWarning:
+        "销毁不可逆，池内数据和快照将丢失。未发现挂载、共享、任务或服务依赖。请停用外部管理工具，核实独立备份。不会擦除成员盘。",
+      destroyComplete: "已核对原池 GUID 和全部成员的销毁标签。未擦除成员盘。",
+      destroyedPool: "已销毁",
+      destroyName: "输入完整池名",
+      destroyConfirm: "允许唤醒并永久销毁此池",
+      destroyCapacity: "总容量 {size} 字节，已分配 {allocated} 字节",
+      destroyDatasets: "数据集",
+      destroySnapshots: "快照",
       previewTransfer: "预览池导入导出",
       scanPools: "只读扫描存储池",
       transferRisk:
@@ -1347,7 +1359,7 @@ export const i18n = createI18n({
       transfer_export: "安全导出",
       transfer_preview: "请核对池名、GUID 和成员。确认在两分钟内有效。",
       transfer_unknown:
-        "结果未知。请只读扫描核对池身份及模式，必要时在本机处理，切勿重复提交。",
+        "结果未知。请只读扫描核对池身份及模式，未发现池不能证明已销毁。请在本机核对原成员标签，切勿重复提交。",
       transfer_changed: "身份、依赖或授权已变化，请重新扫描。",
       transfer_blocked: "无法排除系统盘、设备归属或依赖冲突，请在本机核对。",
       transfer_shared: "存在共享或无法排除共享依赖。",
@@ -3268,7 +3280,20 @@ export const i18n = createI18n({
       poolUnlinked: "Unlinked",
       poolNoTree: "Topology unavailable",
       transferRequest: "Request pool import or export",
-      transferPool: "Import or export pools",
+      transferPool: "Import, export or destroy pools",
+      previewPoolDestroy: "Preview pool destruction",
+      destroyPool: "Destroy pool",
+      transfer_destroy: "Preview destruction",
+      destroyWarning:
+        "Irreversible. All pool data and snapshots will be lost. No mount, share, task or service dependencies detected. Stop external management tools and verify independent backups. Member disks will not be wiped.",
+      destroyComplete:
+        "Verified the pool GUID and destroyed labels on every member. Member disks were not wiped.",
+      destroyedPool: "Destroyed",
+      destroyName: "Enter the full pool name",
+      destroyConfirm: "Allow wake and permanently destroy this pool",
+      destroyCapacity: "Capacity {size} bytes · Allocated {allocated} bytes",
+      destroyDatasets: "Datasets",
+      destroySnapshots: "Snapshots",
       previewTransfer: "Preview pool import or export",
       scanPools: "Inspect pools",
       transferRisk:
@@ -3287,7 +3312,7 @@ export const i18n = createI18n({
       transfer_preview:
         "Verify the pool name, GUID and members. Confirmation expires in two minutes.",
       transfer_unknown:
-        "Outcome unknown. Inspect identity and mode. Resolve locally if needed. Do not resubmit.",
+        "Outcome unknown. Inspect identity and mode. An absent pool does not prove destruction. Check original member labels locally. Do not resubmit.",
       transfer_changed:
         "Identity, dependencies or authorization changed. Scan again.",
       transfer_blocked:

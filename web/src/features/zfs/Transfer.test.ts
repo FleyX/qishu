@@ -80,3 +80,77 @@ it("shows conflicts without offering a blocked operation", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("requires the complete pool inventory and exact name before destruction", async () => {
+  const pools = [
+    {
+      name: "demo",
+      id: "9",
+      active: true,
+      readonly: "off",
+      members: ["wwn-test"],
+    },
+  ];
+  const scope = {
+    size: "100",
+    allocated: "10",
+    datasets: ["demo", "demo/sub"],
+    snapshots: ["demo/sub@before"],
+  };
+  const requests: Record<string, unknown>[] = [];
+  const fetch = vi.fn(async (path: string, init: RequestInit) => {
+    if (path === "/api/csrf") return Response.json({ data: { csrf: "test" } });
+    const body = JSON.parse(String(init.body));
+    requests.push(body);
+    if (body.confirmed) throw new Error();
+    return Response.json({
+      data:
+        body.mode === "scan"
+          ? { code: "scanned", pools }
+          : {
+              code: "preview",
+              pools,
+              ticket: "once",
+              scope: requests.length === 2 ? undefined : scope,
+            },
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Transfer, { global: { plugins: [i18n] } });
+  try {
+    async function click(i: number) {
+      await page.findAll("button")[i].trigger("click");
+      await flushPromises();
+    }
+    await click(0);
+    await click(1);
+    expect(page.find("input").exists()).toBe(false);
+    await click(0);
+    await click(1);
+    expect(page.text()).toContain("demo/sub@before");
+    expect(page.text()).toContain("100 字节");
+    const [name, password] = page.findAll("input");
+    await name.setValue("demo ");
+    await password.setValue("synthetic");
+    expect(page.findAll("button")[2].attributes("disabled")).toBeDefined();
+    await name.setValue("demo");
+    await click(2);
+    expect(requests[4]).toEqual({
+      mode: "destroy",
+      name: "demo",
+      id: "9",
+      allowWake: true,
+      confirmed: true,
+      ticket: "once",
+      confirmName: "demo",
+      password: "synthetic",
+    });
+    expect(requests).toHaveLength(5);
+    expect(page.emitted("refresh")).toBeUndefined();
+    expect(page.text()).toContain("结果未知");
+    expect(page.find("input").exists()).toBe(false);
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});

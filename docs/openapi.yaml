@@ -649,7 +649,9 @@ paths:
               type: object
               required: [mode, allowWake]
               properties:
-                mode: { type: string, enum: [scan, normal, readonly, temporary, export] }
+                mode: { type: string, enum: [scan, normal, readonly, temporary, export, destroy] }
+                password: { type: string, writeOnly: true }
+                confirmName: { type: string }
                 name: { type: string }
                 id: { type: string }
                 allowWake: { type: boolean }
@@ -657,7 +659,7 @@ paths:
                 ticket: { type: string }
       responses:
         '200':
-          description: 存储池扫描、预览及导入导出结果
+          description: 存储池扫描、预览及导入、导出或销毁结果
           content:
             application/json:
               schema:
@@ -670,6 +672,14 @@ paths:
                     properties:
                       code: { type: string, enum: [preview, scanned, mounted, tasks, shared, busy, complete, unknown, blocked, changed, unavailable] }
                       ticket: { type: string }
+                      scope:
+                        type: object
+                        required: [size, allocated, datasets, snapshots]
+                        properties:
+                          size: { type: string }
+                          allocated: { type: string }
+                          datasets: { type: array, items: { type: string } }
+                          snapshots: { type: array, items: { type: string } }
                       pools:
                         type: array
                         items:

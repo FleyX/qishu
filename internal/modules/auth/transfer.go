@@ -9,7 +9,13 @@ import (
 	"qishu/internal/modules/zfs"
 )
 
-func (s *Service) TransferPool(ctx context.Context, token string, q zfs.Transfer) (out zfs.TransferReport, err error) {
+type TransferRequest struct {
+	zfs.Transfer
+	Password    string `json:"password"`
+	ConfirmName string `json:"confirmName"`
+}
+
+func (s *Service) TransferPool(ctx context.Context, token, source string, m TransferRequest) (out zfs.TransferReport, err error) {
 	e := event{"?", "transferRequest", "-"}
 	defer s.failed(ctx, &e, &err)
 	db := schema.New(s.db)
@@ -22,6 +28,7 @@ func (s *Service) TransferPool(ctx context.Context, token string, q zfs.Transfer
 		return out, Forbidden
 	}
 
+	q := m.Transfer
 	if !q.Valid() {
 		return out, Invalid
 	}
@@ -32,6 +39,24 @@ func (s *Service) TransferPool(ctx context.Context, token string, q zfs.Transfer
 		e.action = "transferPool"
 	}
 	e.target = q.Mode + " " + q.Name + " " + q.ID
+	if q.Mode == "destroy" {
+		e.action = "previewPoolDestroy"
+	}
+	if q.Mode == "destroy" && q.Confirmed {
+		e.action = "destroyPool"
+		if m.ConfirmName != q.Name || m.Password == "" {
+			return out, Confirmation
+		}
+		checked, err := s.verify(ctx, a.Username, m.Password, source)
+		if err != nil {
+			return out, err
+		}
+		if checked != a {
+			return out, Unauthorized
+		}
+	} else if m.Password != "" || m.ConfirmName != "" {
+		return out, Invalid
+	}
 	e.target += " " + rand.Text()
 	s.mu.Lock()
 	native := s.policy.Mode == "native"

@@ -229,12 +229,12 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			ok("status", "ok")
 			return
 		case r.URL.Path == "/api/zfs/transfer":
-			var q zfs.Transfer
+			var q auth.TransferRequest
 			if r.URL.RawQuery != "" || !credentials(r, &q) {
 				authError(w, auth.Invalid)
 				return
 			}
-			out, err := s.TransferPool(ctx, token, q)
+			out, err := s.TransferPool(ctx, token, source, q)
 			if err != nil {
 				authError(w, err)
 				return
