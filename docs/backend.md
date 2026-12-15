@@ -765,3 +765,7 @@ GET /api/packages 的 request.action 为 upgrade 时，status 表示本次提交
 ## CORE-010 依赖安装
 
 POST /api/packages 的 install 动作仅接受 names 中一个功能标识 zfs、smb、nfs 或 rclone。拒绝传入包名或复合选择。GET /api/packages 查询共享进度，POST /api/packages/upgrade 沿用完整目标、当前密码及确认编号。安装预览失败时 installReason 限定为 check（检查失败或权限不足）、present（工具或包已存在）、source（无候选或无法核实来源）、apt（索引或求解失败），不传递原始输出。upgrade.feature 标识安装记录，availability 独立表示环境复扫状态，缺省时未知。详见[固定映射和验收](package-preview.md#缺失依赖安装)。
+
+## UX-002 仪表盘布局
+
+两种角色均可 GET /api/dashboard 读取本人 username 和有序 items，不延长空闲期限。POST 同路径沿用同源、CSRF 和会话检查。username 仅用于拒绝切换账户前的草稿，目标 ID 始终来自当前会话。items 为空数组表示恢复默认，否则必须各含一个 monitor、tasks 和 favorites，width 为 half 或 full，visibility 为 shown 或 hidden。隐藏项保留顺序和宽度。布局、成功审计与会话续期同事务提交，拒绝或回滚时旧布局保留。多个会话以最后提交为准，响应丢失后重新读取核对，不自动重试写入。

@@ -1,8 +1,279 @@
 <script setup lang="ts">
+import { computed, onUnmounted, ref } from "vue";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
+import { ElButton } from "element-plus";
+import { useI18n } from "vue-i18n";
+import { request, ApiError } from "./api";
+import { message, write } from "./features/auth/session";
+import type { paths } from "./openapi";
 import Overview from "./features/monitor/Overview.vue";
 import Navigation from "./features/navigation/Navigation.vue";
 import Tasks from "./features/tasks/Tasks.vue";
+
+type API = paths["/api/dashboard"];
+type Layout = API["post"]["requestBody"]["content"]["application/json"];
+type Item = Layout["items"][number];
+type Status =
+  API["post"]["responses"][200]["content"]["application/json"]["data"];
+const defaults: Item[] = [
+  { id: "tasks", width: "half", visibility: "shown" },
+  { id: "favorites", width: "half", visibility: "shown" },
+  { id: "monitor", width: "full", visibility: "shown" },
+];
+const labels = {
+  tasks: "upcoming",
+  favorites: "favorites",
+  monitor: "liveOverview",
+};
+const { t } = useI18n();
+const client = useQueryClient();
+const username = client.getQueryData<{ username: string }>([
+  "session",
+])?.username;
+const key = ["dashboard", username];
+const lifetime = new AbortController();
+onUnmounted(() => lifetime.abort());
+function checkAccess(e: unknown) {
+  if (!lifetime.signal.aborted && e instanceof ApiError && e.status === 401)
+    client.setQueryData(["session"], null);
+}
+const { data, error, refetch, isFetching } = useQuery({
+  queryKey: key,
+  gcTime: 0,
+  retry: false,
+  networkMode: "always",
+  queryFn: async ({ signal }) => {
+    try {
+      const layout = await request<Layout>("dashboard", { signal });
+      if (!username || layout.username !== username)
+        throw new ApiError(403, "forbidden");
+      const rows = layout.items;
+      if (
+        !Array.isArray(rows) ||
+        (rows.length &&
+          (rows.length !== defaults.length ||
+            !defaults.every((d) =>
+              rows.some(
+                (r) =>
+                  r.id === d.id &&
+                  ["half", "full"].includes(r.width) &&
+                  ["shown", "hidden"].includes(r.visibility),
+              ),
+            )))
+      )
+        throw new Error();
+      return rows.length ? rows : defaults;
+    } catch (e) {
+      if (!signal.aborted) checkAccess(e);
+      throw e;
+    }
+  },
+});
+const visible = computed(() =>
+  data.value?.filter((r) => r.visibility === "shown"),
+);
+const draft = ref<Item[]>();
+const busy = ref(false),
+  failure = ref(""),
+  drag = ref<number>();
+function edit(rows?: Item[]) {
+  draft.value = rows?.map((r) => ({ ...r }));
+  failure.value = "";
+}
+function move(from: number | undefined, to: number) {
+  const rows = draft.value;
+  if (!rows || busy.value || from === undefined || to < 0 || to >= rows.length)
+    return;
+  rows.splice(to, 0, ...rows.splice(from, 1));
+  drag.value = undefined;
+}
+const choices = ["half", "full", "shown", "hidden"] as const;
+function setOption(index: number | undefined, value: (typeof choices)[number]) {
+  if (index === undefined || !draft.value || busy.value) return;
+  const row = draft.value[index]!;
+  if (value === "half" || value === "full") row.width = value;
+  else row.visibility = value;
+  drag.value = undefined;
+}
+async function retryLayout() {
+  const result = await refetch();
+  if (result.isSuccess) failure.value = "";
+}
+async function save() {
+  if (!draft.value || !username || busy.value) return;
+  busy.value = true;
+  failure.value = "";
+  const rows = draft.value;
+  const body: Layout = {
+    username,
+    items: rows.every(
+      (r, i) =>
+        r.id === defaults[i]?.id &&
+        r.width === defaults[i]?.width &&
+        r.visibility === defaults[i]?.visibility,
+    )
+      ? []
+      : rows,
+  };
+  try {
+    const init = await write(body);
+    const result = await request<Status>("dashboard", {
+      ...init,
+      signal: lifetime.signal,
+    });
+    if (result?.status !== "ok") throw new Error();
+    await client.cancelQueries({ queryKey: key });
+    if (lifetime.signal.aborted) return;
+    client.setQueryData(key, rows);
+    edit();
+  } catch (e) {
+    checkAccess(e);
+    failure.value = message(e);
+    if (e instanceof ApiError && e.status === 403) {
+      failure.value = "forbidden";
+      draft.value = undefined;
+    }
+  } finally {
+    busy.value = false;
+  }
+}
 </script>
 <template>
-  <Overview><Tasks recent /></Overview><Navigation favorites />
+  <div v-if="error || failure === 'forbidden'" role="alert">
+    {{ t(error ? message(error) : failure) }}
+    <ElButton :loading="isFetching" @click="retryLayout">{{
+      t("retry")
+    }}</ElButton>
+  </div>
+  <p v-else-if="!data" role="status">{{ t("fetching") }}</p>
+  <template v-else>
+    <div class="tools">
+      <ElButton v-if="!draft" @click="edit(data)">{{
+        t("editLayout")
+      }}</ElButton>
+      <template v-else>
+        <ElButton :disabled="busy" @click="edit(defaults)">{{
+          t("resetLayout")
+        }}</ElButton>
+        <ElButton :disabled="busy" @click="edit()">{{ t("cancel") }}</ElButton>
+        <ElButton type="primary" :loading="busy" @click="save">{{
+          t("saveLayout")
+        }}</ElButton>
+      </template>
+    </div>
+    <div v-if="draft" class="editor">
+      <p>{{ t("layoutHint") }}</p>
+      <div
+        v-for="(row, i) in draft"
+        :key="row.id"
+        class="widget"
+        :draggable="!busy"
+        role="group"
+        :aria-label="t(labels[row.id])"
+        @dragstart="
+          drag = i;
+          $event.dataTransfer?.setData('text/plain', row.id);
+        "
+        @dragend="drag = undefined"
+        @dragover.prevent
+        @drop.prevent="move(drag, i)"
+      >
+        <strong>{{ i + 1 }} · {{ t(labels[row.id]) }}</strong>
+        <ElButton :disabled="busy || !i" @click="move(i, i - 1)">{{
+          t("moveUp")
+        }}</ElButton>
+        <ElButton
+          :disabled="busy || i === draft.length - 1"
+          @click="move(i, i + 1)"
+          >{{ t("moveDown") }}</ElButton
+        >
+        <ElButton
+          v-for="option in choices"
+          :key="option"
+          :disabled="busy"
+          :aria-pressed="row.width === option || row.visibility === option"
+          @click="setOption(i, option)"
+          >{{ t("widget_" + option) }}</ElButton
+        >
+      </div>
+      <div class="targets">
+        <span
+          v-for="option in choices"
+          :key="option"
+          @dragover.prevent
+          @drop.prevent="setOption(drag, option)"
+          >{{ t("widget_" + option) }}</span
+        >
+      </div>
+      <p v-if="failure" role="alert">
+        {{ t(failure) }} {{ t("layoutUnconfirmed") }}
+      </p>
+    </div>
+    <p v-if="!visible?.length">{{ t("layoutEmpty") }}</p>
+    <div class="dashboard">
+      <div
+        v-for="row in visible"
+        :key="row.id"
+        :class="row.width"
+        :data-widget="row.id"
+      >
+        <Overview v-if="row.id === 'monitor'" />
+        <Tasks v-else-if="row.id === 'tasks'" recent />
+        <Navigation v-else favorites />
+      </div>
+    </div>
+  </template>
 </template>
+<style scoped>
+.tools,
+.widget,
+.targets {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.editor {
+  border-block: 1px solid var(--el-border-color);
+  margin-bottom: 20px;
+}
+.widget {
+  cursor: grab;
+  padding: 8px;
+  background: var(--el-fill-color-light);
+}
+.widget strong {
+  margin-right: auto;
+}
+button[aria-pressed="true"] {
+  border-color: var(--el-color-primary);
+  font-weight: bold;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-text-color-primary);
+}
+.targets {
+  gap: 12px;
+}
+.targets span {
+  flex: 1;
+  text-align: center;
+  padding: 10px;
+  border: 1px dashed var(--el-border-color-darker);
+}
+.targets span:hover,
+.widget:hover {
+  background: var(--el-color-primary-light-9);
+}
+.dashboard {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.full {
+  grid-column: span 2;
+}
+.dashboard > div {
+  container-type: inline-size;
+  overflow: auto;
+}
+</style>

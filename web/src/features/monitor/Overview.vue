@@ -394,7 +394,6 @@ const charts = computed(() =>
       }}
     </p>
     <p v-if="!isPending && !error && !denied && !latest">{{ t("empty") }}</p>
-    <slot v-if="!data || !latest || denied" />
     <section v-if="data && latest && !denied">
       <p v-if="expired" role="alert">
         {{ t("staleSample") }} · {{ t("lastSample") }} {{ time(latest.at) }}
@@ -484,7 +483,6 @@ const charts = computed(() =>
           >
         </template>
       </p>
-      <slot />
       <div class="line">
         <strong>{{ t("temperature") }}</strong>
         <span v-if="!data.sensors.length">{{ t("empty") }}</span>
@@ -766,5 +764,10 @@ summary {
 .core-list {
   max-height: 220px;
   overflow: auto;
+}
+@container (max-width: 760px) {
+  .charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

@@ -531,6 +531,27 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			respondEditor(w, out)
 			return
+		case r.URL.Path == "/api/dashboard":
+			if r.Method == "GET" {
+				data, err := s.Dashboard(ctx, token)
+				if err != nil {
+					authError(w, err)
+					return
+				}
+				respond(w, 200, map[string]any{"data": data})
+				return
+			}
+			var m auth.DashboardLayout
+			if !credentials(r, &m) {
+				authError(w, auth.Invalid)
+				return
+			}
+			if err := s.ChangeDashboard(ctx, token, m); err != nil {
+				authError(w, err)
+				return
+			}
+			ok("status", "ok")
+			return
 		case r.URL.Path == "/api/navigation":
 			if r.Method == "GET" {
 				data, err := s.Navigation(ctx, token)
@@ -965,6 +986,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 		set("", -1)
 		ok("status", "ok")
 	}
+	r.Get("/api/dashboard", handler)
+	r.Post("/api/dashboard", handler)
 	r.Get("/api/navigation", handler)
 	r.Post("/api/navigation", handler)
 	r.Get("/api/events", handler)

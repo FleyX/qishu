@@ -41,3 +41,7 @@ PROT-007 在 alert_policy 内部按原生身份摘要保存保护目标、独立
 ## SYS-001 服务告警
 
 在 alert_policy 的 Policy.services 内保存按服务名设置的关注和忽略。内部 ServiceIncidents 只保存未解除异常，键为规范全名，值含异常原因 Cause（failed 或 stopped）及首次重复记录标记 Repeated。取消关注仅清除 stopped，面板主动停止证据不入库。状态、站内收件和投递入队同事务，采样不递增策略版本，重启保留。忽略或停用时清除相应状态。
+
+## UX-002 仪表盘布局
+
+迁移 011 新增 dashboard_layouts，以面板账户 ID 为主键，layout 仅存有序组件的标识、宽度和显隐。无记录时使用默认布局。删除账户级联删除布局，同名重建不继承。恢复默认只删除本人布局记录，独立保留 favorites 和 access_modes。迁移失败按本页升级与恢复流程处理。

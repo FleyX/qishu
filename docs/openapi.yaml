@@ -2532,6 +2532,47 @@ paths:
                         result: { type: string, enum: [success, failed, suppressed, pending, unknown] }
                         reason: { type: string, enum: ['', timeout, rejected, unavailable] }
         default: *error
+  /api/dashboard:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 本人仪表盘布局，空数组表示默认布局
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: &dashboard
+                    type: object
+                    additionalProperties: false
+                    required: [username, items]
+                    properties:
+                      username: { type: string }
+                      items:
+                        type: array
+                        maxItems: 3
+                        items:
+                          type: object
+                          additionalProperties: false
+                          required: [id, width, visibility]
+                          properties:
+                            id: { type: string, enum: [monitor, tasks, favorites] }
+                            width: { type: string, enum: [half, full] }
+                            visibility: { type: string, enum: [shown, hidden] }
+        default: *error
+    post:
+      security: *session
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: *dashboard
+      responses:
+        '200': *ok
+        default: *error
   /api/navigation:
     get:
       security: *session

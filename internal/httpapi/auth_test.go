@@ -219,6 +219,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/monitor", "", 401, "unauthorized")
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
+	call("dashboard", "", 401, "unauthorized")
 	call("navigation", "", 401, "unauthorized")
 	call("packages", "", 401, "unauthorized")
 	call("environment", "", 401, "unauthorized")
@@ -937,15 +938,25 @@ func testNavigation(t *testing.T, call func(string, string, int, string) string,
 	if x := read().Links[0]; x.ID != id || x.Link.Name != "Updated" || x.Link.Description != "demo" {
 		t.Fatal("public update")
 	}
+	const layout = `{"username":"guest","items":[{"id":"favorites","width":"full","visibility":"hidden"},{"id":"monitor","width":"half","visibility":"shown"},{"id":"tasks","width":"half","visibility":"shown"}]}`
+	call("dashboard", layout, 200, "ok")
+	for _, bad := range []string{strings.Replace(layout, "tasks", "monitor", 1), strings.Replace(layout, "tasks", "other", 1), strings.Replace(layout, "full", "large", 1), strings.Replace(layout, "hidden", "none", 1), `{"username":"guest"}`, `{"username":"guest","items":null}`} {
+		call("dashboard", bad, 400, "invalid_request")
+	}
 	call(path, favorite, 200, "ok")
 	call(path, `{"action":"mode","mode":"external"}`, 200, "ok")
 	call(path, `{"action":"mode","mode":"auto"}`, 400, "invalid_request")
 	login("owner", "synthetic-secret")
+	call("dashboard", layout, 403, "forbidden")
+	call("dashboard", "", 200, `"items":[]`)
 	if x := read(); x.Mode != "internal" || x.Links[0].Favorite {
 		t.Fatal("isolation")
 	}
 	call(path, favorite, 200, "ok")
 	login("guest", "replacement")
+	call("dashboard", "", 200, layout)
+	call("dashboard", `{"username":"guest","items":[]}`, 200, "ok")
+	call("dashboard", "", 200, `"items":[]`)
 	if x := read(); x.Mode != "external" || !x.Links[0].Favorite {
 		t.Fatal("persistence")
 	}

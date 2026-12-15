@@ -352,6 +352,17 @@ func (q *Queries) CreateLink(ctx context.Context, arg CreateLinkParams) error {
 	return err
 }
 
+const dashboard = `-- name: Dashboard :one
+SELECT layout FROM dashboard_layouts WHERE account_id = ?
+`
+
+func (q *Queries) Dashboard(ctx context.Context, accountID int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, dashboard, accountID)
+	var layout string
+	err := row.Scan(&layout)
+	return layout, err
+}
+
 const deleteAccount = `-- name: DeleteAccount :exec
 DELETE FROM accounts WHERE id = ?
 `
@@ -1018,6 +1029,15 @@ func (q *Queries) ReplacementEvidence(ctx context.Context, target string) (strin
 	return result, err
 }
 
+const resetDashboard = `-- name: ResetDashboard :exec
+DELETE FROM dashboard_layouts WHERE account_id = ?
+`
+
+func (q *Queries) ResetDashboard(ctx context.Context, accountID int64) error {
+	_, err := q.db.ExecContext(ctx, resetDashboard, accountID)
+	return err
+}
+
 const revoke = `-- name: Revoke :exec
 DELETE FROM sessions WHERE digest = ?
 `
@@ -1156,6 +1176,21 @@ func (q *Queries) SessionAccount(ctx context.Context, arg SessionAccountParams) 
 		&i.Disabled,
 	)
 	return i, err
+}
+
+const setDashboard = `-- name: SetDashboard :exec
+INSERT INTO dashboard_layouts(account_id, layout) VALUES (?, ?)
+ON CONFLICT(account_id) DO UPDATE SET layout = excluded.layout
+`
+
+type SetDashboardParams struct {
+	AccountID int64
+	Layout    string
+}
+
+func (q *Queries) SetDashboard(ctx context.Context, arg SetDashboardParams) error {
+	_, err := q.db.ExecContext(ctx, setDashboard, arg.AccountID, arg.Layout)
+	return err
 }
 
 const setHistoryPolicy = `-- name: SetHistoryPolicy :exec

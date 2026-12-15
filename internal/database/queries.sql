@@ -279,3 +279,13 @@ WHERE kind = 'permissions' AND id = ? AND status IN ('running','cancelling');
 -- name: RecoverPermissions :exec
 UPDATE operations SET status = 'unknown', updated_at = ?
 WHERE kind = 'permissions' AND status IN ('running','cancelling');
+
+-- name: Dashboard :one
+SELECT layout FROM dashboard_layouts WHERE account_id = ?;
+
+-- name: SetDashboard :exec
+INSERT INTO dashboard_layouts(account_id, layout) VALUES (?, ?)
+ON CONFLICT(account_id) DO UPDATE SET layout = excluded.layout;
+
+-- name: ResetDashboard :exec
+DELETE FROM dashboard_layouts WHERE account_id = ?;
