@@ -32,11 +32,16 @@ import (
 func Serve(ctx context.Context, c config.Config) error {
 	var service *auth.Service
 	if c.DataDir != "" {
-		lock, err := lockWeb(c.DataDir)
+		lock, err := lockState(c.DataDir, "web.lock", syscall.LOCK_SH)
 		if err != nil {
 			return err
 		}
 		defer lock.Close()
+		instance, err := lockState(c.DataDir, "web-instance.lock", syscall.LOCK_EX)
+		if err != nil {
+			return err
+		}
+		defer instance.Close()
 		// 初次加载与取得服务锁之间可能已经完成一次恢复。
 		if !currentConfig(c) {
 			return config.Conflict

@@ -238,3 +238,33 @@ it("shows alert suppression and clears the policy on permission loss", async () 
   expect(page.text()).toContain("访问被拒绝");
   page.unmount();
 });
+
+it("localizes backup failures without interpreting other content", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      data: {
+        unread: 1,
+        items: [
+          {
+            id: 3,
+            content: "backup_schedule_failed",
+            createdAt: 3,
+            read: false,
+          },
+          { id: 2, content: "backup_create_failed", createdAt: 2, read: true },
+          { id: 1, content: "backup_create", createdAt: 1, read: true },
+        ],
+      },
+    }),
+  );
+  const page = setup(false);
+  await flushPromises();
+  expect(page.text()).toContain("定时面板备份");
+  expect(page.text()).toContain("手动面板备份");
+  i18n.global.locale.value = "en";
+  await flushPromises();
+  expect(page.text()).toContain("Scheduled panel backup");
+  expect(page.text()).toContain("Manual panel backup");
+  expect(page.text()).toContain("backup_create");
+  page.unmount();
+});

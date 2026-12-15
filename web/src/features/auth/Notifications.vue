@@ -2,6 +2,7 @@
 import { ref, computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { ElButton } from "element-plus";
+import { noticeText } from "./noticeText";
 import { useI18n } from "vue-i18n";
 import { channelKinds } from "./channelKinds";
 import Channels from "./Channels.vue";
@@ -144,8 +145,10 @@ async function mark(id: number, event: MouseEvent) {
       <tr v-for="row in data?.items" :key="row.id">
         <td>{{ new Date(row.createdAt).toLocaleString(locale) }}</td>
         <td>
-          <strong v-if="!row.read">{{ row.content }}</strong><template v-else>{{
-            row.content
+          <strong v-if="!row.read">{{
+            noticeText(row.content, t)
+          }}</strong><template v-else>{{
+            noticeText(row.content, t)
           }}</template>
         </td>
         <td tabindex="-1">

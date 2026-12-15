@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/tls"
 	"database/sql"
 	"encoding/json/v2"
 	"errors"
@@ -106,8 +105,18 @@ func Challenge(recipient string) ([]byte, string, error) {
 	return buf.Bytes(), proof, nil
 }
 
-// 回读临时文件后同目录原子发布，已有目标永不替换。
+type destination struct {
+	dir       string
+	committed func(*os.File, string) error
+}
+
 func publish(dir string, write func(io.Writer) (string, error), authorize func() error) error {
+	return destination{dir: dir}.publish(write, authorize)
+}
+
+// 回读临时文件后同目录原子发布，已有目标永不替换。
+func (target destination) publish(write func(io.Writer) (string, error), authorize func() error) error {
+	dir := target.dir
 	if err := config.CheckStateDir(dir); err != nil {
 		return err
 	}
@@ -155,7 +164,13 @@ func publish(dir string, write func(io.Writer) (string, error), authorize func()
 	if err = unix.Linkat(unix.AT_FDCWD, fmt.Sprintf("/proc/self/fd/%d", f.Fd()), int(d.Fd()), name, unix.AT_SYMLINK_FOLLOW); err != nil {
 		return err
 	}
-	return d.Sync()
+	if err = d.Sync(); err != nil {
+		return err
+	}
+	if target.committed != nil {
+		return target.committed(f, name)
+	}
+	return nil
 }
 
 func Activate(dir, recipient string, authorize func() error) error {
@@ -186,6 +201,15 @@ func host() (string, error) {
 }
 
 func Create(ctx context.Context, c config.Config, db *sql.DB, recipient string, metrics *os.File, authorize func() error) error {
+	lock, err := Lock(c.DataDir)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	return create(ctx, c, db, recipient, metrics, authorize, destination{dir: c.DataDir})
+}
+
+func create(ctx context.Context, c config.Config, db *sql.DB, recipient string, metrics *os.File, authorize func() error, target destination) error {
 	key, err := age.ParseX25519Recipient(recipient)
 	if err != nil {
 		return invalid
@@ -199,11 +223,7 @@ func Create(ctx context.Context, c config.Config, db *sql.DB, recipient string, 
 		return err
 	}
 	pem, err := read(filepath.Join(c.DataDir, "https.pem"), 65536)
-	if err == nil {
-		if _, err = tls.X509KeyPair(pem, pem); err != nil {
-			return invalid
-		}
-	} else if c.Mode == "native" || !os.IsNotExist(err) {
+	if err != nil && (c.Mode == "native" || !os.IsNotExist(err)) {
 		return invalid
 	}
 	snapshot, err := database.Snapshot(ctx, db, c.DataDir, "")
@@ -216,7 +236,7 @@ func Create(ctx context.Context, c config.Config, db *sql.DB, recipient string, 
 	if err != nil {
 		return err
 	}
-	return publish(c.DataDir, func(dst io.Writer) (string, error) {
+	return target.publish(func(dst io.Writer) (string, error) {
 		hash := sha256.New()
 		enc, err := age.Encrypt(io.MultiWriter(dst, hash), key)
 		if err != nil {
@@ -263,6 +283,15 @@ func Create(ctx context.Context, c config.Config, db *sql.DB, recipient string, 
 		}
 		return fmt.Sprintf("panel-%d-%s-%x.age", now, scope, hash.Sum(nil)), nil
 	}, func() error {
+		if _, err := os.Lstat(filepath.Join(c.DataDir, "restore.pending")); !os.IsNotExist(err) {
+			return config.Recovery
+		}
+		// 大库复制可能跨过证书有效期，发布时检查实际打包的字节。
+		if pem != nil {
+			if _, err := config.ParseCertificate(pem); err != nil {
+				return invalid
+			}
+		}
 		current, history, err := c.BackupSettings()
 		pub, e := read(filepath.Join(c.DataDir, keyName), 128)
 		cert, ce := read(filepath.Join(c.DataDir, "https.pem"), 65536)

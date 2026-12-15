@@ -93,6 +93,26 @@ func TestRestore(t *testing.T) {
 	if len(files.Files) != 2 {
 		t.Fatal(files)
 	}
+	// 关闭写入连接后从独立入口生成副本，先用它恢复，避免手动副本掩盖遗漏。
+	must(db.Close())
+	dest := t.TempDir()
+	must(os.Chmod(dest, 0700))
+	t.Setenv("QISHU_BACKUP_DIR", dest)
+	t.Setenv("QISHU_BACKUP_KEEP", "1")
+	stale := c
+	stale.FailureLimit++
+	if err := ScheduledBackup(ctx, stale); err != config.Conflict {
+		t.Fatal("stale configuration", err)
+	}
+	must(ScheduledBackup(ctx, c))
+	scheduled, e := backup.List(dest)
+	must(e)
+	if len(scheduled.Files) != 1 {
+		t.Fatal(scheduled)
+	}
+	copyPath := filepath.Join(dest, scheduled.Files[0])
+	db, e = database.OpenExisting(ctx, dir)
+	must(e)
 	_, e = db.ExecContext(ctx, "DELETE FROM sessions; UPDATE accounts SET username='later'; DELETE FROM channels; DELETE FROM dashboard_layouts")
 	must(e)
 	must(db.Close())
@@ -126,8 +146,17 @@ func TestRestore(t *testing.T) {
 	wrong, e := age.GenerateX25519Identity()
 	must(e)
 	reject(file, wrong.String())
+	shared, e := lockState(dir, "web.lock", syscall.LOCK_SH)
+	must(e)
+	if _, err := Restore(ctx, c, copyPath, strings.NewReader(id.String())); err != errWebLock {
+		t.Fatal(err)
+	}
+	must(shared.Close())
 	lock, e := lockWeb(dir)
 	must(e)
+	if err := ScheduledBackup(ctx, c); err != errWebLock {
+		t.Fatal(err)
+	}
 	reject(file, id.String())
 	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestRestoreLockChild$")
 	child.Env = append(os.Environ(), "QISHU_TEST_RESTORE_LOCK="+dir)
@@ -148,19 +177,25 @@ func TestRestore(t *testing.T) {
 	if Serve(ctx, c) != errRestorePending {
 		t.Fatal("startup not blocked")
 	}
+	if err := ScheduledBackup(ctx, c); err != errRestorePending {
+		t.Fatal(err)
+	}
+	if _, err := Restore(ctx, c, copyPath, strings.NewReader(id.String())); err != errRestorePending {
+		t.Fatal(err)
+	}
 	must(os.Remove(path("restore.pending")))
-	for i, name := range files.Files {
-		old, e := Restore(ctx, c, path(name), strings.NewReader(id.String()+"\n"))
+	for i, name := range []string{copyPath, path(files.Files[0]), path(files.Files[1])} {
+		old, e := Restore(ctx, c, name, strings.NewReader(id.String()+"\n"))
 		must(e)
 		if i == 0 && (!bytes.Equal(read(filepath.Join(old, "qishu.db")), original) || string(read(filepath.Join(old, "config.json"))) != `{"failureLimit":15}` || string(read(filepath.Join(old, "https.pem"))) != "old") {
 			t.Fatal("missing originals")
 		}
 		c, e = config.Load()
 		must(e)
-		if string(read(path("settings-history.json"))) != settings || c.FailureLimit != 12 || !bytes.Equal(cert, read(path("https.pem"))) || exists(dir, "metrics.db") != strings.Contains(name, "-history-") {
+		if string(read(path("settings-history.json"))) != settings || c.FailureLimit != 12 || !bytes.Equal(cert, read(path("https.pem"))) || exists(dir, "metrics.db") != strings.Contains(filepath.Base(name), "-history-") {
 			t.Fatal("scope")
 		}
-		if strings.Contains(name, "-history-") {
+		if strings.Contains(filepath.Base(name), "-history-") {
 			history, _, e := database.OpenMetrics(dir)
 			must(e)
 			var point string

@@ -135,6 +135,10 @@ func TestEncryptedBackup(t *testing.T) {
 	if call(create) == nil {
 		t.Fatal("pending settings accepted")
 	}
+	var notices int
+	if err = db.QueryRow("SELECT count(*) FROM notifications WHERE content='backup_create_failed' AND audience='admin'").Scan(&notices); err != nil || notices != 1 {
+		t.Fatal(notices, err)
+	}
 	if err = os.Remove(filepath.Join(dir, "settings.pending")); err != nil {
 		t.Fatal(err)
 	}

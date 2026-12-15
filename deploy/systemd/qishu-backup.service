@@ -1,0 +1,14 @@
+[Unit]
+Description=Encrypted Qishu panel backup
+OnFailure=qishu-backup-notify.service
+
+[Service]
+Type=oneshot
+User=qishu
+Group=qishu
+UMask=0077
+NoNewPrivileges=yes
+Environment=QISHU_MODE=native QISHU_CONFIG=/etc/qishu/panel/config.json
+Environment=QISHU_BACKUP_DIR=/var/backups/qishu QISHU_BACKUP_KEEP=7
+ExecStart=/usr/local/bin/qishu backup-run
+TimeoutStartSec=30min

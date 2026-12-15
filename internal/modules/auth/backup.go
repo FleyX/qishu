@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"qishu/internal/config"
 	"qishu/internal/database/schema"
@@ -106,6 +107,11 @@ func (s *Service) Backup(ctx context.Context, token, source string, in BackupReq
 			return backup.Create(ctx, s.policy, s.db, out.Recipient, metrics, authorize)
 		}()
 		if err != nil {
+			notice, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if s.Notify(notice, "admin", "backup_create_failed") != nil {
+				slog.Error("backup notification failed")
+			}
 			return err
 		}
 		out, err = backup.List(dir)

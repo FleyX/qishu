@@ -204,6 +204,24 @@ func verify(ctx context.Context, path string) (int, error) {
 	return inspect(ctx, db)
 }
 
+// OpenExisting 供独立备份使用，不能顺带初始化或升级主库。
+func OpenExisting(ctx context.Context, dir string) (*sql.DB, error) {
+	f, _, err := checkFiles(dir, false)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	db, err := connect(f.Name(), false)
+	if err != nil {
+		return nil, err
+	}
+	if v, e := inspect(ctx, db); e != nil || v != len(migrations) {
+		db.Close()
+		return nil, errors.New("备份需要完整的当前版本主库")
+	}
+	return db, nil
+}
+
 func Open(ctx context.Context, dir string) (*sql.DB, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -260,6 +278,12 @@ func Snapshot(ctx context.Context, db *sql.DB, dir, metricsSchema string) (*os.F
 		v, err := inspect(ctx, tx)
 		if err != nil || v != len(migrations) {
 			return nil, errors.New("面板数据库检查失败")
+		}
+		// 在分页复制使用的同一读事务内检查，避免并发变更使检查和快照不一致。
+		var ready bool
+		if tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE role='admin' AND disabled=0)
+   AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)`).Scan(&ready) != nil || !ready {
+			return nil, errors.New("面板快照缺少启用的管理员或外键检查失败")
 		}
 	} else {
 		var stmt, ok string

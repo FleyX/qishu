@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from "vue";
 import { ElButton } from "element-plus";
+import { noticeText } from "../auth/noticeText";
 import { useI18n } from "vue-i18n";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ApiError, request } from "../../api";
@@ -301,7 +302,7 @@ const empty = computed(() => {
         <template v-if="data.inbox"
           ><strong>{{ t("unreadCount", { count: data.inbox.unread }) }}</strong>
           <p v-for="item in data.inbox.items" :key="item.id">
-            {{ item.content }}
+            {{ noticeText(item.content, t) }}
           </p></template
         >
       </div>

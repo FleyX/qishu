@@ -259,10 +259,28 @@ func (s Settings) prepare(c Config, p Policy) ([]byte, []byte, error) {
 // BackupSettings 保留配置原文和历史，环境变量覆盖的运行值由调用方另外记录。
 func (c Config) BackupSettings() ([]byte, []byte, error) {
 	s, err := c.Settings()
-	if err != nil || s.path != "" && s.Revision == "" || s.Policy != c.Policy() {
+	if err != nil || s.path != "" && s.Revision == "" || s.Policy != c.Policy() || !c.validBackupHistory(s.History) {
 		return nil, nil, Recovery
 	}
 	return s.raw, s.versions, nil
+}
+
+// 轮换旧副本前按恢复时的规则核对历史，避免保留无法恢复的新副本。
+func (c Config) validBackupHistory(versions []Version) bool {
+	if len(versions) > c.HistoryLimit {
+		return false
+	}
+	// 环境覆盖监听地址时，仍须校验历史中的原始访问策略。
+	for _, v := range versions {
+		if v.Access != nil {
+			base := v.Policy.apply(c)
+			base.Listen = v.Access.Listen
+			if _, err := v.Access.Candidate(base); err != nil {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // PrepareRestore 按当前部署环境重算生效值。配置可能位于另一个文件系统，沿用同目录替换。
@@ -295,18 +313,8 @@ func (c Config) PrepareRestore(stage, old string, effective Config) (RestoreSett
 	}
 	candidate.DataDir = stage
 	history, err := candidate.Settings()
-	if err != nil || len(history.History) > candidate.HistoryLimit {
+	if err != nil || !candidate.validBackupHistory(history.History) {
 		return RestoreSettings{}, Recovery
-	}
-	// 环境覆盖监听地址时，仍须校验历史中的原始访问策略。
-	for _, v := range history.History {
-		if v.Access != nil {
-			base := v.Policy.apply(candidate)
-			base.Listen = v.Access.Listen
-			if _, err := v.Access.Candidate(base); err != nil {
-				return RestoreSettings{}, Recovery
-			}
-		}
 	}
 	if s.path == "" {
 		return RestoreSettings{}, nil

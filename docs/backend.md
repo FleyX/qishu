@@ -853,3 +853,15 @@ GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员�
 整合基线 4e8a442。TestSnapshotLargeHistory 验证 129 MiB 合成历史数据快照及解除链接。TestBackupAccess 核对同源、CSRF、会话、二进制内容、写期限及首段后降权中断。TestPublishDirectoryReplacement 验证目录被替换时拒绝发布并保留替换物。TestEncryptedBackup 以临时状态、合成渠道秘密及测试 TLS 密钥核对两种范围、配置与历史、解密后数据库检查和重开、账户偏好、审计、通知、任务摘要及证书配对。覆盖缺失证明、重放、错误私钥、损坏样本和副本、未决设置、越界文件名、降权。受排除对象用同目录哨兵文件验证，核对归档条目及哨兵内容。TestIncompleteBackupNeverPublished 注入空间不足和授权失败，核对原件、临时文件和链接拒绝。Backup.test.ts 核对检查提示与撤权清理。
 
 原基线 4222dd9 的 1280 × 800 隔离浏览器访问生产构建及临时 mock 面板。中英文、深浅四组核对两种副本及无横向溢出。键盘展开、Tab 定位及 Enter 生成，截取浏览器导出 Blob 模拟重新选取，错误文件拒绝，正确私钥解密样本后启用。创建两种副本，检查并解密下载 Blob，篡改末字节拒绝解密。核对空状态及注入延迟、503 和 403。未验证浏览器实际落盘、真实离线介质、物理断电、真实满盘或停服后完整恢复。后续调度与保留、恢复和清除分别验收。
+
+## CORE-012 独立定时备份验证
+
+整合至 5c1a3c2 后，定时入口在取得共享锁后拒绝过期配置，独立核心副本通过[本机恢复合成联验](database.md#core-012-恢复验证)。
+
+整合至 f9ffd87 后，TestScheduledBackup 补验 restore.pending 阻断 Web 和独立备份。TestScheduledDiskFull 补验空库、管理员停用、孤立外键、未决恢复、过期或尚未生效的证书和签名损坏。保留数量为 1 时核对失败后仅原副本存在、证书未改写。通知单元增加 tty 附加组后复验单元文件，未向真实终端发送消息。
+
+在 8ec661b 上使用临时私密目录和合成账户。TestScheduledBackup 通过子进程执行同一备份入口，验证无 Web 和 Helper 时生成核心副本，用离线私钥完整解密、重开归档数据库并核对账户。覆盖缺失主库不初始化、共享服务锁并行、独占维护锁与源和目标目录锁冲突、无效保留值、管理员失败通知、保留一份及手动和旧公钥副本不受影响。TestScheduledDiskFull 在匿名文件部分写入后注入 ENOSPC，核对原副本仍可完整解密。TestEncryptedBackup 核对手动失败通知。Notifications.test.ts 核对中英文切换、已读未读和原始摘要，沿用已有加载、空、错误、无权限和焦点测试。
+
+使用临时 Go 测试覆盖文件，将子进程换成生产构建的 qishu backup-run，重跑 TestScheduledBackup 通过。1280 × 800 无头 Chromium 访问临时回环 mock 面板，四次无效保留配置产生管理员站内通知，中英文各自切换深浅主题，核对失败文字、页面无横向溢出、Shift+Tab 与 Tab 返回按钮、Enter 标为已读及表格焦点。
+
+systemd-analyze verify 使用临时单元副本，将可执行路径替换为工作树构建物后通过。未启用真实服务，未实测触发、重启补跑、满盘、终端送达或真实服务停服切换恢复。部署和失败处理见[独立定时备份](deployment.md#core-012-独立定时备份)。

@@ -29,6 +29,8 @@ openssl x509 -in /var/lib/qishu/https.pem -noout -fingerprint -sha256
 
 ## 升级与故障恢复
 
+若启用了[独立定时备份](#core-012-独立定时备份)，先停止其计时器并等待本次服务退出。升级时一并核对备份单元及覆盖文件，验证成功后再恢复计时器。恢复、清除和卸载前也要暂停计时器。
+
 1. 核对本次管理的文件及是否有外部修改。结束待确认操作，记录账户、审计、扫描结果及既有任务运行时间。执行 `systemctl stop qishu-web qishu-helper`，确认均已停止。以 0700 新目录私密备份程序、两个单元、上述覆盖文件、面板配置与整个状态目录，保留元数据。例如在 Bash 下执行
    ```sh
    backup=$(mktemp -d /root/qishu.XXXXXXXX)
@@ -63,11 +65,31 @@ Environment="QISHU_NOTIFICATION_TARGETS=10.0.0.1:8443,[fd00::1]:2465"
 
 授权按 IP 和端口组合对所有通知渠道生效。接收端仍须使用受信任的 TLS 证书，证书应匹配渠道填写的域名或 IP。变更或撤销后重新加载 systemd 配置并重启 Web，不改动既有渠道。后续发送按新范围核验，已经发出的消息无法撤回。面板设置、渠道管理和设置历史均不能修改此变量。
 
+## CORE-012 独立定时备份
+
+仅在隔离机上操作。先按[手动加密备份](backend.md#core-012-手动加密备份)完成离线密钥验证，核对公钥。恢复私钥丢失将无法解密对应备份。Web 手动副本仍在状态目录中，可选监控历史，独立计划只生成核心副本。计划由本机管理员通过 systemd 管理，Web 不浏览或清理独立目录。
+
+确认下列目录、单元和覆盖文件没有同名对象或既有任务占用。另行传入 deploy/systemd 下三个备份单元并核对摘要。为备份预留独立空间，目录须由 qishu 持有，0700，无默认 ACL、无符号链接，与状态目录不能相同或相互嵌套。要求本地文件系统支持 flock、O_TMPFILE、目录同步和 user 扩展属性。使用独立挂载时须在服务覆盖文件配置 RequiresMountsFor 和相应的 AssertPathIsMountPoint，并核对挂载来源。默认示例使用本机目录，另行离线保存以防主机或磁盘损坏。
+
+```sh
+install -d -o qishu -g qishu -m 0700 /var/backups/qishu
+install -m 0644 deploy/systemd/qishu-backup.service deploy/systemd/qishu-backup.timer deploy/systemd/qishu-backup-notify.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl start qishu-backup.service
+journalctl -u qishu-backup.service -n 10
+systemctl enable --now qishu-backup.timer
+systemctl list-timers qishu-backup.timer
+```
+
+默认每天主机时间 03:00 运行，错过触发后可补一次。调整时间时在计时器覆盖文件的 [Timer] 中先写空的 OnCalendar= 再写新的 OnCalendar。服务以 qishu 普通账户独立执行 `qishu backup-run`，不依赖 Web、Helper 或网络。可随时手动启动同一服务，沿用相同保留策略。服务覆盖文件的 [Service] 中用 Environment=QISHU_BACKUP_DIR=/var/backups/qishu 指定规范绝对路径，用 Environment=QISHU_BACKUP_KEEP=7 指定保留数量（1 至 1000）。同时对齐 Web 的模式、配置、数据目录、监听和保留天数等环境覆盖。更改后重载 systemd 并重新启动计时器。维护期间停止计时器，等服务退出，再操作面板状态。卸载时禁用计时器，仅移除已核对的三个备份单元和对应覆盖文件，保留所有副本和独立系统任务。
+
+失败时核对服务退出码、journal 和管理员站内通知。数据库不可安全打开、锁冲突、磁盘满或进程被强杀时站内通知可能不可写。仅 OnFailure 通知单元通过 SupplementaryGroups=tty 获得终端组权限，保留 NoNewPrivileges=yes，不修改 qishu 账户组籍。该单元通过 wall 向允许接收消息的本机终端发送固定失败摘要，无登录终端时无法保证收到。检查空间、目录权限、挂载、公钥和已有副本，核对[保留边界](security.md#core-012-定时副本保留)后再手动运行。计时器不会自动重试失败的执行。
+
 ## CORE-012 本机停服恢复
 
 仅恢复同机面板状态，使用上文的 panel 函数及与 Web 一致的部署环境。先确认来源、独立留存的密文摘要、机器身份与备份时期的管理员可信。克隆机共用 machine-id 时无法区分。保留原文件名，准备可读的密文和单独的离线恢复私钥。不要粘贴私钥到终端或作为参数。提前隔离网络，保留控制台，结束待确认操作，停止 Web、Helper 和独立面板备份，确认没有其他写入者。独立业务任务仍按系统调度运行。
 
-1. 私密另存完整现场。当前配置须能加载且可安全替换，指定的状态目录须存在。检查配置目录和状态目录的可用空间，预留解密副本、原状态副本和 SQLite 事务日志。配置文件、历史、权限、ACL 或伴随文件异常先单独排查。使用与备份一致的数据库结构和部署模式。核对 Web 服务和恢复命令的 QISHU_TASK_DAYS、QISHU_NOTIFICATION_DAYS。未设置时均按 90 天计算。若有效天数不一致，命令在切换前停止并列出备份和当前值，不改部署环境。先核实两处部署设置，避免上线后按较短保留期清理恢复的摘要。
+1. 私密另存完整现场。当前配置须能加载且可安全替换，指定的状态目录须存在。检查配置目录和状态目录的可用空间，预留解密副本、原状态副本和 SQLite 事务日志。配置文件、历史、权限、ACL 或伴随文件异常先单独排查。使用与备份一致的数据库结构和部署模式。核对 Web 服务、定时备份服务和恢复命令的 QISHU_TASK_DAYS、QISHU_NOTIFICATION_DAYS。未设置时均按 90 天计算。若有效天数不一致，命令在切换前停止并列出备份和当前值，不改部署环境。先核实两处部署设置，避免上线后按较短保留期清理恢复的摘要。
 2. 在本机执行 `panel restore "$archive" < "$offline_key"`。两个变量分别指向可信密文和离线文件。命令只从标准输入读一把 X25519 私钥，执行后断开离线介质。失败不要自动重试。
 3. 成功输出原状态目录 restore-*-complete/old。按原路径对应核对 qishu.db、metrics.db、settings-history.json、https.pem 和配置原文（另存为 config.json）。未包含监控历史时，原历史仅留在保留目录，下次采样新建历史库。配置环境覆盖项、内网通知授权、现有备份公钥和独立备份保留。原件及暂存目录含秘密和旧会话，按凭据保护。
 4. 运行 `panel db-check`，核对监听、可信代理、证书指纹、账户和角色。必要时先用 admin-reset 重置旧管理员密码。在隔离网络启动服务并重新登录，核对审计、偏好和告警策略。重扫环境，按主机现状核实 UID/GID、挂载身份、共享、定时器、脚本和保护目标，重新授权所需目录。核实通知目标并轮换凭据，必要时删除并重建实例，再逐项确认启用。禁止直接重试结果未知的系统操作。确认安全后再恢复网络和独立面板备份。

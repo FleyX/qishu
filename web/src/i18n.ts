@@ -1658,6 +1658,9 @@ export const i18n = createI18n({
       backup_list: "查询备份",
       backup_challenge: "生成备份验证样本",
       backup_activate: "启用备份公钥",
+      backup_create_failed: "手动面板备份失败，请核对审计和存储空间。",
+      backup_schedule_failed:
+        "定时面板备份或保留处理失败，请核对服务日志、存储空间和副本。",
       backup_create: "创建加密备份",
       backup_check: "检查备份文件",
       backup_download: "下载加密备份",
@@ -3548,6 +3551,10 @@ export const i18n = createI18n({
       backup_list: "List backups",
       backup_challenge: "Create verification sample",
       backup_activate: "Activate backup public key",
+      backup_create_failed:
+        "Manual panel backup failed. Check the audit log and free space.",
+      backup_schedule_failed:
+        "Scheduled panel backup or retention failed. Check the service log, free space and backup files.",
       backup_create: "Create encrypted backup",
       backup_check: "Check backup file",
       backup_download: "Download encrypted backup",

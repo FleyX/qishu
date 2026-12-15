@@ -1,12 +1,23 @@
 package backup
 
 import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"qishu/internal/config"
+	"qishu/internal/database"
 	"syscall"
 	"testing"
+	"time"
+
+	"filippo.io/age"
 )
 
 func TestIncompleteBackupNeverPublished(t *testing.T) {
@@ -84,4 +95,122 @@ func TestPublishDirectoryReplacement(t *testing.T) {
 	if b, e := os.ReadFile(filepath.Join(dir, ".backup-external")); e != nil || string(b) != "keep" {
 		t.Fatal("replacement removed")
 	}
+}
+
+func TestScheduledDiskFull(t *testing.T) {
+	ctx := t.Context()
+	state, dir := t.TempDir(), t.TempDir()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{state, dir} {
+		must(os.Chmod(path, 0700))
+	}
+	t.Setenv("QISHU_CONFIG", "")
+	t.Setenv("QISHU_MODE", "mock")
+	t.Setenv("QISHU_DATA_DIR", state)
+	c, e := config.Load()
+	must(e)
+	db, e := database.Open(ctx, state)
+	must(e)
+	defer db.Close()
+	key, e := age.GenerateX25519Identity()
+	must(e)
+	must(Activate(state, key.Recipient().String(), func() error { return nil }))
+	exec := func(query string) { _, err := db.ExecContext(ctx, query); must(err) }
+	if Schedule(ctx, c, db, dir, 1) == nil {
+		t.Fatal("empty database accepted")
+	}
+	exec("INSERT INTO accounts(username,password_hash,role) VALUES('owner','synthetic','admin')")
+	must(Schedule(ctx, c, db, dir, 1))
+	files, e := List(dir)
+	must(e)
+	old := files.Files[0]
+	reject := func() {
+		t.Helper()
+		if Schedule(ctx, c, db, dir, 1) == nil {
+			t.Fatal("invalid snapshot published")
+		}
+		entries, err := os.ReadDir(dir)
+		must(err)
+		if len(entries) != 1 || entries[0].Name() != old {
+			t.Fatal("previous copy changed", entries)
+		}
+	}
+	pending := filepath.Join(state, "restore.pending")
+	must(os.WriteFile(pending, nil, 0600))
+	reject()
+	must(os.Remove(pending))
+	exec("UPDATE accounts SET disabled=1")
+	reject()
+	exec("UPDATE accounts SET disabled=0")
+	exec("PRAGMA foreign_keys=OFF")
+	exec("INSERT INTO dashboard_layouts VALUES(999,'{}')")
+	exec("PRAGMA foreign_keys=ON")
+	reject()
+	exec("DELETE FROM dashboard_layouts")
+	cert := filepath.Join(state, "https.pem")
+	for _, data := range invalidCertificates(t) {
+		must(os.WriteFile(cert, data, 0600))
+		reject()
+		got, err := os.ReadFile(cert)
+		must(err)
+		if !bytes.Equal(got, data) {
+			t.Fatal("certificate modified")
+		}
+	}
+	must(os.Remove(cert))
+
+	e = schedule(ctx, c, dir, 1, func(_ string, verify func() error, target destination) error {
+		return target.publish(func(w io.Writer) (string, error) {
+			_, err := w.Write([]byte("partial"))
+			must(err)
+			return "", syscall.ENOSPC
+		}, verify)
+	})
+	if !errors.Is(e, syscall.ENOSPC) {
+		t.Fatal(e)
+	}
+	files, e = List(dir)
+	must(e)
+	if len(files.Files) != 1 || files.Files[0] != old {
+		t.Fatal("retention after failed publication")
+	}
+	must(files.Check(ctx, dir, old, true))
+	defer files.Download.Close()
+	r, e := age.Decrypt(files.Download, key)
+	must(e)
+	_, e = io.Copy(io.Discard, r)
+	must(e)
+}
+
+func invalidCertificates(t *testing.T) [][]byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	var cases [][]byte
+	for _, offset := range []time.Duration{-2 * time.Hour, time.Hour, -time.Minute} {
+		start := now.Add(offset)
+		tmpl := &x509.Certificate{NotBefore: start, NotAfter: start.Add(time.Hour)}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if offset == -time.Minute {
+			// 仅破坏签名，让证书和私钥仍可配对。
+			der[len(der)-1] ^= 1
+		}
+		cases = append(cases, append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: secret})...))
+	}
+	return cases
 }

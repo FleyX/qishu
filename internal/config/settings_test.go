@@ -109,5 +109,10 @@ func TestRestoreHistory(t *testing.T) {
 		if _, err := c.PrepareRestore(stage, old, c); err == nil {
 			t.Fatal(input)
 		}
+		must(t, os.WriteFile(filepath.Join(c.DataDir, "settings-history.json"), []byte(input), 0600))
+		if _, _, err := c.BackupSettings(); err == nil {
+			t.Fatal("backup accepted invalid history", input)
+		}
+		must(t, os.Remove(filepath.Join(c.DataDir, "settings-history.json")))
 	}
 }

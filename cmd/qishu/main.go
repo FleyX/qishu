@@ -74,6 +74,14 @@ func run(args []string) error {
 			}
 			fmt.Printf("schema_version=%d integrity=ok\n", version)
 			return nil
+		case "backup-run":
+			c, err := config.Load()
+			if err != nil {
+				return err
+			}
+			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer cancel()
+			return app.ScheduledBackup(ctx, c)
 		case "helper", "serve":
 			ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer cancel()
@@ -90,5 +98,5 @@ func run(args []string) error {
 			return app.Serve(ctx, c)
 		}
 	}
-	return fmt.Errorf("usage: qishu restore FILE|access-repair PORT|serve|helper|doctor|db-check|version|admin-init USER|admin-reset USER")
+	return fmt.Errorf("usage: qishu restore FILE|access-repair PORT|backup-run|serve|helper|doctor|db-check|version|admin-init USER|admin-reset USER")
 }

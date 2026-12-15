@@ -1,0 +1,10 @@
+[Unit]
+Description=Notify local terminals of a failed Qishu panel backup
+
+[Service]
+Type=oneshot
+User=qishu
+Group=qishu
+SupplementaryGroups=tty
+NoNewPrivileges=yes
+ExecStart=/usr/bin/wall "Qishu panel backup failed. Check qishu-backup.service."

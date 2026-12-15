@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"qishu/internal/config"
 	"syscall"
 	"time"
 )
@@ -46,12 +47,8 @@ func certificate(dir string, ip net.IP) (tls.Certificate, error) {
 	if err != nil || len(data) > 65536 {
 		return empty, unsafe
 	}
-	pair, err := tls.X509KeyPair(data, data)
+	pair, err := config.ParseCertificate(data)
 	if err != nil {
-		return empty, unsafe
-	}
-	leaf, err := x509.ParseCertificate(pair.Certificate[0])
-	if err != nil || time.Now().Before(leaf.NotBefore) || time.Now().After(leaf.NotAfter) || leaf.CheckSignature(leaf.SignatureAlgorithm, leaf.RawTBSCertificate, leaf.Signature) != nil {
 		return empty, unsafe
 	}
 	return pair, nil
