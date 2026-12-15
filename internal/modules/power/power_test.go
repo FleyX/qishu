@@ -20,7 +20,7 @@ func TestPowerConfirmation(t *testing.T) {
 			t.Fatal(r.Code)
 		}
 		f.Target = r.Host
-		f.Query = Request{"reboot", r.Host, r.Boot, r.Ticket, true}
+		f.Query = Request{Action: "reboot", Host: r.Host, Boot: r.Boot, Ticket: r.Ticket, Confirmed: true}
 		return f
 	}
 	for _, change := range []func(*Frame){

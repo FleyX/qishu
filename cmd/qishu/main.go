@@ -11,6 +11,7 @@ import (
 	"qishu/internal/database"
 	"qishu/internal/helper"
 	"qishu/internal/modules/environment"
+	"qishu/internal/modules/power"
 	"syscall"
 )
 
@@ -22,6 +23,9 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 2 && args[0] == "power-due" {
+		return power.RunDue(args[1])
+	}
 	if len(args) == 2 && args[0] == "access-repair" {
 		c, err := config.Load()
 		if err != nil {

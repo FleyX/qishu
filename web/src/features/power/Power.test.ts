@@ -85,3 +85,120 @@ it.each(["zh-CN", "en"] as const)(
     p.unmount();
   },
 );
+
+it("binds a specific time and cancellation to the preview, clears plans on denial", async () => {
+  const at = Math.floor(new Date("2090-06-01T12:30").getTime() / 1000);
+  const plan = {
+    id: "a".repeat(64),
+    at,
+    source: "qishu",
+    action: "poweroff",
+    state: "pending",
+  };
+  let pending = false,
+    denied = false;
+  const calls: Record<string, unknown>[] = [];
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path === "/api/csrf") return Response.json({ data: { csrf: "token" } });
+    const q = JSON.parse(String(init.body));
+    calls.push(q);
+    if (denied)
+      return Response.json({ error: { code: "forbidden" } }, { status: 403 });
+    if (q.action === "status")
+      return Response.json({
+        data: {
+          code: "status",
+          host: "guest",
+          plan: pending ? plan : undefined,
+          external: pending
+            ? {
+                source: "logind",
+                action: "reboot",
+                at: at + 60,
+                state: "pending",
+              }
+            : undefined,
+        },
+      });
+    if (q.ticket) {
+      pending = true;
+      return Response.json({ data: { code: "scheduled", plan } });
+    }
+    return Response.json({
+      data: {
+        code: "preview",
+        plan,
+        host: "guest",
+        boot: "boot",
+        ticket: "once",
+        impact: { tasks: [] },
+      },
+    });
+  });
+  const p = mount(Power, {
+    props: { admin: true },
+    global: { plugins: [i18n] },
+  });
+  await flushPromises();
+  await p.get('input[value="time"]').setValue(true);
+  await p.get('input[type="datetime-local"]').setValue("2090-06-01T12:30");
+  await p.findAll("fieldset button")[1]!.trigger("click");
+  await flushPromises();
+  expect(calls[1]).toMatchObject({ action: "schedulePoweroff", at });
+  expect(p.get("form").text()).toContain(
+    Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
+  await p.get("input[type=text]").setValue("guest");
+  await p.get("input[type=password]").setValue("synthetic");
+  await p.get("input[type=checkbox]").setValue(true);
+  await p.get("form").trigger("submit");
+  await flushPromises();
+  expect(calls[2]).toMatchObject({
+    action: "schedulePoweroff",
+    at,
+    ticket: "once",
+  });
+  await p.get("fieldset button").trigger("click");
+  await flushPromises();
+  expect(calls[4]).toMatchObject({ action: "cancelPlan", planId: plan.id });
+  expect(p.text()).toContain("systemd-logind");
+  expect(p.get("form").text()).toContain(i18n.global.t("powerCancelRisk"));
+  denied = true;
+  await p.findAll("button")[0]!.trigger("click");
+  await flushPromises();
+  expect(p.text()).not.toContain("guest");
+  expect(p.find("form").exists()).toBe(false);
+  p.unmount();
+});
+
+it.each(["zh-CN", "en"] as const)(
+  "shows external plans read-only (%s)",
+  async (locale) => {
+    i18n.global.locale.value = locale;
+    vi.stubGlobal("fetch", async (path: string) =>
+      path === "/api/csrf"
+        ? Response.json({ data: { csrf: "token" } })
+        : Response.json({
+            data: {
+              code: "status",
+              host: "guest",
+              external: {
+                source: "logind",
+                action: "reboot",
+                at: 1900000000,
+                state: "pending",
+              },
+            },
+          }),
+    );
+    const p = mount(Power, {
+      props: { admin: true },
+      global: { plugins: [i18n] },
+    });
+    await flushPromises();
+    expect(p.text()).toContain("systemd-logind");
+    expect(p.text()).toContain(locale === "en" ? "original tool" : "原工具");
+    expect(p.find("fieldset button").exists()).toBe(false);
+    p.unmount();
+  },
+);

@@ -18,7 +18,9 @@ import (
 	"time"
 )
 
-func Native() *Manager { return &Manager{identity: identity, inspect: inspect, execute: execute} }
+func Native() *Manager {
+	return &Manager{schedule: nativeScheduler(), identity: identity, inspect: inspect, execute: execute}
+}
 func identity() (string, string) {
 	h, e := os.Hostname()
 	b, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
@@ -81,7 +83,7 @@ func inspect(ctx context.Context) Impact {
 		var items []string
 		valid := true
 		for id, c := range smb.Connections {
-			if id == "" || c.Service == "" {
+			if id == "" || c.Service == "" || len(c.SessionID) == 0 || string(c.SessionID) == "null" || c.Connected == "" {
 				valid = false
 				break
 			}
@@ -123,7 +125,42 @@ func inspect(ctx context.Context) Impact {
 			a["activeScans"] = rows(scans)
 		}
 	}
+	// 只有内核未加载服务模块，或 Samba 服务未运行且没有守护进程时，才能断定该来源没有活动。
+	if _, err := os.Stat("/sys/module/kernel"); err == nil {
+		if _, err := os.Stat("/sys/module/nfsd"); os.IsNotExist(err) && a["nfs"] == nil && a["nfs4"] == nil {
+			a["nfs"] = rows(nil)
+		}
+		if _, err := os.Stat("/sys/module/zfs"); os.IsNotExist(err) && a["scan"] == nil && a["activeScans"] == nil {
+			a["scan"] = rows(nil)
+		}
+	}
+	if a["smb"] == nil && strings.TrimSpace(string(output(ctx, "/usr/bin/systemctl", "show", "smbd.service", "--property=ActiveState", "--value"))) == "inactive" && noSMB(ctx) {
+		a["smb"] = rows(nil)
+	}
 	return a
+}
+
+func noSMB(ctx context.Context) bool {
+	entries, e := os.ReadDir("/proc")
+	if e != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if ctx.Err() != nil {
+			return false
+		}
+		if _, e := strconv.Atoi(entry.Name()); e != nil {
+			continue
+		}
+		b, e := os.ReadFile("/proc/" + entry.Name() + "/comm")
+		if os.IsNotExist(e) {
+			continue
+		}
+		if e != nil || strings.HasPrefix(string(b), "smbd") || strings.HasPrefix(string(b), "samba") {
+			return false
+		}
+	}
+	return true
 }
 func units(a Impact, plans tasks.ProtectionEvidence, b []byte) {
 	kinds := map[string]string{}

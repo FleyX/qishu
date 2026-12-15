@@ -12,6 +12,8 @@ import (
 )
 
 type Request struct {
+	At        int64  `json:"at,omitempty"`
+	PlanID    string `json:"planId,omitempty"`
 	Action    string `json:"action"`
 	Host      string `json:"host,omitempty"`
 	Boot      string `json:"boot,omitempty"`
@@ -30,11 +32,27 @@ var hostname = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$")
 
 func (f Frame) Valid() bool {
 	q := f.Query
-	if !f.Admin || !digest.MatchString(f.Owner) || q.Action != "status" && q.Action != "poweroff" && q.Action != "reboot" {
+	if !f.Admin || !digest.MatchString(f.Owner) {
+		return false
+	}
+	switch q.Action {
+	case "status", "poweroff", "reboot":
+		if q.At != 0 || q.PlanID != "" {
+			return false
+		}
+	case "scheduleReboot", "schedulePoweroff":
+		if q.At <= 0 || q.PlanID != "" {
+			return false
+		}
+	case "cancelPlan":
+		if !digest.MatchString(q.PlanID) || q.At != 0 {
+			return false
+		}
+	default:
 		return false
 	}
 	if q.Ticket == "" {
-		return q == (Request{Action: q.Action}) && f.Target == ""
+		return q == (Request{Action: q.Action, At: q.At, PlanID: q.PlanID}) && f.Target == ""
 	}
 	return q.Action != "status" && q.Confirmed && hostname.MatchString(q.Host) && q.Host == f.Target && digest.MatchString(q.Boot) && digest.MatchString(q.Ticket)
 }
@@ -47,19 +65,24 @@ type Last struct {
 	Evidence string `json:"evidence"`
 }
 type Result struct {
-	Code   string `json:"code"`
-	Host   string `json:"host,omitempty"`
-	Boot   string `json:"boot,omitempty"`
-	Ticket string `json:"ticket,omitempty"`
-	Impact Impact `json:"impact,omitempty"`
-	Last   *Last  `json:"last,omitempty"`
+	Plan       *Plan  `json:"plan,omitempty"`
+	External   *Plan  `json:"external,omitempty"`
+	Unverified bool   `json:"unverified,omitempty"`
+	Code       string `json:"code"`
+	Host       string `json:"host,omitempty"`
+	Boot       string `json:"boot,omitempty"`
+	Ticket     string `json:"ticket,omitempty"`
+	Impact     Impact `json:"impact,omitempty"`
+	Last       *Last  `json:"last,omitempty"`
 }
 type grant struct {
-	frame Frame
-	scope [32]byte
-	until time.Time
+	previous Plan
+	frame    Frame
+	scope    [32]byte
+	until    time.Time
 }
 type Manager struct {
+	schedule *scheduler
 	mu       sync.Mutex
 	tickets  map[string]grant
 	identity func() (string, string)
@@ -89,7 +112,23 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		return Result{Code: "unavailable"}
 	}
 	if q.Action == "status" {
-		return Result{Code: "status", Host: host, Boot: boot}
+		r := Result{Code: "status", Host: host, Boot: boot}
+		if m.schedule != nil {
+			m.schedule.status(ctx, &r)
+		}
+		return r
+	}
+	var plan *Plan
+	var previous Plan
+	if q.At != 0 || q.PlanID != "" {
+		if m.schedule == nil {
+			return Result{Code: "unavailable"}
+		}
+		var code string
+		plan, previous, code = m.schedule.preview(ctx, q, boot)
+		if code != "" {
+			return Result{Code: code}
+		}
 	}
 	impact := m.inspect(ctx)
 	b, err := json.Marshal(impact)
@@ -101,6 +140,13 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	if q.Confirmed {
 		if q.Host != host || q.Boot != boot || scope != g.scope || !time.Now().Before(g.until) {
 			return Result{Code: "expired"}
+		}
+		if plan != nil {
+			code := m.schedule.commit(ctx, q, host, boot, impact, g.until, g.previous, plan)
+			if code != "scheduled" && code != "cancelled" {
+				return Result{Code: code}
+			}
+			return Result{Code: code, Plan: plan}
 		}
 		return Result{Code: m.execute(ctx, q.Action)}
 	}
@@ -114,7 +160,7 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		m.tickets = make(map[string]grant)
 	}
 	f.Target = host
-	f.Query = Request{q.Action, host, boot, ticket, true}
-	m.tickets[ticket] = grant{f, scope, time.Now().Add(2 * time.Minute)}
-	return Result{Code: "preview", Host: host, Boot: boot, Ticket: ticket, Impact: impact}
+	f.Query.Host, f.Query.Boot, f.Query.Ticket, f.Query.Confirmed = host, boot, ticket, true
+	m.tickets[ticket] = grant{previous, f, scope, time.Now().Add(2 * time.Minute)}
+	return Result{Code: "preview", Host: host, Boot: boot, Ticket: ticket, Impact: impact, Plan: plan}
 }

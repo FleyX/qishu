@@ -123,6 +123,9 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		}
 		workers.Go(func() { live.Run(workerCtx) })
 		workers.Go(func() { service.RunNotificationCleanup(workerCtx) })
+		if c.Mode == "native" && service.PowerOperation != nil {
+			workers.Go(func() { service.RunPowerNotifications(workerCtx) })
+		}
 		workers.Go(func() {
 			var inventory tasks.Reader
 			if c.Mode == "native" {

@@ -5,10 +5,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"errors"
 	"fmt"
+	"log/slog"
 	"qishu/internal/database/schema"
 	"qishu/internal/modules/power"
 	"strings"
+	"time"
 )
 
 func (s *Service) Power(ctx context.Context, token, source, password, confirm string, q power.Request) (out power.Result, err error) {
@@ -33,6 +36,12 @@ func (s *Service) Power(ctx context.Context, token, source, password, confirm st
 	if q.Confirmed {
 		e.action = "power_" + q.Action
 		e.target = q.Host + " " + q.Boot[:16] + " " + rand.Text()[:16]
+		if q.At != 0 {
+			e.target += " " + time.Unix(q.At, 0).UTC().Format(time.RFC3339)
+		}
+		if q.PlanID != "" {
+			e.target += " " + q.PlanID
+		}
 		checked, checkErr := s.verify(ctx, a.Username, password, source)
 		if checkErr != nil {
 			return out, checkErr
@@ -51,6 +60,15 @@ func (s *Service) Power(ctx context.Context, token, source, password, confirm st
 		return out, err
 	}
 	if q.Confirmed {
+		if q.At != 0 {
+			// 替换历史记录前，先将离线期间的阻断原因送入持久通知队列。
+			if err = s.reconcilePower(ctx); err != nil {
+				return out, err
+			}
+			if _, err = s.Observe(ctx, token, true); err != nil {
+				return out, err
+			}
+		}
 		if err = s.record(ctx, db, e, "pending"); err != nil {
 			return out, err
 		}
@@ -59,6 +77,8 @@ func (s *Service) Power(ctx context.Context, token, source, password, confirm st
 	if q.Confirmed {
 		status := "failed"
 		switch out.Code {
+		case "scheduled", "cancelled", "conflict":
+			status = "plan_" + out.Code
 		case "accepted":
 			status = "powerAccepted"
 		case "unknown":
@@ -104,4 +124,55 @@ func (s *Service) lastPower(ctx context.Context, current power.Result) (*power.L
 		}
 	}
 	return &last, nil
+}
+
+func (s *Service) RunPowerNotifications(ctx context.Context) {
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		if err := s.reconcilePower(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("power notification unavailable")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+func (s *Service) reconcilePower(ctx context.Context) error {
+	r := s.PowerOperation(ctx, power.Frame{Admin: true, Owner: fmt.Sprintf("%x", sha256.Sum256([]byte("power:reconcile"))), Query: power.Request{Action: "status"}})
+	if r.Code != "status" {
+		return errors.New("power status unavailable")
+	}
+	p := r.Plan
+	if p == nil || p.State == "pending" || p.State == "cancelled" {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var seen bool
+	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM audit_events WHERE action='powerDue' AND target=?)", p.ID).Scan(&seen)
+	if err != nil || seen {
+		return err
+	}
+	q := schema.New(tx)
+	if err = s.record(ctx, q, event{"system", "powerDue", p.ID}, "plan_"+p.State); err != nil {
+		return err
+	}
+	if p.State != "accepted" {
+		a, err := readAlerts(ctx, q)
+		if err != nil {
+			return err
+		}
+		reason := map[string]string{"added": "新增活动业务", "unverified": "业务状态无法核实", "missed": "错过时间或主机已重启", "conflict": "外部计划冲突", "unknown": "执行结果未知", "failed": "主机请求失败"}[p.State]
+		summary := fmt.Sprintf("电源计划 %s %s · %s，请核对主机状态", p.Action, time.Unix(p.At, 0).UTC().Format(time.RFC3339), reason)
+		if err = s.enqueue(ctx, q, a.Policy, alert{level: "warning", text: summary}, s.now(), true); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }

@@ -34,7 +34,7 @@ paths:
                         enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable, confirmation_required, last_admin, account_conflict, settings_conflict, settings_readonly, settings_recovery, cannot_cancel, scan_busy, editor_invalid, editor_policy, editor_calendar, editor_expired, editor_identity, editor_reference, editor_script, editor_service_changed, editor_timer_changed, editor_script_changed, editor_conflict, editor_unsafe, editor_unknown, editor_removed, editor_restored, editor_unavailable, editor_peer_identity, editor_peer_denied, editor_peer_unavailable]
   /api/power:
     post:
-      description: 管理员复查启动证据、预览中断范围或以单次票据立即执行
+      description: 管理员复查启动证据、预览中断范围或以单次票据立即执行、预约和取消栖枢计划。外部计划只读并阻止预约，须从原工具取消。at 为 Unix 秒
       requestBody:
         required: true
         content:
@@ -44,7 +44,9 @@ paths:
               additionalProperties: false
               required: [action]
               properties:
-                action: { type: string, enum: [status, reboot, poweroff] }
+                action: { type: string, enum: [status, reboot, poweroff, scheduleReboot, schedulePoweroff, cancelPlan] }
+                at: { type: integer, format: int64, minimum: 1 }
+                planId: { type: string, pattern: '^[a-f0-9]{64}$' }
                 host: { type: string }
                 boot: { type: string }
                 ticket: { type: string }
@@ -64,7 +66,26 @@ paths:
                     type: object
                     required: [code]
                     properties:
-                      code: { type: string, enum: [status, preview, expired, accepted, failed, unknown] }
+                      code: { type: string, enum: [status, preview, expired, accepted, failed, unknown, scheduled, cancelled, conflict] }
+                      unverified: { type: boolean }
+                      plan:
+                        type: object
+                        required: [source, action, at, state]
+                        properties:
+                          id: { type: string }
+                          source: { type: string, enum: [qishu] }
+                          action: { type: string, enum: [reboot, poweroff] }
+                          at: { type: integer, format: int64 }
+                          state: { type: string, enum: [pending, cancelled, missed, added, unverified, conflict, unknown, accepted, failed] }
+                      external:
+                        type: object
+                        additionalProperties: false
+                        required: [source, action, at, state]
+                        properties:
+                          source: { type: string, enum: [logind] }
+                          action: { type: string, enum: [reboot, poweroff] }
+                          at: { type: integer, format: int64 }
+                          state: { type: string, enum: [pending] }
                       host: { type: string }
                       boot: { type: string }
                       ticket: { type: string }

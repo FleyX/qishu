@@ -67,7 +67,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 管理员复查启动证据、预览中断范围或以单次票据立即执行 */
+        /** @description 管理员复查启动证据、预览中断范围或以单次票据立即执行、预约和取消栖枢计划。外部计划只读并阻止预约，须从原工具取消。at 为 Unix 秒 */
         post: {
             parameters: {
                 query?: never;
@@ -79,7 +79,10 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "status" | "reboot" | "poweroff";
+                        action: "status" | "reboot" | "poweroff" | "scheduleReboot" | "schedulePoweroff" | "cancelPlan";
+                        /** Format: int64 */
+                        at?: number;
+                        planId?: string;
                         host?: string;
                         boot?: string;
                         ticket?: string;
@@ -100,7 +103,29 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "status" | "preview" | "expired" | "accepted" | "failed" | "unknown";
+                                code: "status" | "preview" | "expired" | "accepted" | "failed" | "unknown" | "scheduled" | "cancelled" | "conflict";
+                                unverified?: boolean;
+                                plan?: {
+                                    id?: string;
+                                    /** @enum {string} */
+                                    source: "qishu";
+                                    /** @enum {string} */
+                                    action: "reboot" | "poweroff";
+                                    /** Format: int64 */
+                                    at: number;
+                                    /** @enum {string} */
+                                    state: "pending" | "cancelled" | "missed" | "added" | "unverified" | "conflict" | "unknown" | "accepted" | "failed";
+                                };
+                                external?: {
+                                    /** @enum {string} */
+                                    source: "logind";
+                                    /** @enum {string} */
+                                    action: "reboot" | "poweroff";
+                                    /** Format: int64 */
+                                    at: number;
+                                    /** @enum {string} */
+                                    state: "pending";
+                                };
                                 host?: string;
                                 boot?: string;
                                 ticket?: string;

@@ -20,6 +20,30 @@ const status = ref<Result>(),
   target = ref(""),
   password = ref(""),
   confirmed = ref(false);
+const delay = ref(10),
+  at = ref(""),
+  mode = ref("delay");
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+function describe(plan: NonNullable<Result["plan" | "external"]>) {
+  return [
+    plan.source === "qishu" ? t("powerLocal") : "systemd-logind",
+    t("plan_" + plan.action),
+    new Date(plan.at * 1000).toLocaleString(locale.value),
+    zone,
+    t("plan_" + plan.state),
+  ].join(" · ");
+}
+function schedule(action: "schedulePoweroff" | "scheduleReboot") {
+  const time =
+    mode.value === "delay"
+      ? Date.now() + Number(delay.value) * 60000
+      : new Date(at.value).getTime();
+  if (!Number.isFinite(time) || time <= Date.now()) {
+    notice.value = "powerExpired";
+    return;
+  }
+  void load({ action, at: Math.ceil(time / 1000) });
+}
 let generation = 0;
 function clear() {
   preview.value = undefined;
@@ -40,12 +64,20 @@ async function load(body: Body) {
     const result = await request<Result>("power", init);
     if (id !== generation) return;
     if (result.code === "status" && result.host) status.value = result;
+    else if (result.code === "scheduled" || result.code === "cancelled") {
+      busy.value = false;
+      await load({ action: "status" });
+      if (generation === id + 1 && !notice.value && props.admin && status.value)
+        notice.value = "plan_" + result.code;
+    } else if (result.code === "conflict") notice.value = "plan_conflict";
     else if (
       result.code === "preview" &&
       result.ticket &&
       result.host &&
       result.boot &&
-      result.impact
+      result.impact &&
+      (!body.at || result.plan?.at === body.at) &&
+      (!body.planId || result.plan?.id === body.planId)
     )
       preview.value = result;
     else
@@ -77,6 +109,8 @@ function submit() {
     return;
   void load({
     action: action.value,
+    at: action.value.startsWith("schedule") ? p.plan?.at : undefined,
+    planId: action.value === "cancelPlan" ? p.plan?.id : undefined,
     host: p.host,
     boot: p.boot,
     ticket: p.ticket,
@@ -89,6 +123,10 @@ watch(
   () => props.admin,
   (admin) => {
     generation++;
+    at.value = "";
+    mode.value = "delay";
+    delay.value = 10;
+    notice.value = "";
     clear();
     status.value = undefined;
     busy.value = false;
@@ -120,6 +158,17 @@ onUnmounted(() => {
         <p>{{ t("power_" + status.last.evidence) }}</p>
       </div>
       <p v-else>{{ t("powerLast") }} · {{ t("empty") }}</p>
+      <h3>{{ t("powerSchedule") }}</h3>
+      <p v-if="status.unverified" role="alert">
+        {{ t("plan_unverifiedStatus") }}
+      </p>
+      <p v-if="status.external">
+        {{ describe(status.external) }} · {{ t("powerExternal") }}
+      </p>
+      <p v-if="status.plan">{{ describe(status.plan) }}</p>
+      <p v-if="!status.plan && !status.external && !status.unverified">
+        {{ t("empty") }}
+      </p>
       <template v-if="!preview">
         <ElButton
           v-for="op in ['reboot', 'poweroff'] as const"
@@ -128,11 +177,69 @@ onUnmounted(() => {
           @click="load({ action: op })"
           >{{ t("powerPreview") }} · {{ t("power_" + op) }}</ElButton
         >
+        <fieldset :disabled="busy">
+          <legend>{{ t("powerSchedule") }}</legend>
+          <p>{{ t("powerScheduleHelp") }}</p>
+          <ElButton
+            v-if="
+              status.plan?.source === 'qishu' &&
+              status.plan.state === 'pending' &&
+              status.plan.id
+            "
+            @click="load({ action: 'cancelPlan', planId: status.plan.id })"
+            >{{ t("power_cancelPlan") }}</ElButton
+          >
+          <template v-else-if="!status.unverified && !status.external">
+            <label
+              ><input
+                type="radio"
+                name="powerTimeMode"
+                v-model="mode"
+                value="delay"
+              />{{ t("powerDelay") }}</label
+            >
+            <ElInput
+              v-if="mode === 'delay'"
+              v-model.number="delay"
+              type="number"
+              min="1"
+              :aria-label="t('powerDelay')"
+            />
+            <label
+              ><input
+                type="radio"
+                name="powerTimeMode"
+                v-model="mode"
+                value="time"
+              />{{ t("powerTime") }} · {{ zone }}</label
+            >
+            <input
+              v-if="mode === 'time'"
+              type="datetime-local"
+              v-model="at"
+              :aria-label="t('powerTime')"
+            />
+            <div>
+              <ElButton
+                v-for="op in ['scheduleReboot', 'schedulePoweroff'] as const"
+                :key="op"
+                @click="schedule(op)"
+                >{{ t("powerPreview") }} · {{ t("power_" + op) }}</ElButton
+              >
+            </div>
+          </template>
+        </fieldset>
       </template>
     </template>
     <form v-if="preview" @submit.prevent="submit">
       <h3>{{ t("power_" + action) }} · {{ preview.host }}</h3>
-      <p role="alert">{{ t("powerRisk") }}</p>
+      <p v-if="preview.plan">{{ describe(preview.plan) }}</p>
+      <p v-if="preview.plan && action !== 'cancelPlan'">
+        {{ t("powerScheduleHelp") }}
+      </p>
+      <p role="alert">
+        {{ t(action === "cancelPlan" ? "powerCancelRisk" : "powerRisk") }}
+      </p>
       <dl>
         <template v-for="(items, key) in preview.impact" :key="key">
           <dt>{{ t("power_" + key) }}</dt>
@@ -172,6 +279,14 @@ onUnmounted(() => {
   <p v-else role="alert">{{ t("adminOnly") }}</p>
 </template>
 <style scoped>
+fieldset {
+  margin: 18px 0;
+  max-width: 42rem;
+  border: 1px solid var(--el-border-color);
+}
+input {
+  color-scheme: inherit;
+}
 dl {
   display: grid;
   grid-template-columns: minmax(14rem, auto) 1fr;
