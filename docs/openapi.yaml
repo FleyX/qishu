@@ -1772,6 +1772,67 @@ paths:
                           properties:
                             step: { type: integer }
         default: *error
+  /api/packages:
+    get:
+      security: *session
+      responses: &packagesResponse
+        '200':
+          description: 管理员共享的最近一次索引刷新或预览，重启后未知
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status, id, updatedAt, request]
+                    properties:
+                      status: { type: string, enum: [unknown, running, success, failed] }
+                      id: { type: string }
+                      updatedAt: { type: integer, format: int64 }
+                      request:
+                        type: object
+                        required: [action, names]
+                        properties:
+                          action: { type: string }
+                          names: { type: array, items: { type: string } }
+                      report:
+                        type: object
+                        required: [updates, changes, services]
+                        properties:
+                          services: { type: array, items: { type: string } }
+                          updates: &packageRows
+                            type: array
+                            items:
+                              type: object
+                              required: [name, current, target, kind, download, space, held, downgrade]
+                              properties:
+                                name: { type: string }
+                                current: { type: string, description: 空表示新增依赖 }
+                                target: { type: string, description: 空表示删除 }
+                                kind: { type: string, enum: [regular, security, unknown] }
+                                download: { type: integer, format: int64 }
+                                space: { type: integer, format: int64 }
+                                held: { type: boolean }
+                                downgrade: { type: boolean }
+                          changes: *packageRows
+        default: *error
+    post:
+      security: *session
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [refresh, selected, all] }
+                names: { type: array, uniqueItems: true, items: { type: string } }
+      responses: *packagesResponse
   /api/environment:
     get:
       security: *session

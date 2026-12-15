@@ -1,0 +1,112 @@
+// Package packages 只读求解 Debian 更新，不提供安装入口。
+package packages
+
+import (
+	"bytes"
+	"context"
+	_ "embed"
+	"encoding/json/v2"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"regexp"
+	"syscall"
+)
+
+//go:embed preview.py
+var script string
+
+type Request struct {
+	Action string   `json:"action"`
+	Names  []string `json:"names"`
+}
+type Row struct {
+	Name      string `json:"name"`
+	Current   string `json:"current"`
+	Target    string `json:"target"`
+	Kind      string `json:"kind"`
+	Download  int64  `json:"download"`
+	Space     int64  `json:"space"`
+	Held      bool   `json:"held"`
+	Downgrade bool   `json:"downgrade"`
+}
+type Report struct {
+	Services []string `json:"services"`
+	Updates  []Row    `json:"updates"`
+	Changes  []Row    `json:"changes"`
+}
+
+var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]+:[a-z0-9][a-z0-9-]*$`)
+
+func (r Request) Valid() bool {
+	if r.Action == "refresh" || r.Action == "all" {
+		return len(r.Names) == 0
+	}
+	if r.Action != "selected" || len(r.Names) == 0 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, name := range r.Names {
+		if seen[name] || len(name) > 256 || !namePattern.MatchString(name) {
+			return false
+		}
+		seen[name] = true
+	}
+	return true
+}
+
+func Preview(ctx context.Context, r Request) (Report, error) {
+	var report Report
+	if !r.Valid() || os.Geteuid() == 0 {
+		return report, errors.New("invalid preview")
+	}
+	dir, err := os.MkdirTemp("", "qishu-apt-")
+	if err != nil {
+		return report, err
+	}
+	defer os.RemoveAll(dir)
+	input, err := json.Marshal(r)
+	if err != nil {
+		return report, err
+	}
+	cmd := exec.CommandContext(ctx, "/usr/bin/python3", "-I", "-B", "-c", script)
+	cmd.Dir = dir
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "LC_ALL=C.UTF-8", "HOME=" + dir, "TMPDIR=" + dir}
+	cmd.Stdin = bytes.NewReader(input)
+	return runPreview(cmd)
+}
+
+const maxOutput = 8 << 20
+
+var errOutputLimit = errors.New("preview output too large")
+
+func runPreview(cmd *exec.Cmd) (Report, error) {
+	// 超时一起结束 APT 下载进程，避免继续写临时目录。
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return Report{}, err
+	}
+	if err = cmd.Start(); err != nil {
+		return Report{}, err
+	}
+	out, err := io.ReadAll(io.LimitReader(stdout, maxOutput+1))
+	if len(out) > maxOutput {
+		err = errOutputLimit
+	}
+	if err != nil {
+		_ = cmd.Cancel()
+		_ = cmd.Wait()
+		return Report{}, err
+	}
+	if err = cmd.Wait(); err != nil {
+		return Report{}, err
+	}
+	var report Report
+	if err = json.Unmarshal(out, &report, json.RejectUnknownMembers(true)); err != nil {
+		return Report{}, err
+	}
+	return report, nil
+}

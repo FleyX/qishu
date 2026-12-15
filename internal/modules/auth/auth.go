@@ -32,6 +32,7 @@ var (
 )
 
 type Service struct {
+	packages           packageJob
 	DirectoryOperation func(context.Context, directories.Frame) directories.Result
 	ServiceOperation   func(context.Context, services.Frame) services.Result
 	IdentityOperation  func(context.Context, identities.Frame) identities.Result
@@ -70,7 +71,7 @@ func New(db *sql.DB, c config.Config) *Service {
 	if days == 0 {
 		days = 90
 	}
-	return &Service{TaskArchive: tasks.Archive{DB: db, Days: c.TaskDays, Now: time.Now}, notificationDays: days, db: db, policy: c, now: time.Now, failures: make(map[string]failure)}
+	return &Service{packages: newPackageJob(c.Mode), TaskArchive: tasks.Archive{DB: db, Days: c.TaskDays, Now: time.Now}, notificationDays: days, db: db, policy: c, now: time.Now, failures: make(map[string]failure)}
 }
 
 func hash(password string) (string, error) {

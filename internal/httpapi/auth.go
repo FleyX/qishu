@@ -20,6 +20,7 @@ import (
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/network"
+	"qishu/internal/modules/packages"
 	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/services"
 	"qishu/internal/modules/shares"
@@ -522,6 +523,22 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			ok("status", "ok")
 			return
+		case r.URL.Path == "/api/packages":
+			var req *packages.Request
+			if r.Method == "POST" {
+				req = new(packages.Request)
+			}
+			if r.URL.RawQuery != "" || req != nil && !decodeBody(r, req, 256<<10) {
+				authError(w, auth.Invalid)
+				return
+			}
+			state, err := s.Packages(ctx, token, req)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"data": state})
+			return
 		case r.URL.Path == "/api/environment":
 			if r.Method == "POST" {
 				id, err := s.Submit(ctx, token, scanner.Read)
@@ -924,6 +941,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/network/listeners", handler)
 	r.Get("/api/monitor", handler)
 	r.Post("/api/monitor", handler)
+	r.Get("/api/packages", handler)
+	r.Post("/api/packages", handler)
 	r.Get("/api/environment", handler)
 	r.Post("/api/environment", handler)
 	r.Get("/api/accounts", handler)

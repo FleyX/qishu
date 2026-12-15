@@ -676,3 +676,9 @@ HTTP 合成测试覆盖来源、CSRF、角色、过期会话、强确认与审�
 初版 make check 通过，含 126 项前端测试。Chromium 1280 × 720 使用构建产物和合成 HTTP、事件流，中文和英文各检查浅色与深色。Enter 打开详情及停止预览，未填目标时确认禁用，Escape 取消，没有发送确认。模拟断流后清除详情和写入口，检查部分清单、空结果和读取失败。
 
 首轮返工基线 e3b3d419。合成测试覆盖服务专用 409 错误、未加载别名、任务归属、可写目录、硬链接、符号链接、重复安装段及间接启用链接。make check 通过，含 128 项前端测试。本轮未重跑来宾和浏览器验收，前述实测仅对应初版。
+
+## SYS-006 软件包更新预览
+
+面板管理员 GET /api/packages 查询最近状态，不续期。POST 同路径要求同源、CSRF 和最多 256 KiB 的单个 JSON 对象。action 为 refresh、all 或 selected，仅 selected 传非空且不重复的 names，按完整包名和架构精确选择，如 apt:amd64。每次重新读取索引和候选集。返回 200 running 只表示受理，已有操作返回 409 scan_busy。没有安装、改源或解锁动作。
+
+id 标识本次请求，updatedAt 为 Unix 毫秒。所有管理员共享一个内存槽，运行中为 running，失败为 failed，未运行、重启或审计结果不可核实为 unknown。只有 success 含 report。updates 为候选，changes 为求解结果，services 为可能受影响的已安装服务单元名。下载量与安装空间差值用字节表示。详见[边界和联验](package-preview.md)。

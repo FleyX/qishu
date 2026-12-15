@@ -39,6 +39,7 @@ const adminPages = [
   { name: "replication", icon: List },
   { name: "cloud", icon: Upload },
   { name: "diagnostics", icon: Monitor },
+  { name: "packages", icon: List },
   { name: "operations", icon: List },
   { name: "accounts", icon: User },
   { name: "journal", icon: Document },
@@ -334,6 +335,9 @@ watchEffect(() => {
               :admin="user.role === 'admin' && !disconnected"
             />
           </RouterView>
+          <p v-else-if="route.name === 'packages' && disconnected" role="alert">
+            {{ t("unavailable") }}
+          </p>
           <RouterView v-else />
         </template>
       </main>

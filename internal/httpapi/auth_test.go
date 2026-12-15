@@ -102,8 +102,10 @@ func TestAuthentication(t *testing.T) {
 	origin = host
 	call("GET", "network", "", 503, "unavailable")
 	call("POST", "password", change, 403, "forbidden")
+	call("POST", "packages", `{"action":"refresh"}`, 403, "forbidden")
 	call("GET", "csrf", "", 200, "")
 	origin = ""
+	call("POST", "packages", `{"action":"refresh"}`, 403, "forbidden")
 	call("DELETE", "session", "", 403, "forbidden")
 	origin = host
 	call("GET", "session", "", 200, "")
@@ -210,6 +212,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
 	call("navigation", "", 401, "unauthorized")
+	call("packages", "", 401, "unauthorized")
 	call("environment", "", 401, "unauthorized")
 	call("audit", "", 401, "unauthorized")
 	call("settings", "", 401, "unauthorized")
@@ -431,6 +434,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	if v, err := restored.Read(ctx); err != nil || v.Policy.Active != 10 || v.Policy.Idle != 120 || v.Policy.Days != 30 || !v.Policy.Disabled {
 		t.Fatal(v.Policy, err)
 	}
+	call("packages", "", 200, "unknown")
+	call("packages", `{"action":"selected","names":["--help"]}`, 400, "invalid_request")
+	call("packages", `{"action":"install"}`, 400, "invalid_request")
 	call("environment", "", 200, `"helper":true`)
 	var settings struct{ Data config.Settings }
 	if json.Unmarshal([]byte(call("settings", "", 200, `"history":[]`)), &settings) != nil || !settings.Data.Writable {
@@ -462,6 +468,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", `{"action":"create","username":"other","role":"admin","newPassword":"reader-secret","confirmed":true,"confirmUsername":"other","password":"reader-secret"}`, 401, "invalid_credentials")
 	call("accounts", "", 200, "guest")
 	login("guest", "reader-secret")
+	call("packages", "", 403, "forbidden")
+	call("packages", `{"action":"refresh"}`, 403, "forbidden")
 	call(fmt.Sprintf("monitor/history?from=%d&to=%d", at-1, at), "", 200, `"step":5000`)
 	call("monitor/history?from=0&to=1000", "", 200, "[]")
 	call("monitor/history?from=0&to=31536000001", "", 400, "invalid_request")
@@ -689,6 +697,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("accounts", string(body), 200, "ok")
 	token, csrf = guestToken, guestCSRF
 	call("services", `{"action":"list"}`, 401, "unauthorized")
+	call("packages", "", 401, "unauthorized")
+	call("packages", `{"action":"all"}`, 401, "unauthorized")
 	call("identities", `{"action":"list"}`, 401, "unauthorized")
 	call("shares", `{"action":"preview"}`, 401, "unauthorized")
 	call("remotes", `{"action":"list"}`, 401, "unauthorized")

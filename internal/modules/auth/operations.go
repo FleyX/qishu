@@ -54,6 +54,7 @@ func (s *Service) RecoverScans(ctx context.Context) error {
 }
 
 func (s *Service) StopScans() {
+	s.packages.close()
 	st := &s.scans
 	st.mu.Lock()
 	st.closed = true
