@@ -88,3 +88,26 @@ func TestHistoryRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRestoreHistory(t *testing.T) {
+	fixture(t, `{"historyLimit":1}`)
+	t.Setenv("QISHU_LISTEN", "127.0.0.1:7380")
+	c, err := Load()
+	must(t, err)
+	stage, old := t.TempDir(), t.TempDir()
+	must(t, os.Chmod(stage, 0700))
+	if _, err := c.PrepareRestore(stage, old, c); err == nil {
+		t.Fatal("missing config")
+	}
+	must(t, os.WriteFile(filepath.Join(stage, "config.json"), []byte(`{"historyLimit":1}`), 0600))
+	const policy = `"createdAt":1,"policy":{"idleSeconds":10,"lifetimeSeconds":100,"failureLimit":4,"historyLimit":10}`
+	for _, input := range []string{
+		`[]`, `[{"id":"ABCDEFGHIJ",` + policy + `},{"id":"ABCDEFGHIK",` + policy + `}]`,
+		`[{"id":"ABCDEFGHIJ",` + policy + `,"access":{"listen":"invalid","trustedNetworks":[],"trustedProxies":[]}}]`,
+	} {
+		must(t, os.WriteFile(filepath.Join(stage, "settings-history.json"), []byte(input), 0600))
+		if _, err := c.PrepareRestore(stage, old, c); err == nil {
+			t.Fatal(input)
+		}
+	}
+}

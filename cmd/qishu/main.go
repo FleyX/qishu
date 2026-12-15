@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"golang.org/x/term"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -23,6 +24,21 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 2 && args[0] == "restore" {
+		c, err := config.Load()
+		if err != nil {
+			return err
+		}
+		if term.IsTerminal(int(os.Stdin.Fd())) {
+			return fmt.Errorf("请从离线介质重定向恢复私钥至标准输入")
+		}
+		old, err := app.Restore(context.Background(), c, args[1], os.Stdin)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("原状态保存在 %s。启动前核对账户、访问范围和证书，重扫系统资源并复核原生身份。请重新授权目录，核对目标并轮换凭据后逐个启用通知。\n", old)
+		return nil
+	}
 	if len(args) == 2 && args[0] == "power-due" {
 		return power.RunDue(args[1])
 	}
@@ -74,5 +90,5 @@ func run(args []string) error {
 			return app.Serve(ctx, c)
 		}
 	}
-	return fmt.Errorf("usage: qishu access-repair PORT|serve|helper|doctor|db-check|version|admin-init USER|admin-reset USER")
+	return fmt.Errorf("usage: qishu restore FILE|access-repair PORT|serve|helper|doctor|db-check|version|admin-init USER|admin-reset USER")
 }

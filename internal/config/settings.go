@@ -264,3 +264,72 @@ func (c Config) BackupSettings() ([]byte, []byte, error) {
 	}
 	return s.raw, s.versions, nil
 }
+
+// PrepareRestore 按当前部署环境重算生效值。配置可能位于另一个文件系统，沿用同目录替换。
+func (c Config) PrepareRestore(stage, old string, effective Config) (RestoreSettings, error) {
+	days := func(n int) int {
+		if n == 0 {
+			return 90
+		}
+		return n
+	}
+	if days(c.TaskDays) != days(effective.TaskDays) || days(c.NotificationDays) != days(effective.NotificationDays) {
+		return RestoreSettings{}, fmt.Errorf("保留期不一致，请核对部署环境（备份/当前，单位为天）QISHU_TASK_DAYS %d/%d，QISHU_NOTIFICATION_DAYS %d/%d", days(effective.TaskDays), days(c.TaskDays), days(effective.NotificationDays), days(c.NotificationDays))
+	}
+	s, err := c.Settings()
+	if err != nil || s.path != "" && !s.Writable || c.Mode != effective.Mode {
+		return RestoreSettings{}, Recovery
+	}
+	path := filepath.Join(stage, "config.json")
+	if (s.path == "") != absent(path) {
+		return RestoreSettings{}, Recovery
+	}
+	var raw []byte
+	candidate, err := loadFrom(os.Getuid(), os.Geteuid(), func(_ string, uid int) ([]byte, error) {
+		raw, err = readPrivate(path, uid)
+		return raw, err
+	})
+	effective.DataDir = c.DataDir
+	if err != nil || !same(candidate, effective) {
+		return RestoreSettings{}, Recovery
+	}
+	candidate.DataDir = stage
+	history, err := candidate.Settings()
+	if err != nil || len(history.History) > candidate.HistoryLimit {
+		return RestoreSettings{}, Recovery
+	}
+	// 环境覆盖监听地址时，仍须校验历史中的原始访问策略。
+	for _, v := range history.History {
+		if v.Access != nil {
+			base := v.Policy.apply(candidate)
+			base.Listen = v.Access.Listen
+			if _, err := v.Access.Candidate(base); err != nil {
+				return RestoreSettings{}, Recovery
+			}
+		}
+	}
+	if s.path == "" {
+		return RestoreSettings{}, nil
+	}
+	if _, err = replace(filepath.Join(old, "config.json"), nil, s.raw); err != nil {
+		return RestoreSettings{}, err
+	}
+	return RestoreSettings{path: s.path, original: s.raw, candidate: raw}, nil
+}
+
+type RestoreSettings struct {
+	path                string
+	original, candidate []byte
+}
+
+func (s RestoreSettings) Apply() error {
+	if s.path == "" {
+		return nil
+	}
+	_, err := replace(s.path, s.original, s.candidate)
+	return err
+}
+
+func (s RestoreSettings) Verify() bool {
+	return s.path == "" || matches(s.path, s.candidate)
+}

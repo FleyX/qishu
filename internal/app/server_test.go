@@ -169,7 +169,18 @@ func TestServeOnlineReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := config.Config{Listen: l.Addr().String(), DataDir: t.TempDir(), Mode: "mock", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 5}
+	dir := t.TempDir()
+	if err = os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("QISHU_DATA_DIR", dir)
+	t.Setenv("QISHU_CONFIG", "")
+	t.Setenv("QISHU_MODE", "mock")
+	t.Setenv("QISHU_LISTEN", l.Addr().String())
+	c, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
 	db, err := database.Open(ctx, c.DataDir)
 	if err != nil {
 		t.Fatal(err)

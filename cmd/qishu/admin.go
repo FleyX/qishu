@@ -7,6 +7,7 @@ import (
 	"golang.org/x/term"
 	"io"
 	"os"
+	"qishu/internal/app"
 	"qishu/internal/config"
 	"qishu/internal/database"
 	"qishu/internal/modules/auth"
@@ -36,6 +37,11 @@ func admin(name string, reset bool) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	lock, err := app.LockAdmin(c.DataDir)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	if reset {
 		if _, err = database.Check(ctx, c.DataDir); err != nil {
 			return err

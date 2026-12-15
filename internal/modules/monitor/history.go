@@ -168,3 +168,17 @@ func (s *Sampler) Snapshot(ctx context.Context, dir string) (*os.File, error) {
 	}
 	return database.Snapshot(ctx, s.db, dir, metricsSchema)
 }
+
+// CheckHistory 校验暂存历史库，不启动采样或清理。
+func CheckHistory(ctx context.Context, dir string) error {
+	db, err := openHistory(ctx, dir)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var ok string
+	if db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&ok) != nil || ok != "ok" {
+		return unavailable
+	}
+	return nil
+}

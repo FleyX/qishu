@@ -301,3 +301,35 @@ func Snapshot(ctx context.Context, db *sql.DB, dir, metricsSchema string) (*os.F
 	}
 	return f, nil
 }
+
+// PrepareRestore 只处理暂存副本，禁止在原库上迁移或清理。
+func PrepareRestore(ctx context.Context, dir string) error {
+	version, err := Check(ctx, dir)
+	if err != nil || version != len(migrations) {
+		return errors.New("恢复库结构不匹配")
+	}
+	db, err := Open(ctx, dir)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var ok int
+	if tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE role='admin' AND disabled=0) AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check)").Scan(&ok) != nil || ok != 1 {
+		return errors.New("请核对备份账户和关联记录")
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM sessions;
+ DELETE FROM file_roots;
+ UPDATE channels SET enabled=0;
+ UPDATE alert_details SET phase='unknown' WHERE phase='pending';
+ UPDATE operations SET status='unknown', result=CASE WHEN kind='scan' THEN 'unknown' ELSE result END WHERE status IN ('running','cancelling');
+ INSERT INTO audit_events(actor,action,target,result,created_at) VALUES('local','restore','panel','success',unixepoch()*1000);`)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}

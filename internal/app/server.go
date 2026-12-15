@@ -37,6 +37,10 @@ func Serve(ctx context.Context, c config.Config) error {
 			return err
 		}
 		defer lock.Close()
+		// 初次加载与取得服务锁之间可能已经完成一次恢复。
+		if !currentConfig(c) {
+			return config.Conflict
+		}
 		// 未决备份可能对应尚未核验的配置，不能据此收紧会话。
 		if _, err := os.Lstat(filepath.Join(c.DataDir, "settings.pending")); !os.IsNotExist(err) {
 			return config.Recovery
@@ -288,7 +292,11 @@ func (e *endpoint) probe(c config.Config, proof string) error {
 var errWebLock = errors.New("无法取得 web.lock，请检查文件权限及其他 Web 实例")
 
 func lockWeb(dir string) (*os.File, error) {
-	f, err := os.OpenFile(filepath.Join(dir, "web.lock"), os.O_CREATE|os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
+	return lockState(dir, "web.lock", syscall.LOCK_EX)
+}
+
+func lockState(dir, name string, mode int) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
 	if err != nil {
 		return nil, errWebLock
 	}
@@ -299,9 +307,13 @@ func lockWeb(dir string) (*os.File, error) {
 	}
 	stat := info.Sys().(*syscall.Stat_t)
 	if stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 ||
-		syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		syscall.Flock(int(f.Fd()), mode|syscall.LOCK_NB) != nil {
 		f.Close()
 		return nil, errWebLock
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "restore.pending")); !os.IsNotExist(err) {
+		f.Close()
+		return nil, errRestorePending
 	}
 	return f, nil
 }
