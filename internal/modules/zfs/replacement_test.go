@@ -154,3 +154,38 @@ func TestReplacementEvidence(t *testing.T) {
 		t.Fatal("no evidence")
 	}
 }
+
+func TestInitializationChecksEveryPool(t *testing.T) {
+	resolve := func(id string) string { return "sdb" }
+	for _, group := range []string{"logs", "special", "dedup", "spares", "l2cache", "vdevs"} {
+		member := `{"d":{"name":"d","state":"OFFLINE","vdev_type":"disk","devid":"scsi-target","path":"/dev/disk/by-id/scsi-target"}}`
+		raw := `{"pools":{"tank":{"name":"tank","pool_guid":"11","vdevs":` + member + `}}}`
+		if group != "vdevs" {
+			raw = `{"pools":{"tank":{"name":"tank","pool_guid":"11","vdevs":{"peer":{"name":"other","vdev_type":"disk","devid":"scsi-peer","path":"/dev/disk/by-id/scsi-peer"}},"` + group + `":` + member + `}}}`
+		}
+		for _, name := range []string{"sdb", "sdc"} {
+			ok := noOtherOwner([]byte(raw), topology{}, name, func(id string) string {
+				if id == "scsi-peer" {
+					return "sda"
+				}
+				return resolve(id)
+			})
+			if ok != (name == "sdc") {
+				t.Fatal(group, name)
+			}
+		}
+	}
+}
+
+func TestInitializationTopology(t *testing.T) {
+	raw := `{"pools":{"pool":{"pool_guid":"1","alloc_space":"12","vdevs":{"disk":{"guid":"2","state":"ONLINE","read_errors":"0"}}}}}`
+	base := initializationTopology([]byte(raw))
+	if base == "" || base != initializationTopology([]byte(strings.NewReplacer("12", "13", "0", "4").Replace(raw))) {
+		t.Fatal("dynamic counters")
+	}
+	for _, field := range []string{"ONLINE", "disk", "vdevs", "2", "1"} {
+		if base == initializationTopology([]byte(strings.ReplaceAll(raw, field, "changed"))) {
+			t.Fatal(field)
+		}
+	}
+}

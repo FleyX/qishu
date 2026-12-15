@@ -811,6 +811,16 @@ GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员�
 
 1280 × 720 无头 Chromium 加载生产构建并拦截接口，合成中英文、深浅主题、管理员与只读用户八组通过。核对空历史、Tab 与 Shift+Tab 聚焦、Enter 下载、加载状态、文件名与 JSON 全文、空格再次请求遇 403 未新增下载。只读访问无入口且不读取设置。浏览器与后端分层验证，未联机验证跨机手工迁移、加密备份、恢复或清除。
 
+## ZFS-008 逐盘初始化
+
+磁盘页按整盘独立操作。管理员通过 `POST /api/disks/initialize` 提交 change.name、target（整盘指纹）及 allowWake=true。预览只读，返回 preview、分区或整盘名称与签名类型、两分钟单次 ticket。blank 表示当前无可见签名，不签发票据，也不证明此前操作成功。提交原请求并设置 confirmed=true、ticket，外层提供 confirmName 和 password。每次均须明确允许唤醒。blocked 表示安全证据不足，changed 表示确认失效，unavailable 表示服务不可用。只有写入、同步、回读和原生复核均通过才返回 complete。unknown 见[恢复边界](security.md#zfs-008-初始化授权和恢复)。
+
+仅开放具备稳定 WWN 或 NVMe 链接、512 或 4096 字节逻辑扇区且容量至少 2 MiB 的直接整盘。识别 DOS 或完整主备 GPT 与保护 MBR，以及具备 UUID 的 ext2、ext3、ext4、XFS。拒绝未知、混合、嵌套分区表、加密、RAID、ZFS 成员签名和不完整采集。只清除可见签名字节，不格式化、不建池，也不能保证安全擦除。
+
+合成验收使用临时普通文件创建 GPT、DOS 和 ext4 镜像，核对取消后摘要不变、清除后 wipefs 复读为空。另测跨会话、换盘名、换指纹、票据重放、错误密码、未授权唤醒、只读角色与活动池成员拒绝。Chromium 156 在 1280 × 720 下加载初始化组件生产构建，接口均为合成响应。中英文与深浅主题四组用 Tab、Enter 完成预览、输入、提交，断线后显示未知、清空输入且仅提交一次。组件测试未接入真实 Helper。卸载时同时取消 CSRF 和初始化请求，取消不能保证撤销已发出的写入。
+
+基线 ebac1f6，Debian 13 AMD64 无网卡 QEMU/TCG 来宾，非特权运行，无宿主盘及目录透传。临时程序直接调用 zfs.Initialize，在具有独立 WWN 的 160 MiB SCSI 虚拟盘上核对整盘 ext4、GPT 和 DOS 下的 ext4 分区。预览列出分区与整盘签名，确认后返回 complete，指纹和 diskseq 不变，内核分区节点消失，再预览为 blank。混合 DOS 与 ext4、fstab 指定整盘或以 UUID 引用 GPT、DOS 分区时均拒绝，前后整盘 SHA-256 一致。加载 ZFS 后空池清单可核对。第二块盘通过 WWN 建立活动池，成员盘被拒绝，wipefs 复查整盘及成员分区签名一致，另一块非成员盘仍可完成初始化。未演练真实休眠、部分写入中断和浏览器经 Helper 的全链路，ZFS-008 保持待验。
+
 ## FILE-001 授权目录与只读浏览
 
 仅 native 面板管理员可通过同源、CSRF 保护的 POST /api/directories 操作。沿用 USER-002 路径规则。本批次只存新建默认值，不提供文件写入接口。

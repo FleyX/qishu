@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Initialize from "./Initialize.vue";
 import Check from "./Check.vue";
 import Health from "./Health.vue";
 import Mounts from "./Mounts.vue";
@@ -163,6 +164,23 @@ function capacity(n?: number) {
             </tr>
           </tbody>
         </table>
+        <Initialize
+          v-if="
+            admin &&
+            data.mode === 'native' &&
+            !data.partial &&
+            disk.state === 'online' &&
+            disk.identity === 'known' &&
+            disk.fingerprint &&
+            disk.nodes.every(
+              (n) => n.kind !== 'logical' && n.mounts?.length === 0,
+            )
+          "
+          :key="disk.name + disk.fingerprint"
+          :name="disk.name"
+          :target="disk.fingerprint"
+          @refresh="refetch()"
+        />
       </details>
       <div class="tools" v-if="pages > 1">
         <RouterLink v-if="page > 1" :to="{ query: { page: page - 1 } }">{{

@@ -87,7 +87,7 @@ func noOtherOwner(raw []byte, t topology, target string, resolve func(string) st
 	if json.Unmarshal(raw, &doc) != nil {
 		return false
 	}
-	found := false
+	found := t.pool.Name == ""
 	var visit func(json.RawMessage, int) error
 	visit = func(nodes json.RawMessage, depth int) error {
 		if depth > 16 {

@@ -159,7 +159,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	}
 	// 多类操作共享一帧，先排除混合请求，避免按分支顺序静默忽略其余操作。
 	count := 0
-	for _, present := range []bool{f.Package != nil, f.Process != nil, f.Service != nil, f.Power != nil, f.Directory != nil, f.Identity != nil, f.Share != nil, f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
+	for _, present := range []bool{f.Package != nil, f.Process != nil, f.Service != nil, f.Power != nil, f.Directory != nil, f.Identity != nil, f.Share != nil, f.Remote != nil, f.Initialization != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
 		if present {
 			count++
 		}
@@ -184,6 +184,8 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 		return f, len(f.Share.Owner) == 64 && f.Share.Query.Valid() && (f.Share.Query.Version == "" || filepath.IsAbs(f.Share.Private) && filepath.Clean(f.Share.Private) == f.Share.Private)
 	case f.Remote != nil:
 		return f, len(f.Remote.Owner) == 64 && f.Remote.Query.Valid()
+	case f.Initialization != nil:
+		return f, len(f.Initialization.Owner) == 64 && f.Initialization.Change.Valid()
 	case f.Replacement != nil:
 		return f, len(f.Replacement.Owner) == 64 && f.Replacement.Change.Valid()
 	case f.Dataset != nil:
@@ -263,6 +265,8 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 		}, shares.Result{Code: "unavailable"}, shares.Result{Code: "unknown"})
 	} else if d := frame.Remote; d != nil {
 		result = remoteManager.Apply(ctx, d.Owner, d.Query)
+	} else if d := frame.Initialization; d != nil {
+		result = runDevice(ctx, diskSlot, func() disks.InitReport { return d.apply(ctx, zfs.Initialize) }, disks.InitReport{Code: "unavailable"}, disks.InitReport{Code: "unknown"})
 	} else if d := frame.Replacement; d != nil {
 		result = runDevice(ctx, diskSlot, func() zfs.ReplacementReport { return d.apply(ctx, zfs.Replace) }, zfs.ReplacementReport{Code: "unavailable"}, zfs.ReplacementReport{Code: "unknown"})
 	} else if d := frame.Dataset; d != nil {

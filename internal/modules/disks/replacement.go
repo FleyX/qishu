@@ -26,6 +26,10 @@ func ReplacementPath(d Disk) string {
 	if n.Kind != "disk" || n.Name != d.Name || len(n.Targets) != 0 || n.Mounts == nil || len(*n.Mounts) != 0 {
 		return ""
 	}
+	return stablePath(d)
+}
+
+func stablePath(d Disk) string {
 	f := os.DirFS("/")
 	base := "sys/block/" + d.Name + "/"
 	id := read(f, base+"device/wwid")
@@ -139,7 +143,8 @@ func absentOpticalDrive(fields []string, lstat func(string, *unix.Stat_t) error)
 }
 
 // 独占打开不能排除其他进程以普通方式持有裸盘。只比较块设备号，不读取句柄内容。
-func unclaimed(name string) bool {
+func unclaimed(name string) bool { return availableDevice(name, -1) }
+func availableDevice(name string, held int) bool {
 	var device unix.Stat_t
 	if unix.Lstat("/dev/"+name, &device) != nil || device.Mode&unix.S_IFMT != unix.S_IFBLK {
 		return false
@@ -150,6 +155,16 @@ func unclaimed(name string) bool {
 	}
 	for line := range strings.SplitSeq(string(tab), "\n") {
 		a := strings.Fields(strings.SplitN(line, "#", 2)[0])
+		if held >= 0 && len(a) > 0 {
+			for _, k := range []string{"UUID", "LABEL", "PARTUUID", "PARTLABEL"} {
+				if value, ok := strings.CutPrefix(a[0], k+"="); ok {
+					a[0] = "/dev/disk/by-" + strings.ToLower(k) + "/" + value
+				}
+			}
+			if !strings.HasPrefix(a[0], "/dev/") {
+				return false
+			}
+		}
 		if len(a) == 0 || !strings.HasPrefix(a[0], "/dev/") && !strings.HasPrefix(filepath.Clean(a[0]), "/dev/") {
 			continue
 		}
@@ -179,6 +194,9 @@ func unclaimed(name string) bool {
 			return false
 		}
 		for _, fd := range fds {
+			if p.Name() == strconv.Itoa(os.Getpid()) && fd.Name() == strconv.Itoa(held) {
+				continue
+			}
 			var st unix.Stat_t
 			e := unix.Stat(base+fd.Name(), &st)
 			if os.IsNotExist(e) {

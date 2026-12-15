@@ -1263,6 +1263,10 @@ export const i18n = createI18n({
       sourcePartial: "仅显示部分结果",
       eventOther: "其他事件",
       replacementRequest: "换盘请求",
+      initializeDisk: "初始化磁盘",
+      previewInitialization: "只读核对磁盘初始化范围",
+      initializationRequest: "磁盘初始化请求",
+      init_preview: "已生成逐盘预览",
       previewReplacement: "换盘预览",
       replacementEvidence: "换盘重建证据",
       recorded: "已记录",
@@ -1306,6 +1310,19 @@ export const i18n = createI18n({
       poolChecksum: "校验错误",
       poolUnlinked: "未关联",
       poolNoTree: "无法取得拓扑",
+      initRisk:
+        "整盘初始化将清除分区表和文件系统签名，可能导致数据永久丢失，不能保证安全擦除。预览和执行都可能唤醒磁盘。",
+      initName: "输入整盘名称 {name} 确认",
+      initPreview: "允许唤醒并只读核对初始化范围",
+      initConfirm: "允许唤醒并初始化整盘",
+      init_blank: "当前未检测到签名。请对照磁盘指纹和审计核实此前操作。",
+      init_complete: "已初始化，复查未检测到签名。",
+      init_unknown:
+        "结果未知，可能已部分清除。不要重试，请只读核对签名、指纹和安全审计。",
+      init_blocked:
+        "无法排除系统用途、占用或未知签名。请在主机核对设备和依赖。",
+      init_changed: "确认失效，请重新核对磁盘。",
+      init_unavailable: "初始化服务不可用，请检查 Helper。",
       diskHint: "只读清单 · 容量仅列整盘，挂载编号来自当前系统视图。",
       diskEmpty: "未发现支持的物理磁盘",
       diskPartial: "部分数据无法核实，关系可能不完整。请刷新重试。",
@@ -3088,6 +3105,10 @@ export const i18n = createI18n({
       sourcePartial: "Partial results",
       eventOther: "Other event",
       replacementRequest: "Disk replacement request",
+      initializeDisk: "Initialize disk",
+      previewInitialization: "Inspect disk initialization scope",
+      initializationRequest: "Disk initialization request",
+      init_preview: "Disk preview generated",
       previewReplacement: "Preview disk replacement",
       replacementEvidence: "Replacement resilver evidence",
       recorded: "Recorded",
@@ -3142,6 +3163,21 @@ export const i18n = createI18n({
       poolChecksum: "Checksum errors",
       poolUnlinked: "Unlinked",
       poolNoTree: "Topology unavailable",
+      initRisk:
+        "Whole-disk initialization removes partition tables and filesystem signatures. Data may be permanently lost. Secure erasure is not guaranteed. Preview and execution may wake disks.",
+      initName: "Enter the whole disk name {name} to confirm",
+      initPreview: "Allow wake and inspect initialization scope (read only)",
+      initConfirm: "Allow wake and initialize whole disk",
+      init_blank:
+        "No signatures detected now. Compare the fingerprint and audit history to check past operations.",
+      init_complete: "Initialized. No signatures detected on recheck.",
+      init_unknown:
+        "Result unknown. Some signatures may be gone. Do not retry. Inspect signatures, fingerprint and audit history read-only.",
+      init_blocked:
+        "System use, dependencies or unknown signatures could not be ruled out. Check the device on the host.",
+      init_changed:
+        "Confirmation expired or target changed. Inspect the disk again.",
+      init_unavailable: "Initialization unavailable. Check the Helper.",
       diskHint:
         "Read only · Capacity is shown for whole disks. Mount IDs reflect the current system view.",
       diskEmpty: "No supported physical disks found",

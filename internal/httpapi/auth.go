@@ -228,6 +228,19 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			ok("status", "ok")
 			return
+		case r.URL.Path == "/api/disks/initialize":
+			var q auth.InitializationRequest
+			if r.URL.RawQuery != "" || !credentials(r, &q) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.Initialize(ctx, token, source, q)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
+			return
 		case r.URL.Path == "/api/zfs/replace":
 			var q auth.ReplacementRequest
 			if r.URL.RawQuery != "" || !credentials(r, &q) {
@@ -1035,6 +1048,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/zfs/monitor", handler)
 	r.Get("/api/zfs/pools", handler)
 	r.Post("/api/disks/check", handler)
+	r.Post("/api/disks/initialize", handler)
 	r.Post("/api/zfs/replace", handler)
 	r.Post("/api/zfs/properties", handler)
 	r.Post("/api/power", handler)

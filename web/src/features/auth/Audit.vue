@@ -11,6 +11,13 @@ type Events =
   paths["/api/audit"]["get"]["responses"][200]["content"]["application/json"]["data"];
 const { t, locale, te } = useI18n();
 function resultText(row: Events[number]) {
+  if (
+    row.action === "initializeDisk" ||
+    row.action === "previewInitialization"
+  ) {
+    const key = "init_" + row.result;
+    if (te(key)) return t(key);
+  }
   if (row.action === "replaceDisk" || row.action === "previewReplacement") {
     const key = "replacementAudit_" + row.result;
     if (te(key)) return t(key);

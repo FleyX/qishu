@@ -116,23 +116,24 @@ func Directories(ctx context.Context, f directories.Frame) directories.Result {
 }
 
 type taskFrame struct {
-	Package     *packages.Frame     `json:"package,omitempty"`
-	Share       *shareFrame         `json:"share,omitempty"`
-	Directory   *directories.Frame  `json:"directory,omitempty"`
-	Process     *processes.Frame    `json:"process,omitempty"`
-	Service     *services.Frame     `json:"service,omitempty"`
-	Power       *power.Frame        `json:"power,omitempty"`
-	Identity    *identities.Frame   `json:"identity,omitempty"`
-	Remote      *remoteFrame        `json:"remote,omitempty"`
-	Replacement *replacementFrame   `json:"replacement,omitempty"`
-	Volume      *volumeFrame        `json:"volume,omitempty"`
-	Dataset     *datasetFrame       `json:"dataset,omitempty"`
-	Restore     *zfs.RestoreFrame   `json:"restore,omitempty"`
-	Snapshot    *zfs.SnapshotFrame  `json:"snapshot,omitempty"`
-	Delete      *zfs.DeleteFrame    `json:"delete,omitempty"`
-	Mount       *disks.MountRequest `json:"mount,omitempty"`
-	Request     *tasks.Request      `json:"request"`
-	Deadline    time.Time           `json:"deadline"`
+	Package        *packages.Frame      `json:"package,omitempty"`
+	Share          *shareFrame          `json:"share,omitempty"`
+	Directory      *directories.Frame   `json:"directory,omitempty"`
+	Process        *processes.Frame     `json:"process,omitempty"`
+	Service        *services.Frame      `json:"service,omitempty"`
+	Power          *power.Frame         `json:"power,omitempty"`
+	Identity       *identities.Frame    `json:"identity,omitempty"`
+	Remote         *remoteFrame         `json:"remote,omitempty"`
+	Initialization *initializationFrame `json:"initialization,omitempty"`
+	Replacement    *replacementFrame    `json:"replacement,omitempty"`
+	Volume         *volumeFrame         `json:"volume,omitempty"`
+	Dataset        *datasetFrame        `json:"dataset,omitempty"`
+	Restore        *zfs.RestoreFrame    `json:"restore,omitempty"`
+	Snapshot       *zfs.SnapshotFrame   `json:"snapshot,omitempty"`
+	Delete         *zfs.DeleteFrame     `json:"delete,omitempty"`
+	Mount          *disks.MountRequest  `json:"mount,omitempty"`
+	Request        *tasks.Request       `json:"request"`
+	Deadline       time.Time            `json:"deadline"`
 }
 
 func Task(ctx context.Context, q tasks.Request) tasks.Result {
