@@ -1445,6 +1445,23 @@ export const i18n = createI18n({
       poolCreationRequest: "建池请求",
       previewPoolCreation: "预览建池",
       pool_preview: "已生成建池预览",
+      compatibility: "池特性兼容性",
+      profile_off: "off · 启用本机支持的特性，旧系统可能无法导入",
+      profile_legacy: "legacy · 不启用特性标志，限制新功能",
+      inspectFeatures: "允许唤醒并只读核对池特性",
+      previewUpgrade: "允许唤醒并预览特性升级",
+      upgradePool: "允许唤醒并永久升级池特性",
+      feature_active: "本机支持 · 使用中",
+      feature_enabled: "本机支持 · 已启用",
+      feature_disabled: "本机支持 · 未启用",
+      feature_unsupported: "本机不支持",
+      featureNone: "无",
+      featureRisk:
+        "将启用上列全部未启用特性，不可撤销。使用新特性后，旧系统可能只能只读导入或无法导入。请先独立备份，暂停其他管理操作。预览和执行均可能唤醒所有磁盘。",
+      featureLimit:
+        "仅当兼容性为 off、有未启用特性且本机支持全部特性时可预览。不会解除兼容限制。",
+      featuresUnknown:
+        "升级结果未知。请只读核对池 GUID、实际特性和审计记录，切勿重试。",
       poolNewName: "新池名称",
       poolRole: "设备用途",
       poolMembers: "选择整盘",
@@ -3480,6 +3497,24 @@ export const i18n = createI18n({
       poolCreationRequest: "Pool creation request",
       previewPoolCreation: "Preview pool creation",
       pool_preview: "Pool preview ready",
+      compatibility: "Pool feature compatibility",
+      profile_off:
+        "off · Enable supported features. Older systems may lose access",
+      profile_legacy: "legacy · No feature flags. New functionality is limited",
+      inspectFeatures: "Allow wake and inspect pool features",
+      previewUpgrade: "Allow wake and preview feature upgrade",
+      upgradePool: "Allow wake and permanently upgrade features",
+      feature_active: "Supported here · Active",
+      feature_enabled: "Supported here · Enabled",
+      feature_disabled: "Supported here · Disabled",
+      feature_unsupported: "Unsupported here",
+      featureNone: "None",
+      featureRisk:
+        "All disabled features above will be enabled permanently. After activation, older systems may require read-only import or fail to import. Back up independently and pause other management operations. Preview and confirmation may wake all disks.",
+      featureLimit:
+        "Preview requires compatibility off, disabled features and no unsupported features. Compatibility restrictions are preserved.",
+      featuresUnknown:
+        "Upgrade outcome unknown. Inspect the pool GUID, actual features and audit records. Do not retry.",
       poolNewName: "New pool name",
       poolRole: "Device role",
       poolMembers: "Select whole disks",

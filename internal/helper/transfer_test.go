@@ -10,7 +10,7 @@ import (
 )
 
 func TestTransferTicket(t *testing.T) {
-	for _, mode := range []string{"normal", "destroy"} {
+	for _, mode := range []string{"normal", "destroy", "upgrade"} {
 		t.Run(mode, func(t *testing.T) { testTransferTicket(t, mode) })
 	}
 }
@@ -35,6 +35,13 @@ func testTransferTicket(t *testing.T, mode string) {
 	for _, change := range []func(*transferFrame){
 		func(d *transferFrame) { d.Owner = "other" },
 		func(d *transferFrame) { d.Change.Mode = "temporary" },
+		func(d *transferFrame) {
+			if mode == "destroy" {
+				d.Change.Mode = "upgrade"
+			} else {
+				d.Change.Mode = "destroy"
+			}
+		},
 		func(d *transferFrame) { d.Change.Name = "sdb" },
 		func(d *transferFrame) { d.Change.ID = "2" },
 		func(d *transferFrame) {},
@@ -75,7 +82,7 @@ func TestTransferExpiresDuringReview(t *testing.T) {
 }
 
 func TestTransferRequiresChallenge(t *testing.T) {
-	for _, mode := range []string{"normal", "temporary", "readonly", "export", "destroy"} {
+	for _, mode := range []string{"normal", "temporary", "readonly", "export", "destroy", "upgrade"} {
 		f := taskFrame{Transfer: &transferFrame{Change: zfs.Transfer{Mode: mode}}}
 		if f.needsPoolApproval() {
 			t.Fatal("preview", mode)

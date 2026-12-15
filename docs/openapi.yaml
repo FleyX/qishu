@@ -653,9 +653,9 @@ paths:
               type: object
               required: [mode, allowWake]
               properties:
-                mode: { type: string, enum: [scan, normal, readonly, temporary, export, destroy] }
-                password: { type: string, writeOnly: true }
+                mode: { type: string, enum: [scan, normal, readonly, temporary, export, destroy, features, upgrade] }
                 confirmName: { type: string }
+                password: { type: string, writeOnly: true }
                 name: { type: string }
                 id: { type: string }
                 allowWake: { type: boolean }
@@ -663,7 +663,7 @@ paths:
                 ticket: { type: string }
       responses:
         '200':
-          description: 存储池扫描、预览及导入、导出或销毁结果
+          description: 存储池扫描、预览、导入、导出、销毁及特性检查和升级结果
           content:
             application/json:
               schema:
@@ -676,6 +676,16 @@ paths:
                     properties:
                       code: { type: string, enum: [preview, scanned, mounted, tasks, shared, busy, complete, unknown, blocked, changed, unavailable] }
                       ticket: { type: string }
+                      features:
+                        type: object
+                        required: [id, compatibility, states, eligible]
+                        properties:
+                          id: { type: string }
+                          compatibility: { type: string }
+                          eligible: { type: boolean }
+                          states:
+                            type: object
+                            additionalProperties: { type: string, enum: [active, enabled, disabled, unsupported] }
                       scope:
                         type: object
                         required: [size, allocated, datasets, snapshots]
@@ -765,6 +775,7 @@ paths:
                   required: [name, groups, allowWake]
                   properties:
                     name: { type: string }
+                    compatibility: { type: string, enum: [off, legacy] }
                     mode: { type: string, enum: [inspect, check, add, convert, extend] }
                     poolID: { type: string }
                     vdev: { type: string }

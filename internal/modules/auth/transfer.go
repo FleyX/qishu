@@ -39,11 +39,22 @@ func (s *Service) TransferPool(ctx context.Context, token, source string, m Tran
 		e.action = "transferPool"
 	}
 	e.target = q.Mode + " " + q.Name + " " + q.ID
+	if q.Mode == "features" {
+		e.action = "inspectFeatures"
+	}
+	if q.Mode == "upgrade" {
+		e.action = "previewUpgrade"
+	}
+	if q.Mode == "upgrade" && q.Confirmed {
+		e.action = "upgradePool"
+	}
 	if q.Mode == "destroy" {
 		e.action = "previewPoolDestroy"
 	}
 	if q.Mode == "destroy" && q.Confirmed {
 		e.action = "destroyPool"
+	}
+	if (q.Mode == "upgrade" || q.Mode == "destroy") && q.Confirmed {
 		if m.ConfirmName != q.Name || m.Password == "" {
 			return out, Confirmation
 		}

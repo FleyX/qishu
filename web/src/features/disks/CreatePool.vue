@@ -33,6 +33,7 @@ const kinds = [
   "spare",
 ];
 const disks = computed(() => poolDisks(props.items));
+const compatibility = ref<"off" | "legacy">("off");
 const name = ref(""),
   groups = ref<{ kind: Group["kind"]; ids: string[] }[]>([
     { kind: "single", ids: [] },
@@ -73,6 +74,7 @@ async function act(confirmed: boolean) {
   const change = preview.value ?? {
     name: name.value,
     groups: draft.value,
+    compatibility: compatibility.value,
     allowWake: true,
   };
   const body: Body = {
@@ -128,6 +130,9 @@ async function act(confirmed: boolean) {
         {{ preview.name }} ·
         {{ t("poolEstimate", { size: capacity(report.capacity) }) }}
       </h3>
+      <p>
+        {{ t("compatibility") }} · {{ t("profile_" + preview.compatibility) }}
+      </p>
       <p>{{ t("poolEstimateHint") }}</p>
       <strong :class="{ danger: !report.tolerance }">{{
         report.tolerance
@@ -166,6 +171,15 @@ async function act(confirmed: boolean) {
       <label
         >{{ t("poolNewName") }}<ElInput v-model="name" maxlength="63"
       /></label>
+      <label
+        >{{ t("compatibility")
+        }}<ElSelect v-model="compatibility" :aria-label="t('compatibility')"
+          ><ElOption
+            v-for="v in ['off', 'legacy']"
+            :key="v"
+            :value="v"
+            :label="t('profile_' + v)" /></ElSelect
+      ></label>
       <fieldset v-for="(g, i) in groups" :key="i">
         <legend>{{ t("poolGroup", { index: i + 1 }) }}</legend>
         <ElSelect v-model="g.kind" :aria-label="t('poolRole')"

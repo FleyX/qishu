@@ -18,7 +18,16 @@ function resultText(row: Events[number]) {
       if (te(prefix + row.result)) return t(prefix + row.result);
   }
   if (
-    ["scanPools", "transferPool", "previewTransfer"].includes(row.action) &&
+    [
+      "inspectFeatures",
+      "previewPoolDestroy",
+      "destroyPool",
+      "previewUpgrade",
+      "upgradePool",
+      "scanPools",
+      "transferPool",
+      "previewTransfer",
+    ].includes(row.action) &&
     te("transfer_" + row.result)
   )
     return t("transfer_" + row.result);

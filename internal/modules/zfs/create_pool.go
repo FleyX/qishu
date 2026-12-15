@@ -19,15 +19,16 @@ type PoolGroup struct {
 	Members []PoolDisk `json:"members"`
 }
 type PoolCreation struct {
-	Mode      string      `json:"mode,omitempty"`
-	PoolID    string      `json:"poolID,omitempty"`
-	Vdev      string      `json:"vdev,omitempty"`
-	Check     string      `json:"check,omitempty"`
-	Name      string      `json:"name"`
-	Groups    []PoolGroup `json:"groups"`
-	AllowWake bool        `json:"allowWake"`
-	Confirmed bool        `json:"confirmed"`
-	Ticket    string      `json:"ticket"`
+	Compatibility string      `json:"compatibility,omitempty"`
+	Mode          string      `json:"mode,omitempty"`
+	PoolID        string      `json:"poolID,omitempty"`
+	Vdev          string      `json:"vdev,omitempty"`
+	Check         string      `json:"check,omitempty"`
+	Name          string      `json:"name"`
+	Groups        []PoolGroup `json:"groups"`
+	AllowWake     bool        `json:"allowWake"`
+	Confirmed     bool        `json:"confirmed"`
+	Ticket        string      `json:"ticket"`
 }
 type CreationReport struct {
 	PoolID    string           `json:"poolID,omitempty"`
@@ -45,6 +46,9 @@ var reservedPool = regexp.MustCompile("^(mirror|raidz|draid|spare|log|cache|spec
 var minimum = map[string]int{"single": 1, "stripe": 2, "mirror": 2, "raidz1": 2, "raidz2": 3, "raidz3": 4, "log": 1, "cache": 1, "spare": 1}
 
 func (q PoolCreation) Valid() bool {
+	if q.Compatibility != "" && (q.Mode != "" || q.Compatibility != "off" && q.Compatibility != "legacy") {
+		return false
+	}
 	if q.Mode == "inspect" || q.Mode == "check" {
 		return q.AllowWake && !q.Confirmed && q.Ticket == "" && len(q.Groups) == 0 && poolName.MatchString(q.Name) && len(q.Name) <= 63 && q.Vdev == "" && (q.Mode == "inspect" && q.PoolID == "" && q.Check == "" || q.Mode == "check" && guid(q.PoolID) && validCheck(q.Check))
 	}
@@ -103,6 +107,9 @@ func (q PoolCreation) Valid() bool {
 
 func (q PoolCreation) Intent() string {
 	s := q.Name
+	if q.Compatibility != "" {
+		s += " compatibility=" + q.Compatibility
+	}
 	if q.Mode != "" {
 		s += " " + q.Mode + " " + q.PoolID + " " + q.Vdev
 	}
@@ -122,6 +129,13 @@ type poolCandidate struct {
 
 func (q PoolCreation) plan(c map[string]poolCandidate) ([]string, CreationReport) {
 	args := []string{"-m", "none", q.Name}
+	if q.Compatibility != "" {
+		args = append([]string{"-o", "compatibility=" + q.Compatibility}, args...)
+	}
+	return q.vdevPlan(c, args)
+}
+
+func (q PoolCreation) vdevPlan(c map[string]poolCandidate, args []string) ([]string, CreationReport) {
 	r := CreationReport{Code: "preview"}
 	for _, g := range q.Groups {
 		if g.Kind != "stripe" && g.Kind != "single" {
@@ -199,12 +213,24 @@ func CreatePool(ctx context.Context, q PoolCreation, approve func(context.Contex
 		return unknown
 	}
 	status, e := invoke(ctx, poolTool, "status", "-j", "-p", q.Name)
-	if e != nil || !q.matches(status, c, resolver(ctx, disks.New("native"), os.Readlink)) {
+	pool := createdPool(status)
+	if e != nil || !q.matches(pool, c, resolver(ctx, disks.New("native"), os.Readlink)) {
 		return unknown
 	}
 	for _, v := range c {
 		if !disks.SamePoolDisk(v.Disk, v.Path) {
 			return unknown
+		}
+	}
+	if q.Compatibility != "" {
+		f := readFeatures(ctx, q.Name)
+		if f == nil || f.Compatibility != q.Compatibility || pool.GUID != f.ID {
+			return unknown
+		}
+		for _, state := range f.States {
+			if state == "unsupported" || (state == "disabled") != (q.Compatibility == "legacy") {
+				return unknown
+			}
 		}
 	}
 	return CreationReport{Code: "complete"}
@@ -218,17 +244,20 @@ func children(raw json.RawMessage) []record {
 	return out
 }
 
-// 分组、校验级别和每个叶子的稳定路径均应匹配，不能仅按池名或成员总数报成功。
-func (q PoolCreation) matches(raw []byte, c map[string]poolCandidate, resolve func(string) string) bool {
+func createdPool(raw []byte) record {
 	var doc struct{ Pools json.RawMessage }
 	if json.Unmarshal(raw, &doc) != nil {
-		return false
+		return record{}
 	}
 	pools := children(doc.Pools)
 	if len(pools) != 1 {
-		return false
+		return record{}
 	}
-	p := pools[0]
+	return pools[0]
+}
+
+// 分组、校验级别和每个叶子的稳定路径均应匹配，不能仅按池名或成员总数报成功。
+func (q PoolCreation) matches(p record, c map[string]poolCandidate, resolve func(string) string) bool {
 	roots := children(p.Vdevs)
 	if p.Name != q.Name || p.State != "ONLINE" || !guid(p.GUID) || p.Special != nil || p.Dedup != nil || len(roots) != 1 {
 		return false

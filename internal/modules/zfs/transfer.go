@@ -29,20 +29,24 @@ type TransferPool struct {
 	Cache      string   `json:"cache,omitempty"`
 }
 type TransferReport struct {
-	Scope  *DestroyScope  `json:"scope,omitempty"`
-	Code   string         `json:"code"`
-	Ticket string         `json:"ticket,omitempty"`
-	Pools  []TransferPool `json:"pools,omitempty"`
+	Features *PoolFeatures  `json:"features,omitempty"`
+	Scope    *DestroyScope  `json:"scope,omitempty"`
+	Code     string         `json:"code"`
+	Ticket   string         `json:"ticket,omitempty"`
+	Pools    []TransferPool `json:"pools,omitempty"`
 }
 
 func (q Transfer) Valid() bool {
 	if !q.AllowWake {
 		return false
 	}
+	if q.Mode == "features" {
+		return poolName.MatchString(q.Name) && len(q.Name) <= 255 && q.ID == "" && !q.Confirmed && q.Ticket == ""
+	}
 	if q.Mode == "scan" {
 		return q.Name == "" && q.ID == "" && !q.Confirmed && q.Ticket == ""
 	}
-	return slices.Contains([]string{"normal", "readonly", "temporary", "export", "destroy"}, q.Mode) && poolName.MatchString(q.Name) && len(q.Name) <= 255 && guid(q.ID) && (q.Confirmed && version.MatchString(q.Ticket) || !q.Confirmed && q.Ticket == "")
+	return slices.Contains([]string{"normal", "readonly", "temporary", "export", "destroy", "upgrade"}, q.Mode) && poolName.MatchString(q.Name) && len(q.Name) <= 255 && guid(q.ID) && (q.Confirmed && version.MatchString(q.Ticket) || !q.Confirmed && q.Ticket == "")
 }
 
 var groupName = regexp.MustCompile(`^(mirror|raidz[123])-[0-9]+$`)
@@ -242,7 +246,7 @@ func inspectTransfer(ctx context.Context, p TransferPool, inventory string) (tra
 }
 
 func (q Transfer) args(paths []string) []string {
-	if q.Mode == "export" || q.Mode == "destroy" {
+	if q.Mode == "upgrade" || q.Mode == "export" || q.Mode == "destroy" {
 		return []string{q.Mode, q.Name}
 	}
 	args := []string{"import", "-N"}
@@ -273,6 +277,13 @@ func TransferPoolState(ctx context.Context, q Transfer, approve func(context.Con
 	if !q.Valid() {
 		return TransferReport{Code: "blocked"}
 	}
+	if q.Mode == "features" {
+		f := readFeatures(ctx, q.Name)
+		if f == nil {
+			return TransferReport{Code: "unavailable"}
+		}
+		return TransferReport{Code: "scanned", Features: f}
+	}
 	pools, inv := transferScan(ctx)
 	if inv == "" {
 		return TransferReport{Code: "unavailable"}
@@ -287,9 +298,10 @@ func TransferPoolState(ctx context.Context, q Transfer, approve func(context.Con
 		}
 		return TransferReport{Code: "scanned", Pools: pools}
 	}
+	upgrade := q.Mode == "upgrade"
 	destroying := q.Mode == "destroy"
-	removing := q.Mode == "export" || destroying
-	p, ok := selectTransfer(pools, q, removing)
+	active := q.Mode == "export" || destroying || upgrade
+	p, ok := selectTransfer(pools, q, active)
 	if !ok {
 		return TransferReport{Code: "changed"}
 	}
@@ -322,9 +334,16 @@ func TransferPoolState(ctx context.Context, q Transfer, approve func(context.Con
 	if code != "" {
 		return TransferReport{Code: code}
 	}
-	revision := fingerprint([]string{q.Mode, before.revision, deps})
+	var features *PoolFeatures
+	if upgrade {
+		features = readFeatures(ctx, q.Name)
+		if p.Readonly != "off" || features == nil || features.ID != p.ID || !features.Eligible {
+			return TransferReport{Code: "blocked"}
+		}
+	}
+	revision := fingerprint([]any{q.Mode, before.revision, deps, features})
 	if !q.Confirmed {
-		return TransferReport{Code: "preview", Scope: scope, Ticket: revision, Pools: []TransferPool{p}}
+		return TransferReport{Code: "preview", Features: features, Scope: scope, Ticket: revision, Pools: []TransferPool{p}}
 	}
 	if q.Ticket != revision || ctx.Err() != nil {
 		return TransferReport{Code: "changed"}
@@ -332,33 +351,44 @@ func TransferPoolState(ctx context.Context, q Transfer, approve func(context.Con
 	// 完整探测和依赖查询都可能耗时，最后才向原连接请求核准。
 	if !transferAllowed(ctx, approve, before.revision, deps, func() (transferProof, string) {
 		latest, inventory := transferScan(ctx)
-		target, ok := selectTransfer(latest, q, removing)
+		target, ok := selectTransfer(latest, q, active)
 		if !ok || inventory != inv {
 			return transferProof{}, "changed"
 		}
 		return inspectTransfer(ctx, target, inventory)
 	}, dependencies, func() bool {
-		// 名称操作须再次排除同名替换，销毁还要核对目标的全部成员。
-		if destroying {
+		// 名称操作须再次排除同名替换，销毁与升级还要核对目标的全部成员。
+		if destroying || upgrade {
 			t, e := readTopology(ctx, p.Name)
 			if e != nil || t.pool.GUID != p.ID || t.identity() != before.topology || !simpleData(t.pool) || t.pool.State != "ONLINE" || !transferIdle(t.pool, p.Readonly) {
 				return false
 			}
 		}
+		if upgrade && fingerprint(readFeatures(ctx, q.Name)) != fingerprint(features) {
+			return false
+		}
 		latest := p
-		return !removing || propertiesForTransfer(ctx, &latest) && latest.Readonly == p.Readonly && latest.Cache == p.Cache
+		return !active || propertiesForTransfer(ctx, &latest) && latest.Readonly == p.Readonly && latest.Cache == p.Cache
 	}) {
 		return TransferReport{Code: "changed"}
 	}
 	unknown := TransferReport{Code: "unknown"}
-	if _, e := invoke(ctx, poolTool, q.args(before.paths)...); e != nil {
+	_, writeErr := invoke(ctx, poolTool, q.args(before.paths)...)
+	if upgrade {
+		after := readFeatures(ctx, q.Name)
+		if writeErr != nil || !features.upgraded(after) || ctx.Err() != nil {
+			return unknown
+		}
+		return TransferReport{Code: "complete", Features: after}
+	}
+	if writeErr != nil {
 		return unknown
 	}
 	pools, inv = transferScan(ctx)
 	if destroying {
 		return destroyResult(ctx, q, pools, inv, before, func(path string) (string, error) { return deleteCommand(ctx, "/usr/sbin/zdb", "", "-l", path) })
 	}
-	after, ok := selectTransfer(pools, q, !removing)
+	after, ok := selectTransfer(pools, q, !active)
 	if !ok || inv == "" {
 		return unknown
 	}
@@ -366,10 +396,10 @@ func TransferPoolState(ctx context.Context, q Transfer, approve func(context.Con
 	if code != "" || !slices.Equal(before.paths, actual.paths) || !slices.Equal(before.instances, actual.instances) {
 		return unknown
 	}
-	if !removing && ((after.Readonly == "on") != (q.Mode == "readonly") || q.Mode != "normal" && after.Cache != "none" || q.Mode == "normal" && after.Cache != "-") {
+	if !active && ((after.Readonly == "on") != (q.Mode == "readonly") || q.Mode != "normal" && after.Cache != "none" || q.Mode == "normal" && after.Cache != "-") {
 		return unknown
 	}
-	if !removing {
+	if !active {
 		_, after.Dependency = transferDependencies(ctx, after)
 		if after.Dependency == "blocked" || ctx.Err() != nil {
 			return TransferReport{Code: "unknown", Pools: []TransferPool{after}}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import Features from "./Features.vue";
 import Transfer from "./Transfer.vue";
 import Monitoring from "./Monitoring.vue";
 import Scrub from "./Scrub.vue";
@@ -73,6 +74,7 @@ const failure = computed(() => {
           :admin="admin"
           @refresh="refetch()"
         />
+        <Features v-if="admin && data.mode === 'native'" :name="pool.name" />
         <Replacement
           v-if="admin && data.mode === 'native'"
           :pool="pool"

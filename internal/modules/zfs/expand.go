@@ -137,7 +137,10 @@ func expansionResult(r CreationReport, check string, online bool) string {
 }
 
 func (q PoolCreation) expansionPlan(r *CreationReport, c map[string]poolCandidate) []string {
-	args, estimate := q.plan(c)
+	if q.Compatibility != "" {
+		return nil
+	}
+	args, estimate := q.vdevPlan(c, []string{"add", q.Name})
 	if args == nil {
 		return nil
 	}
@@ -155,7 +158,6 @@ func (q PoolCreation) expansionPlan(r *CreationReport, c map[string]poolCandidat
 			}
 		}
 		next = append(next, ExpansionGroup{Kind: g.Kind, Members: names})
-		args = append([]string{"add"}, args[2:]...)
 		r.Capacity = estimate.Capacity
 		r.Tolerance = estimate.Tolerance
 	} else {

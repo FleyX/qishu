@@ -42,7 +42,7 @@ it.each([0, 401, 403])(
       expect(fetch).not.toHaveBeenCalled();
       await page.find("input").setValue("tank");
       page
-        .findAllComponents(ElSelect)[1]
+        .findAllComponents(ElSelect)[2]
         .vm.$emit("update:modelValue", [target]);
       await flushPromises();
       await page.findAll("button").at(-1)!.trigger("click");
@@ -60,6 +60,7 @@ it.each([0, 401, 403])(
       expect(page.emitted("refresh")).toBeUndefined();
       expect(JSON.parse(fetch.mock.calls[3][1].body).change).toEqual({
         name: "tank",
+        compatibility: "off",
         groups: [{ kind: "single", members: [{ name: "sda", target }] }],
         allowWake: true,
         confirmed: true,

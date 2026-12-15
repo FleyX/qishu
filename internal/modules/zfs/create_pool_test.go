@@ -75,7 +75,7 @@ func TestPoolMemberEvidence(t *testing.T) {
 	q := PoolCreation{Name: "tank", Groups: []PoolGroup{{"single", []PoolDisk{{"sda", fingerprint("sda")}}}}}
 	c := map[string]poolCandidate{"sda": {Path: "/dev/disk/by-id/wwn-a"}}
 	matches := func(raw string) bool {
-		return q.matches([]byte(raw), c, func(s string) string {
+		return q.matches(createdPool([]byte(raw)), c, func(s string) string {
 			if s == "wwn-a-part1" {
 				return "sda"
 			}

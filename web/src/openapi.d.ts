@@ -978,9 +978,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        mode: "scan" | "normal" | "readonly" | "temporary" | "export" | "destroy";
-                        password?: string;
+                        mode: "scan" | "normal" | "readonly" | "temporary" | "export" | "destroy" | "features" | "upgrade";
                         confirmName?: string;
+                        password?: string;
                         name?: string;
                         id?: string;
                         allowWake: boolean;
@@ -990,7 +990,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description 存储池扫描、预览及导入、导出或销毁结果 */
+                /** @description 存储池扫描、预览、导入、导出、销毁及特性检查和升级结果 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1001,6 +1001,14 @@ export interface paths {
                                 /** @enum {string} */
                                 code: "preview" | "scanned" | "mounted" | "tasks" | "shared" | "busy" | "complete" | "unknown" | "blocked" | "changed" | "unavailable";
                                 ticket?: string;
+                                features?: {
+                                    id: string;
+                                    compatibility: string;
+                                    eligible: boolean;
+                                    states: {
+                                        [key: string]: "active" | "enabled" | "disabled" | "unsupported";
+                                    };
+                                };
                                 scope?: {
                                     size: string;
                                     allocated: string;
@@ -1147,6 +1155,8 @@ export interface paths {
                         password?: string;
                         change: {
                             name: string;
+                            /** @enum {string} */
+                            compatibility?: "off" | "legacy";
                             /** @enum {string} */
                             mode?: "inspect" | "check" | "add" | "convert" | "extend";
                             poolID?: string;

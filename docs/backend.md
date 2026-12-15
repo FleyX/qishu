@@ -1003,3 +1003,27 @@ create、load、unload、change 首次请求仅预览。确认时原样带回 ch
 尚未实测物理休眠和热拔插、整机断电、写入中途故障、真实重建错误、同一秒内多轮扫描及并发外部改池。未验收换大盘、RAIDZ 扩宽及 ZFS-009 其他票据。
 
 make check 最终连续两轮通过，含前端 192 项。Helper、认证、磁盘、ZFS 和 HTTP 定向竞态通过。首次全量检查中既有 TestMessageChannels 的企业微信、飞书和 Telegram 合成测试返回 unavailable，单独连续两轮及随后全量复跑通过，原因未定。构建仍有前端分块大小警告。
+
+## ZFS-009 池特性兼容管理
+
+建池 change.compatibility 可选 off 或 legacy，旧请求省略时沿用原生默认。扩容的 inspect、check、add、convert、extend 均拒绝指定兼容性配置。建池指定值进入审计意图、建池票据、预演和创建参数。建池后按原生状态中的池 GUID 再读取兼容性和特性，off 要求全部启用或使用中，legacy 要求全部禁用。证据不符返回 unknown。
+
+仅 native 面板管理员按需调用 POST /api/zfs/transfer，每次均传 allowWake=true。模式如下。
+
+- features 携带 name，只读返回 scanned 和 features。id 为十进制 GUID，compatibility 为当前属性，states 以特性名为键，由本机 zpool get all 的 feature@ 和 unsupported@ 行区分 active、enabled、disabled、unsupported。只接受明确的 version=-。版本缺失、数字或未知值、没有可核对的特性、重复属性或无法解析时返回 unavailable，升级后的复核同样要求版本证据。eligible 仅表示特性条件允许继续预览，不保证设备与依赖核验通过。
+- upgrade 携带 name 和 id。只允许可写、在线、兼容性 off、有未启用特性且无不支持特性的池。保留自定义和 legacy 限制，不做旧数字版本迁移。沿用导出对健康数据 VDEV、稳定成员路径及业务依赖的限制。preview 返回目标池、成员、特性及两分钟单次票据。确认另传 confirmed=true、ticket、confirmName 和 password。Helper 共用设备执行槽和最终核准握手，核准后再次读取目标池拓扑、GUID、读写状态、兼容属性和特性，全部匹配才对目标池执行一次 zpool upgrade。命令返回后重新读取特性，只有命令成功、GUID 和兼容性一致、特性集合相同、全部已启用或使用中且原 active 未回退才返回 complete 与实际特性。详见[风险和恢复](security.md#zfs-009-池特性升级风险和恢复)。
+
+### 池特性验证
+
+基线 facd490，make check 通过（前端 193 项），认证、ZFS 和 Helper 的特性、升级、导入导出及建池核准定向竞态测试通过。使用合成原生输出、临时面板库和模拟接口。检查建池兼容参数及票据差异、无唤醒授权拒绝、旧版本及不支持特性阻断、GUID 替换、部分升级、回读缺项、错误密码、名称不符、降权、跨会话与模式修改、重放及确认握手。前端核对完成、证据不足、断线后清空凭据且不重发、legacy 不显示升级入口。Chromium 156，1280 × 720，以独立组件构建拦截全部请求，中文与英文各测深浅主题。键盘选择 legacy、只读检查、预览、确认、断线、加载、不可用、403 清空旧结果及页面横向溢出检查通过。
+
+整合基线 44ce1d0。按[联合脚本](../tests/joint/run.sh)在全新 Debian 13 容器制备 AMD64 镜像，另启无网络、无附加权限、无宿主目录及设备映射的临时容器。非 root 运行 QEMU TCG，来宾无网卡，仅 lo，系统盘使用快照，另有四块独立 WWN 的 256 MiB SCSI 虚拟盘。内核 6.12.121，OpenZFS 2.3.9。以本机 HTTPS、会话、同源和 CSRF 通过 Web 与 Helper 联验。启动时空虚拟软驱 fd0 报读错。
+
+- 通过建池预览及强确认分别创建 off 和 legacy 池，回读 GUID、兼容属性和 44 项特性，逐项与原生结果一致。off 均为 enabled 或 active，legacy 均为 disabled，后者升级预览返回 blocked，回读未变。
+- 来宾原生 zpool create -d 创建未启用特性的 off 池，面板独立预览、强确认升级，返回 complete。原 GUID 不变，全部 44 项变为 enabled 或 active，面板只读检查与原生状态一致。两次建池和升级的已消费票据重放均返回 changed。
+- zpool get -Hp -o property,value all 与单查 version 一致。特性池明确返回短横线，数字版本 28 的池虽然也列出 44 项 disabled 且兼容性为 off，面板检查仍返回 unavailable，直接预览升级返回 blocked，数字版本仍为 28。
+- 第二轮在升级预览后由来宾原生工具改为 legacy，确认返回 blocked，44 项特性不变。恢复 off 后旧票据返回 changed，重新预览后升级成功。核对 upgradePool 的 pending、blocked、changed 和 complete 审计，四个池最终均为 ONLINE，原生状态健康。
+
+整合后 make check 通过（前端 201 项），ZFS、鉴权与 Helper 的定向竞态测试通过，覆盖扩容参数隔离、销毁与升级票据互换、缺失及数字版本的前后核对。
+
+真实物理休眠、热拔插、写入中断、核准期间并发外部改池、响应丢失后审计与状态比对待验。浏览器使用合成接口，未直连来宾。
