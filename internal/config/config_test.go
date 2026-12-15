@@ -212,3 +212,23 @@ func TestTaskDays(t *testing.T) {
 		t.Fatal(c.TaskDays, err)
 	}
 }
+
+func TestNotificationTargets(t *testing.T) {
+	fixture(t, "{}")
+	const key = "QISHU_NOTIFICATION_TARGETS"
+	for _, raw := range []string{"localhost:443", "127.0.0.1:443", "[::1]:465", "169.254.169.254:443", "8.8.8.8:465", "10.0.0.1:0", "10.0.0.1:65536", "10.0.0.0/8:443", "[fd00::1%eth0]:465", "[::ffff:10.0.0.1]:443", "10.0.0.1:443,", "10.0.0.1:443,secret"} {
+		t.Setenv(key, raw)
+		if _, err := Load(); err == nil || strings.Contains(err.Error(), raw) {
+			t.Fatal(raw, err)
+		}
+	}
+	t.Setenv(key, "10.0.0.1:8443,[fd00::1]:2465")
+	c, err := Load()
+	if err != nil || len(c.NotificationTargets) != 2 || c.NotificationTargets[0].String() != "10.0.0.1:8443" || c.NotificationTargets[1].String() != "[fd00::1]:2465" {
+		t.Fatal(err)
+	}
+	fixture(t, `{"notificationTargets":["10.0.0.1:8443"]}`)
+	if _, err := Load(); err == nil {
+		t.Fatal("accepted deployment policy in settings")
+	}
+}

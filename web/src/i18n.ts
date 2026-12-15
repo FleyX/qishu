@@ -596,8 +596,8 @@ export const i18n = createI18n({
       channel_test: "定向试发",
       channel_result: "试发结果",
       channelHint:
-        "新实例默认停用。仅支持公网 HTTPS（443）和 SMTP 隐式 TLS（465）。配置仅写入，修改时请新建实例。",
-      channelHost: "SMTP 主机名",
+        "新实例默认停用。默认仅支持公网 HTTPS（443）和 SMTP 隐式 TLS（465）。内网 IP 和端口需由本机管理员在部署时授权。配置仅写入，修改时请新建实例。",
+      channelHost: "SMTP 主机（可带端口）",
       channelURL: "HTTPS 地址",
       channelToken: "Bearer 令牌（可选）",
       channelUser: "SMTP 用户名（可选）",
@@ -2269,8 +2269,8 @@ export const i18n = createI18n({
       channel_test: "Send test",
       channel_result: "Test result",
       channelHint:
-        "New instances start disabled. Public HTTPS (443) and implicit TLS SMTP (465) only. To change write-only settings, create a replacement.",
-      channelHost: "SMTP hostname",
+        "New instances start disabled. Only public HTTPS (443) and implicit TLS SMTP (465) are allowed by default. Private IP and port pairs require deployment approval. To change write-only settings, create a replacement.",
+      channelHost: "SMTP host (optional port)",
       channelURL: "HTTPS URL",
       channelToken: "Bearer token (optional)",
       channelUser: "SMTP username (optional)",

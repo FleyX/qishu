@@ -79,7 +79,7 @@ func New(db *sql.DB, c config.Config) *Service {
 	if days == 0 {
 		days = 90
 	}
-	return &Service{packages: newPackageJob(c.Mode), TaskArchive: tasks.Archive{DB: db, Days: c.TaskDays, Now: time.Now}, notificationDays: days, db: db, policy: c, now: time.Now, failures: make(map[string]failure)}
+	return &Service{sender: channelSender{targets: c.NotificationTargets}, packages: newPackageJob(c.Mode), TaskArchive: tasks.Archive{DB: db, Days: c.TaskDays, Now: time.Now}, notificationDays: days, db: db, policy: c, now: time.Now, failures: make(map[string]failure)}
 }
 
 func hash(password string) (string, error) {

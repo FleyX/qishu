@@ -105,8 +105,8 @@ func TestAlertReconcile(t *testing.T) {
 	defer server.Close()
 	roots := x509.NewCertPool()
 	roots.AddCert(server.Certificate())
-	sender := channelSender{roots: roots, timeout: time.Second, dial: func(ctx context.Context, network, address string) (net.Conn, error) {
-		if address != "example.com:443" {
+	sender := channelSender{lookup: publicLookup, roots: roots, timeout: time.Second, dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+		if address != "8.8.8.8:443" {
 			t.Fatal(address)
 		}
 		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
@@ -259,7 +259,7 @@ func TestAlertCrashBoundary(t *testing.T) {
 		r := New(s.db, config.Config{Mode: "native"})
 		r.now = s.now
 		r.TaskArchive.Now = s.now
-		r.sender = channelSender{timeout: time.Second, dial: func(context.Context, string, string) (net.Conn, error) { calls++; return nil, io.EOF }}
+		r.sender = channelSender{lookup: publicLookup, timeout: time.Second, dial: func(context.Context, string, string) (net.Conn, error) { calls++; return nil, io.EOF }}
 		if err := r.queueFailures(ctx); err != nil {
 			t.Fatal(err)
 		}

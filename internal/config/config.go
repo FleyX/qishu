@@ -7,21 +7,23 @@ import (
 	"net/netip"
 	"os"
 	"strconv"
+	"strings"
 	"syscall"
 )
 
 type Config struct {
-	NotificationDays int            `json:"-"`
-	TaskDays         int            `json:"-"`
-	HistoryLimit     int            `json:"historyLimit"`
-	IdleSeconds      int            `json:"idleSeconds"`
-	LifetimeSeconds  int            `json:"lifetimeSeconds"`
-	FailureLimit     int            `json:"failureLimit"`
-	TrustedNetworks  []netip.Prefix `json:"trustedNetworks"`
-	TrustedProxies   []netip.Prefix `json:"trustedProxies"`
-	Listen           string         `json:"listen"`
-	Mode             string         `json:"mode"`
-	DataDir          string         `json:"-"`
+	NotificationTargets []netip.AddrPort `json:"-"`
+	NotificationDays    int              `json:"-"`
+	TaskDays            int              `json:"-"`
+	HistoryLimit        int              `json:"historyLimit"`
+	IdleSeconds         int              `json:"idleSeconds"`
+	LifetimeSeconds     int              `json:"lifetimeSeconds"`
+	FailureLimit        int              `json:"failureLimit"`
+	TrustedNetworks     []netip.Prefix   `json:"trustedNetworks"`
+	TrustedProxies      []netip.Prefix   `json:"trustedProxies"`
+	Listen              string           `json:"listen"`
+	Mode                string           `json:"mode"`
+	DataDir             string           `json:"-"`
 }
 
 func Load() (Config, error) {
@@ -70,6 +72,16 @@ func loadFrom(uid, euid int, read func(string, int) ([]byte, error)) (Config, er
 		return Config{}, err
 	}
 
+	if raw := os.Getenv("QISHU_NOTIFICATION_TARGETS"); raw != "" {
+		for item := range strings.SplitSeq(raw, ",") {
+			target, err := netip.ParseAddrPort(item)
+			ip := target.Addr()
+			if err != nil || !ip.IsPrivate() || ip.Is4In6() || ip.Zone() != "" || target.Port() == 0 {
+				return Config{}, errors.New("QISHU_NOTIFICATION_TARGETS 须为逗号分隔的私网 IP 和非零端口组合")
+			}
+			c.NotificationTargets = append(c.NotificationTargets, target)
+		}
+	}
 	if raw := os.Getenv("QISHU_NOTIFICATION_DAYS"); raw != "" {
 		days, err := strconv.Atoi(raw)
 		if err != nil || days < 1 || days > 3650 {

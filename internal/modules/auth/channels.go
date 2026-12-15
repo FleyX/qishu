@@ -60,7 +60,7 @@ func (s *Service) ChangeChannel(ctx context.Context, token string, m ChannelChan
 	var row schema.Channel
 	switch m.Action {
 	case "create":
-		if m.ID != 0 || !m.valid() {
+		if m.ID != 0 || !s.sender.valid(m.ChannelConfig) {
 			return out, Invalid
 		}
 		cfg, _ := json.Marshal(m.ChannelConfig)
@@ -196,7 +196,7 @@ func (s *Service) sendChannel(ctx context.Context, row schema.Channel, summary s
 	out := ChannelResult{row.ID, "failed", "unavailable"}
 	if !s.nativeDelivery() {
 		out.Result = "suppressed"
-	} else if json.Unmarshal([]byte(row.Config), &cfg) == nil && cfg.Kind == row.Kind && cfg.valid() {
+	} else if json.Unmarshal([]byte(row.Config), &cfg) == nil && cfg.Kind == row.Kind && s.sender.valid(cfg) {
 		out.Reason = s.sender.send(ctx, cfg, summary)
 		if out.Reason == "" {
 			out.Result = "success"

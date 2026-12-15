@@ -16,6 +16,8 @@ import (
 	"net/smtp"
 	"net/textproto"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -29,14 +31,14 @@ type ChannelConfig struct {
 	Recipient string `json:"recipient"`
 }
 
-func (c ChannelConfig) valid() bool {
+func (s channelSender) valid(c ChannelConfig) bool {
 	if len(c.Endpoint) > 2048 || len(c.Secret) > 1024 || strings.ContainsAny(c.Username+c.Secret+c.Sender+c.Recipient+c.Endpoint, "\x00\r\n") {
 		return false
 	}
 	switch c.Kind {
 	case "webhook":
 		u, err := url.Parse(c.Endpoint)
-		return err == nil && u.Scheme == "https" && validHost(u.Hostname()) && (u.Port() == "" || u.Port() == "443") && u.User == nil && u.Fragment == "" && c.Username+c.Sender+c.Recipient == ""
+		return err == nil && u.Scheme == "https" && !strings.HasSuffix(u.Host, ":") && s.validTarget(u.Hostname(), u.Port(), 443) && u.User == nil && u.Fragment == "" && c.Username+c.Sender+c.Recipient == ""
 	case "smtp":
 		for _, v := range []string{c.Sender, c.Recipient} {
 			a, err := mail.ParseAddress(v)
@@ -44,14 +46,39 @@ func (c ChannelConfig) valid() bool {
 				return false
 			}
 		}
-		return validHost(c.Endpoint) && (c.Username == "") == (c.Secret == "")
+		host, port := smtpTarget(c.Endpoint)
+		return s.validTarget(host, port, 465) && (c.Username == "") == (c.Secret == "")
 	}
 	return false
 }
 
-func validHost(host string) bool {
+func smtpTarget(endpoint string) (string, string) {
+	// 保留原先未加方括号的纯 IPv6 主机写法。
+	if host, port, err := net.SplitHostPort(endpoint); err == nil && port != "" {
+		return host, port
+	}
+	return endpoint, ""
+}
+
+func (s channelSender) allowed(ip netip.Addr, port, standard uint16) bool {
+	return ip.Zone() == "" && ((port == standard && publicIP(ip)) || slices.Contains(s.targets, netip.AddrPortFrom(ip.Unmap(), port)))
+}
+
+func (s channelSender) validTarget(host, raw string, standard uint16) bool {
+	port := standard
+	if raw != "" {
+		n, err := strconv.ParseUint(raw, 10, 16)
+		if err != nil || n == 0 || strconv.Itoa(int(n)) != raw {
+			return false
+		}
+		port = uint16(n)
+	}
 	if ip, err := netip.ParseAddr(host); err == nil {
-		return ip.Zone() == "" && publicIP(ip)
+		return s.allowed(ip, port, standard)
+	}
+	// 创建时不解析域名，非默认端口至少需要一项部署授权。
+	if port != standard && !slices.ContainsFunc(s.targets, func(t netip.AddrPort) bool { return t.Port() == port }) {
+		return false
 	}
 	if len(host) > 253 || !strings.Contains(host, ".") {
 		return false
@@ -70,6 +97,8 @@ func validHost(host string) bool {
 }
 
 type channelSender struct {
+	targets []netip.AddrPort
+	lookup  func(context.Context, string, string) ([]netip.Addr, error)
 	dial    func(context.Context, string, string) (net.Conn, error)
 	roots   *x509.CertPool
 	timeout time.Duration
@@ -88,25 +117,35 @@ func publicIP(ip netip.Addr) bool {
 	return ip.Is4() || netip.MustParsePrefix("2000::/3").Contains(ip)
 }
 
-func dialPublic(ctx context.Context, network, address string) (net.Conn, error) {
+func (s channelSender) connect(ctx context.Context, network, address string, standard uint16) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
-	if err != nil || (port != "443" && port != "465") {
+	if err != nil {
 		return nil, Invalid
 	}
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || n == 0 {
+		return nil, Invalid
+	}
+	if s.lookup == nil {
+		s.lookup = net.DefaultResolver.LookupNetIP
+	}
+	if s.dial == nil {
+		s.dial = (&net.Dialer{}).DialContext
+	}
+	ips, err := s.lookup(ctx, "ip", host)
 	if err != nil {
 		return nil, err
 	}
 	// 所有解析结果都须通过检查，直接拨号数字地址以避免二次解析。
 	for _, ip := range ips {
-		if !publicIP(ip) {
+		if !s.allowed(ip, uint16(n), standard) {
 			return nil, Invalid
 		}
 	}
 	err = Invalid
 	for _, ip := range ips {
 		var conn net.Conn
-		conn, err = (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		conn, err = s.dial(ctx, network, net.JoinHostPort(ip.String(), port))
 		if err == nil {
 			return conn, nil
 		}
@@ -117,9 +156,6 @@ func dialPublic(ctx context.Context, network, address string) (net.Conn, error) 
 func (s channelSender) send(ctx context.Context, c ChannelConfig, summary string) string {
 	if s.timeout == 0 {
 		s.timeout = 5 * time.Second
-	}
-	if s.dial == nil {
-		s.dial = dialPublic
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
@@ -134,7 +170,9 @@ func (s channelSender) send(ctx context.Context, c ChannelConfig, summary string
 		if c.Secret != "" {
 			req.Header.Set("Authorization", "Bearer "+c.Secret)
 		}
-		tr := http.Transport{DialContext: s.dial, TLSClientConfig: &tls.Config{RootCAs: s.roots}, DisableKeepAlives: true, MaxResponseHeaderBytes: 16384}
+		tr := http.Transport{DialContext: func(_ context.Context, network, address string) (net.Conn, error) {
+			return s.connect(ctx, network, address, 443)
+		}, TLSClientConfig: &tls.Config{RootCAs: s.roots}, DisableKeepAlives: true, MaxResponseHeaderBytes: 16384}
 		// 单次 RoundTrip 不跟随重定向，也不使用环境代理。
 		res, e := tr.RoundTrip(req)
 		if e == nil {
@@ -171,7 +209,11 @@ type boundedConn struct {
 func (c boundedConn) Read(b []byte) (int, error) { return c.reader.Read(b) }
 
 func (s channelSender) email(ctx context.Context, c ChannelConfig, summary string) error {
-	raw, err := s.dial(ctx, "tcp", net.JoinHostPort(c.Endpoint, "465"))
+	host, port := smtpTarget(c.Endpoint)
+	if port == "" {
+		port = "465"
+	}
+	raw, err := s.connect(ctx, "tcp", net.JoinHostPort(host, port), 465)
 	if err != nil {
 		return err
 	}
@@ -182,14 +224,14 @@ func (s channelSender) email(ctx context.Context, c ChannelConfig, summary strin
 	if err = raw.SetDeadline(deadline); err != nil {
 		return err
 	}
-	conn := tls.Client(boundedConn{raw, io.LimitReader(raw, 128<<10)}, &tls.Config{ServerName: c.Endpoint, RootCAs: s.roots})
-	client, err := smtp.NewClient(conn, c.Endpoint)
+	conn := tls.Client(boundedConn{raw, io.LimitReader(raw, 128<<10)}, &tls.Config{ServerName: host, RootCAs: s.roots})
+	client, err := smtp.NewClient(conn, host)
 	if err != nil {
 		return err
 	}
 	defer client.Close()
 	if c.Username != "" {
-		if err = client.Auth(smtp.PlainAuth("", c.Username, c.Secret, c.Endpoint)); err != nil {
+		if err = client.Auth(smtp.PlainAuth("", c.Username, c.Secret, host)); err != nil {
 			return err
 		}
 	}

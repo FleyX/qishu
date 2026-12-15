@@ -57,7 +57,7 @@ owner 取 managed、external、unknown。active 和 boot 保留 systemd 状态�
 
 ## ALERT-002 外部通知渠道
 
-管理员在通知中心管理实例。GET /api/channels 只返回 id、kind 和 enabled。POST 沿用同源与 CSRF 校验。create 指定 kind，默认停用。webhook 填完整 HTTPS endpoint，可选 secret 作为 Bearer 令牌，向目标 POST 含 text 的 JSON。smtp 填主机名 endpoint、单个发件地址 sender 和收件地址 recipient，username 和 secret 同时提供时使用 TLS 内的 PLAIN 认证。修改配置时新建、试发、切换启停后删除旧实例。实例编号不复用。
+管理员在通知中心管理实例。GET /api/channels 只返回 id、kind 和 enabled。POST 沿用同源与 CSRF 校验。create 指定 kind，默认停用。webhook 填完整 HTTPS endpoint，可选 secret 作为 Bearer 令牌，向目标 POST 含 text 的 JSON。smtp 填主机或主机加端口 endpoint、单个发件地址 sender 和收件地址 recipient，username 和 secret 同时提供时使用 TLS 内的 PLAIN 认证。修改配置时新建、试发、切换启停后删除旧实例。实例编号不复用。
 
 enable、disable、delete 和 test 只传 action、id 和 confirmed=true。试发允许停用实例，固定内容为 Qishu test。收到 HTTP 2xx 或 SMTP 在 DATA 结束后确认接收才算 success，不保证最终进入邮箱。非 2xx 或 SMTP 否定回复为 failed/rejected，超时为 failed/timeout，其他失败为 failed/unavailable。协议结果在 HTTP 200 的 data 内，按 id 对应。GET /api/deliveries 以 instance 标识实例，试发附 test=true。服务中断或记录失败时可能已发出，请先核对记录与收件端再决定是否重试。
 
@@ -78,6 +78,16 @@ enable、disable、delete 和 test 只传 action、id 和 confirmed=true。试�
 两种角色均可 GET /api/tasks/history?timer=定时器名。返回目标服务最近 500 次可核实执行，按已知起止时间中的较晚者降序。id 为 systemd 执行 ID，start、end 为 Unix 毫秒，二者齐全且有序时相减得到耗时。exit 仅在正常退出且有证据时返回。result 为 success、failed、stopped、unknown。partial 表示数据源异常、记录不完整或超出展示范围。读取失败或不完整且保留期内没有可用摘要时返回 503。有可用摘要时返回 200 并标记 partial。只有完整读取且无记录时返回空列表。
 
 管理员 GET /api/tasks/logs?timer=定时器名&id=执行ID，返回最近 200 条脱敏输出，lines 包含 at（Unix 毫秒）和 text。state 为 available、missing 或 expired。只有先前查到输出、本次成功查询为空时才报告过期。两接口均在每次查询前后只读核验会话，不延长空闲期。参数错误返回 400，未登录或已撤权返回 401，只读用户读取日志返回 403，执行不匹配或超出保留期返回 404，日志读取中断返回 503。
+
+## ALERT-005 内网通知目标
+
+[部署授权](deployment.md#内网通知目标)独立于渠道实例。Webhook 使用完整 HTTPS URL，SMTP 的 endpoint 支持主机名或 IP，可附端口，如 `mail.example.invalid:2465` 或 `[fd00::1]:2465`。未指定端口分别使用 443 和 465。SMTP 证书和认证使用不含端口的原始主机。创建时检查字面 IP 与端口，域名不预解析，非默认端口须存在对应端口的部署授权。保存成功不代表可投递。
+
+试发、常规投递和告警出队共用发送校验。每次连接检查全部解析结果，以协议默认端口限制公网，以精确 IP 和端口限制私网。解析为空、越界或授权撤销均不拨号，记为 failed/unavailable。重定向记为 failed/rejected。
+
+基线 823497a。TestNotificationTargets 和 TestChannelTargetPairs 核对启动配置、非法授权、IPv4、IPv6、错配端口和明文拒绝。TestChannelDelivery 使用临时 SQLite、合成解析和仅连接回环的测试拨号器，核对公网默认端口和私网非默认端口的 HTTPS、SMTP 隐式 TLS 试发和常规投递。验证接收、重定向、拒绝、超时，以及解析混入未授权地址、改为公网非默认端口、空结果、撤权后两种投递均零拨号。make check 通过，含 149 项前端测试。
+
+Chromium 156（1280 × 720）加载生产构建，用合成接口核对中英文与深浅主题四种组合的授权说明、Tab 定位、Enter 打开 SMTP 表单、Esc 退出、加载、空列表、读取失败、403 和只读账户隐藏渠道。未串联真实 DNS、部署主机和外部服务，新增渠道另验。
 
 ## ALERT-003、ALERT-004 告警策略
 

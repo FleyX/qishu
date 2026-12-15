@@ -20,6 +20,11 @@ import (
 )
 
 func TestChannelDelivery(t *testing.T) {
+	t.Run("public", func(t *testing.T) { testDelivery(t, false) })
+	t.Run("private", func(t *testing.T) { testDelivery(t, true) })
+}
+
+func testDelivery(t *testing.T, private bool) {
 	ctx := t.Context()
 	svc, _ := fixture(t)
 	svc.policy.Mode = "native"
@@ -57,11 +62,23 @@ func TestChannelDelivery(t *testing.T) {
 	}()
 	roots := x509.NewCertPool()
 	roots.AddCert(web.Certificate())
-	svc.sender = channelSender{roots: roots, timeout: 500 * time.Millisecond, dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+	webHost, mailHost := "example.com", "example.com"
+	webAddr, mailAddr := "8.8.8.8:443", "8.8.8.8:465"
+	var targets []netip.AddrPort
+	lookup := publicLookup
+	if private {
+		webHost, mailHost = "example.com:8443", "example.com:2465"
+		webAddr, mailAddr = "10.0.0.1:8443", "10.0.0.1:2465"
+		targets = []netip.AddrPort{netip.MustParseAddrPort(webAddr), netip.MustParseAddrPort(mailAddr)}
+		lookup = func(context.Context, string, string) ([]netip.Addr, error) {
+			return []netip.Addr{targets[0].Addr()}, nil
+		}
+	}
+	svc.sender = channelSender{targets: targets, lookup: lookup, roots: roots, timeout: 500 * time.Millisecond, dial: func(ctx context.Context, network, address string) (net.Conn, error) {
 		target := web.Listener.Addr().String()
-		if address == "example.com:465" {
+		if address == mailAddr {
 			target = listener.Addr().String()
-		} else if address != "example.com:443" {
+		} else if address != webAddr {
 			return nil, Invalid
 		}
 		return (&net.Dialer{}).DialContext(ctx, network, target)
@@ -79,9 +96,9 @@ func TestChannelDelivery(t *testing.T) {
 	}
 	for _, kind := range []string{"webhook", "smtp"} {
 		for _, scenario := range []struct{ path, reason string }{{"private", ""}, {"reject", "rejected"}, {"timeout", "timeout"}} {
-			c := ChannelConfig{Kind: kind, Endpoint: "https://example.com/" + scenario.path, Secret: "private-token"}
+			c := ChannelConfig{Kind: kind, Endpoint: "https://" + webHost + "/" + scenario.path, Secret: "private-token"}
 			if kind == "smtp" {
-				c.Endpoint = "example.com"
+				c.Endpoint = mailHost
 				c.Username = "private-user"
 				c.Sender = "private@example.com"
 				c.Recipient = scenario.path + "@example.com"
@@ -123,6 +140,29 @@ func TestChannelDelivery(t *testing.T) {
 		if !strings.Contains(<-received, "private-summary") {
 			t.Fatal("wrong summary")
 		}
+	}
+	if private {
+		// 先试发成功，再变更解析或撤销授权，所有路径都应在连接前停止。
+		svc.sender.dial = func(context.Context, string, string) (net.Conn, error) {
+			t.Error("unexpected dial")
+			return nil, Invalid
+		}
+		for _, ips := range [][]netip.Addr{{targets[0].Addr(), netip.MustParseAddr("10.0.0.2")}, {netip.MustParseAddr("8.8.8.8")}, nil, {targets[0].Addr()}} {
+			if len(ips) == 1 && ips[0] == targets[0].Addr() {
+				svc.sender.targets = nil
+			}
+			svc.sender.lookup = func(context.Context, string, string) ([]netip.Addr, error) { return ips, nil }
+			denied, err := svc.SendEnabled(ctx, "blocked")
+			if err != nil || len(denied) != 4 {
+				t.Fatal(denied, err)
+			}
+			for _, r := range append(denied, action(1, "test"), action(4, "test")) {
+				if r.Result != "failed" || r.Reason != "unavailable" {
+					t.Fatal(r)
+				}
+			}
+		}
+		return
 	}
 	action(1, "delete")
 	if _, err = svc.ChangeChannel(ctx, token, ChannelChange{Action: "test", ID: 1, Confirmed: true}); err != Missing {
@@ -196,7 +236,7 @@ func TestChannelBoundary(t *testing.T) {
 		}
 	}
 	for _, endpoint := range []string{"http://example.com", "https://example.com:22", "https://user@example.com", "https://example.com\r\n"} {
-		if (ChannelConfig{Kind: "webhook", Endpoint: endpoint}).valid() {
+		if (channelSender{}).valid(ChannelConfig{Kind: "webhook", Endpoint: endpoint}) {
 			t.Fatal(endpoint)
 		}
 	}
@@ -212,6 +252,7 @@ func TestChannelRevokedDuringTrial(t *testing.T) {
 		t.Fatal(err)
 	}
 	revoked := make(chan error, 1)
+	svc.sender.lookup = publicLookup
 	svc.sender.dial = func(context.Context, string, string) (net.Conn, error) {
 		revoked <- svc.Logout(ctx, token)
 		return nil, Invalid
@@ -237,6 +278,7 @@ func TestChannelMock(t *testing.T) {
 	svc, _ := fixture(t)
 	svc.policy.Mode = "mock"
 	token := signedIn(t, svc, "test")
+	svc.sender.lookup = publicLookup
 	svc.sender.dial = func(context.Context, string, string) (net.Conn, error) {
 		t.Error("mock attempted network delivery")
 		return nil, Invalid
@@ -272,6 +314,24 @@ func TestChannelMock(t *testing.T) {
 	for _, r := range records {
 		if r.Result != "suppressed" || r.Reason != "unavailable" {
 			t.Fatal(r)
+		}
+	}
+}
+
+func publicLookup(context.Context, string, string) ([]netip.Addr, error) {
+	return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+}
+
+func TestChannelTargetPairs(t *testing.T) {
+	s := channelSender{targets: []netip.AddrPort{netip.MustParseAddrPort("10.0.0.1:8443"), netip.MustParseAddrPort("[fd00::1]:465")}}
+	for endpoint, want := range map[string]bool{"https://10.0.0.1:8443": true, "https://10.0.0.2:8443": false, "https://10.0.0.1": false, "https://10.0.0.1:465": false, "https://[fd00::1]:465": true, "https://8.8.8.8:465": false, "https://8.8.8.8:8443": false, "https://example.com:0": false, "http://10.0.0.1:8443": false} {
+		if s.valid(ChannelConfig{Kind: "webhook", Endpoint: endpoint}) != want {
+			t.Error(endpoint)
+		}
+	}
+	for endpoint, want := range map[string]bool{"fd00::1": true, "[fd00::1]:465": true, "[fd00::1]:8443": false, "10.0.0.1:8443": true, "10.0.0.1": false, "8.8.8.8:443": false, "example.com:": false} {
+		if s.valid(ChannelConfig{Kind: "smtp", Endpoint: endpoint, Sender: "a@example.com", Recipient: "b@example.com"}) != want {
+			t.Error(endpoint)
 		}
 	}
 }
