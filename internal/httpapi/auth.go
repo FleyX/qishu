@@ -132,6 +132,9 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 		}
 		source := addr.Addr().WithZone("").Unmap().String()
 		switch {
+		case r.URL.Path == "/api/backups":
+			backupRequest(w, r, s, token, source)
+			return
 		case r.URL.Path == "/api/journal":
 			journalQuery(w, r, s, token)
 			return
@@ -1050,6 +1053,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/zfs/snapshots", handler)
 	r.Get("/api/zfs/datasets", handler)
 	r.Get("/api/tasks", handler)
+	r.Post("/api/backups", handler)
 	r.Post("/api/journal", handler)
 	r.Get("/api/protection", handler)
 	r.Post("/api/protection", handler)

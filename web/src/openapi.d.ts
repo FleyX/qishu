@@ -4673,6 +4673,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 管理员查询、验证离线密钥、创建、校验或下载加密副本 */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    Origin: string;
+                    "X-CSRF-Token": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "list" | "challenge" | "activate" | "create" | "check" | "download";
+                        recipient?: string;
+                        proof?: string;
+                        password?: string;
+                        history?: boolean;
+                        file?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 仅校验通过的 download 返回二进制，校验失败返回 checked=false，challenge 样本为 base64 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                        "application/json": {
+                            data: {
+                                recipient: string;
+                                files: string[];
+                                /** Format: byte */
+                                ciphertext?: string;
+                                checked?: boolean;
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;

@@ -2290,6 +2290,45 @@ paths:
         '401': *error
         '403': *error
         default: *error
+  /api/backups:
+    post:
+      security: *session
+      parameters: *write
+      description: 管理员查询、验证离线密钥、创建、校验或下载加密副本
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [list, challenge, activate, create, check, download] }
+                recipient: { type: string }
+                proof: { type: string }
+                password: { type: string }
+                history: { type: boolean }
+                file: { type: string }
+      responses:
+        '200':
+          description: 仅校验通过的 download 返回二进制，校验失败返回 checked=false，challenge 样本为 base64
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [recipient, files]
+                    properties:
+                      recipient: { type: string }
+                      files: { type: array, items: { type: string } }
+                      ciphertext: { type: string, format: byte }
+                      checked: { type: boolean }
+        default: *error
   /api/settings:
     get:
       security: *session

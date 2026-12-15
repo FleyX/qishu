@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Backup from "./Backup.vue";
 import { ref, computed, watch, onUnmounted } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
@@ -487,6 +488,7 @@ async function save() {
             t("discardPolicy")
           }}</ElButton>
         </form>
+        <Backup />
         <h3>{{ t("settings_export") }}</h3>
         <p>{{ t("exportScope") }}</p>
         <ElButton

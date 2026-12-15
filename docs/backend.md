@@ -818,3 +818,20 @@ GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员�
 - roots 传空 path，返回 roots 数组（无授权时省略）。每项包含 path、随机 revision、普通本地 Linux user 和 group、目录 mode 与文件 fileMode。使用三位或四位八进制，目录可带 setgid，文件最高 0777。
 - grant 传路径和全部默认值，修改或重新授权另传当前 revision。核对 preview 的 source、current 和 next 后带原参数、ticket 和 confirmed=true 提交。修改时对现路径重新授权。revoke 传 path、revision 和 confirmed=true，撤销不访问目标。两者成功返回 ok。旧版本拒绝，响应丢失后重读列表和审计。
 - browse 传 path 和 revision。进入子目录另传相对根的 relative 与列表返回的目录 identity。offset 从零开始，按原生顺序每次前进 100（上限 10000000）。more 为真时有下一页，过滤后本页可为空。current 为当前目录的 UID、GID、权限，entries 为子项，大小按字节，修改时间为 Unix 毫秒。只在 ok 时解释空结果。跨页不保证一致快照，stale 时重新从根打开，目标替换、重挂或重启后先核对真实目录再重新授权。
+
+## CORE-012 手动加密备份
+
+面板管理员在面板设置展开「加密面板备份」。首次生成恢复私钥后另存到离线介质，重新选择导出的文件并输入当前面板密码。浏览器解开随机样本、主机验证结果后才启用公钥。核对公钥再创建副本，按需勾选监控历史。下载后将密文另存到独立介质。丢失私钥就无法解密对应副本。脱敏配置导出和加密备份用途不同，后者包含秘密，只供同机恢复。参见[安全边界](security.md#core-012-备份密钥与文件检查)。
+
+统一使用 POST /api/backups，沿用同源、CSRF、管理员会话和错误码。请求及响应见 [OpenAPI](openapi.yaml)。JSON 成功响应返回 recipient 和 files，文件名按时间倒序排列。会话无效返回 401，只读返回 403，状态冲突返回 409，无法确认返回 503。操作串行，冲突或断线后先刷新核对，禁止自动重试。
+
+- list 查询。challenge 传 X25519 recipient，返回 age 样本 ciphertext。activate 传同一 recipient、解密所得 proof 和 password。样本绑定会话，限时两分钟且只能提交一次。
+- create 传页面上的 recipient 和可选 history。check、download 传列表中的完整 file。两者均检查文件，失败返回 checked=false，成功的 download 返回 application/octet-stream 和 Content-Length，仅挑战样本采用 base64。下载从同一描述符分段读取，末段写出前再次核对摘要。客户端只保存完整长度的 Blob。只检查服务器副本，文件名末段为完整密文 SHA-256，可另行核对下载内容。
+- 副本在私密状态目录内，名称为 panel-毫秒时间-core或history-摘要.age。创建时检查配置、历史、证书与公钥，发布前复核。阻断未决设置和接入试用。主库、可选监控库各在独立 SQLite 事务内检查结构和完整性并每次复制 128 页，主库与设置写入互斥。两库分别取已提交快照，监控库在前，期间不切换采样策略，内存待刷批次不在范围内。无固定单库容量上限。状态目录须为所选快照和密文预留空间。请求限时 30 分钟，每段写入限时 10 秒。所选库不可用、空间不足或中断均不得报告成功。
+- 标准 age X25519 加密 tar。manifest.json 版本 1 包含创建时间、主机标识摘要、备份公钥、监控与证书标记、有效配置和任务及通知保留天数。qishu.db 保留账户、偏好、审计、操作、通知、渠道秘密、任务摘要及会话摘要。按实际存在情况纳入 config.json、settings-history.json 和 https.pem，native 必须有匹配的 HTTPS 证书及私钥。选择历史才纳入 metrics.db。部署环境的内网通知授权由主机独立保管。完整恢复必须先使全部会话失效，重新核对外部通知与系统资源，本接口不执行恢复。
+
+### 隔离验证
+
+整合基线 4e8a442。TestSnapshotLargeHistory 验证 129 MiB 合成历史数据快照及解除链接。TestBackupAccess 核对同源、CSRF、会话、二进制内容、写期限及首段后降权中断。TestPublishDirectoryReplacement 验证目录被替换时拒绝发布并保留替换物。TestEncryptedBackup 以临时状态、合成渠道秘密及测试 TLS 密钥核对两种范围、配置与历史、解密后数据库检查和重开、账户偏好、审计、通知、任务摘要及证书配对。覆盖缺失证明、重放、错误私钥、损坏样本和副本、未决设置、越界文件名、降权。受排除对象用同目录哨兵文件验证，核对归档条目及哨兵内容。TestIncompleteBackupNeverPublished 注入空间不足和授权失败，核对原件、临时文件和链接拒绝。Backup.test.ts 核对检查提示与撤权清理。
+
+原基线 4222dd9 的 1280 × 800 隔离浏览器访问生产构建及临时 mock 面板。中英文、深浅四组核对两种副本及无横向溢出。键盘展开、Tab 定位及 Enter 生成，截取浏览器导出 Blob 模拟重新选取，错误文件拒绝，正确私钥解密样本后启用。创建两种副本，检查并解密下载 Blob，篡改末字节拒绝解密。核对空状态及注入延迟、503 和 403。未验证浏览器实际落盘、真实离线介质、物理断电、真实满盘或停服后完整恢复。后续调度与保留、恢复和清除分别验收。

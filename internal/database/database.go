@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 	"qishu/internal/config"
 	"qishu/internal/database/schema"
 )
@@ -238,4 +238,66 @@ func open(ctx context.Context, dir string, steps []string) (*sql.DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+// Snapshot 在同一个 SQLite 事务内检查并分页复制，返回已解除目录链接的私密快照。
+func Snapshot(ctx context.Context, db *sql.DB, dir, metricsSchema string) (*os.File, error) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	tx, err := conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var size int64
+	if tx.QueryRowContext(ctx, "SELECT page_count*page_size FROM pragma_page_count(),pragma_page_size()").Scan(&size) != nil || size <= 0 {
+		return nil, errors.New("数据库大小异常")
+	}
+	if metricsSchema == "" {
+		v, err := inspect(ctx, tx)
+		if err != nil || v != len(migrations) {
+			return nil, errors.New("面板数据库检查失败")
+		}
+	} else {
+		var stmt, ok string
+		if tx.QueryRowContext(ctx, "SELECT coalesce(group_concat(sql),'') FROM sqlite_schema WHERE sql IS NOT NULL").Scan(&stmt) != nil || stmt != metricsSchema || tx.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&ok) != nil || ok != "ok" {
+			return nil, errors.New("监控库检查失败")
+		}
+	}
+	if err := config.CheckStateDir(dir); err != nil {
+		return nil, err
+	}
+	f, err := os.CreateTemp(dir, ".snapshot-*")
+	if err != nil {
+		return nil, err
+	}
+	original, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	err = conn.Raw(func(raw any) error {
+		b, e := raw.(interface {
+			NewBackup(string) (*sqlite.Backup, error)
+		}).NewBackup((&url.URL{Scheme: "file", Path: f.Name(), RawQuery: "mode=rw"}).String())
+		if e != nil {
+			return e
+		}
+		for more := true; more && ctx.Err() == nil; {
+			more, e = b.Step(128)
+			if e != nil {
+				break
+			}
+		}
+		return errors.Join(e, b.Finish(), ctx.Err())
+	})
+	current, e := os.Lstat(f.Name())
+	if e != nil || !os.SameFile(original, current) || os.Remove(f.Name()) != nil || err != nil || current.Size() != size || current.Mode() != 0600 || current.Sys().(*syscall.Stat_t).Nlink != 1 {
+		f.Close()
+		return nil, errors.Join(err, errors.New("数据库快照不完整"))
+	}
+	return f, nil
 }

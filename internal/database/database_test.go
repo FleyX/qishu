@@ -259,3 +259,30 @@ func TestUpgradeMessageChannels(t *testing.T) {
 		})
 	}
 }
+
+func TestSnapshotLargeHistory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	db, _, err := OpenMetrics(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const ddl = "CREATE TABLE samples (point BLOB)"
+	if _, err = db.Exec(ddl + "; WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<129) INSERT INTO samples SELECT zeroblob(1048576) FROM seq"); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Snapshot(t.Context(), db, dir, ddl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if st, e := f.Stat(); e != nil || st.Size() <= 128<<20 {
+		t.Fatal("short snapshot", e)
+	}
+	if _, e := os.Stat(f.Name()); !os.IsNotExist(e) {
+		t.Fatal("linked snapshot")
+	}
+}

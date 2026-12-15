@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"log/slog"
+	"os"
 	"qishu/internal/database"
 	"time"
 )
@@ -153,4 +154,17 @@ func (s *Sampler) History(ctx context.Context, from, to int64) ([]Historical, er
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// Snapshot 只包含已经提交的采样。
+func (s *Sampler) Snapshot(ctx context.Context, dir string) (*os.File, error) {
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
+	s.mu.Lock()
+	failed := s.failed
+	s.mu.Unlock()
+	if s.db == nil || failed {
+		return nil, unavailable
+	}
+	return database.Snapshot(ctx, s.db, dir, metricsSchema)
 }

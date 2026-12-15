@@ -111,6 +111,7 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		}
 		if c.DataDir != "" {
 			defer live.StartHistory(c.DataDir)()
+			service.BackupMetrics = live.Snapshot
 		}
 		workerCtx, stop := context.WithCancel(ctx)
 		var workers sync.WaitGroup

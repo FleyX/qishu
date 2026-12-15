@@ -255,3 +255,12 @@ func (s Settings) prepare(c Config, p Policy) ([]byte, []byte, error) {
 	}
 	return next, history, nil
 }
+
+// BackupSettings 保留配置原文和历史，环境变量覆盖的运行值由调用方另外记录。
+func (c Config) BackupSettings() ([]byte, []byte, error) {
+	s, err := c.Settings()
+	if err != nil || s.path != "" && s.Revision == "" || s.Policy != c.Policy() {
+		return nil, nil, Recovery
+	}
+	return s.raw, s.versions, nil
+}
