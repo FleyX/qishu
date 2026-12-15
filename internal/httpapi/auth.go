@@ -228,6 +228,19 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			ok("status", "ok")
 			return
+		case r.URL.Path == "/api/zfs/transfer":
+			var q zfs.Transfer
+			if r.URL.RawQuery != "" || !credentials(r, &q) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.TransferPool(ctx, token, q)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
+			return
 		case r.URL.Path == "/api/zfs/create":
 			var q auth.PoolCreationRequest
 			if r.URL.RawQuery != "" || !decodeBody(r, &q, 16384) {
@@ -1061,6 +1074,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/zfs/monitor", handler)
 	r.Get("/api/zfs/pools", handler)
 	r.Post("/api/disks/check", handler)
+	r.Post("/api/zfs/transfer", handler)
 	r.Post("/api/zfs/create", handler)
 	r.Post("/api/disks/initialize", handler)
 	r.Post("/api/zfs/replace", handler)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import Transfer from "./Transfer.vue";
 import Monitoring from "./Monitoring.vue";
 import Scrub from "./Scrub.vue";
 import Replacement from "./Replacement.vue";
@@ -139,6 +140,10 @@ const failure = computed(() => {
       </details>
     </template>
     <Monitoring v-if="admin" />
+    <Transfer
+      v-if="admin && !error && data?.mode === 'native'"
+      @refresh="refetch()"
+    />
   </section>
 </template>
 <style scoped>

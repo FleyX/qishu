@@ -143,8 +143,8 @@ func absentOpticalDrive(fields []string, lstat func(string, *unix.Stat_t) error)
 }
 
 // 独占打开不能排除其他进程以普通方式持有裸盘。只比较块设备号，不读取句柄内容。
-func unclaimed(name string) bool { return availableDevice(name, -1) }
-func availableDevice(name string, held int) bool {
+func unclaimed(name string) bool { return availableDevice(name, -1, false) }
+func availableDevice(name string, held int, strictFstab bool) bool {
 	var device unix.Stat_t
 	if unix.Lstat("/dev/"+name, &device) != nil || device.Mode&unix.S_IFMT != unix.S_IFBLK {
 		return false
@@ -155,7 +155,7 @@ func availableDevice(name string, held int) bool {
 	}
 	for line := range strings.SplitSeq(string(tab), "\n") {
 		a := strings.Fields(strings.SplitN(line, "#", 2)[0])
-		if held >= 0 && len(a) > 0 {
+		if strictFstab && len(a) > 0 {
 			for _, k := range []string{"UUID", "LABEL", "PARTUUID", "PARTLABEL"} {
 				if value, ok := strings.CutPrefix(a[0], k+"="); ok {
 					a[0] = "/dev/disk/by-" + strings.ToLower(k) + "/" + value

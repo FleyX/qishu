@@ -140,7 +140,7 @@ func initBinding(ctx context.Context, q Initialization, held int, ownership func
 					path += "|" + value
 				}
 			}
-			if n.Mounts == nil || len(*n.Mounts) != 0 || i == 0 && (n.Kind != "disk" || n.Name != d.Name || len(n.Targets) != len(d.Nodes)-1) || i > 0 && (n.Kind != "partition" || len(n.Targets) != 0) || !availableDevice(n.Name, held) {
+			if n.Mounts == nil || len(*n.Mounts) != 0 || i == 0 && (n.Kind != "disk" || n.Name != d.Name || len(n.Targets) != len(d.Nodes)-1) || i > 0 && (n.Kind != "partition" || len(n.Targets) != 0) || !availableDevice(n.Name, held, held >= 0 || ownership == nil) {
 				return Disk{}, ""
 			}
 		}
@@ -148,7 +148,10 @@ func initBinding(ctx context.Context, q Initialization, held int, ownership func
 		if e != nil {
 			break
 		}
-		pools := ownership(d.Name)
+		pools := "member"
+		if ownership != nil {
+			pools = ownership(d.Name)
+		}
 		if pools == "" {
 			break
 		}
@@ -216,7 +219,7 @@ func matches(f *os.File, m signatureMarker) bool {
 }
 func Initialize(ctx context.Context, q Initialization, ownership func(string) string) InitReport {
 	blocked := InitReport{Code: "blocked"}
-	if !q.Valid() || ctx.Err() != nil {
+	if ownership == nil || !q.Valid() || ctx.Err() != nil {
 		return blocked
 	}
 	d, id := initBinding(ctx, q, -1, ownership)
@@ -331,6 +334,49 @@ func clearSignatures(ctx context.Context, f *os.File, ms []signatureMarker) bool
 		}
 	}
 	return true
+}
+
+// 只接受稳定整盘链接的第一分区。沿用初始化的系统盘、裸盘句柄和分区范围复核，不打开写入描述符。
+func PoolMember(ctx context.Context, name string) (string, string, func() bool) {
+	inv, e := New("native")(ctx, true)
+	if e == nil && !inv.Partial {
+		for _, d := range inv.Items {
+			if d.Name == name {
+				disk, proof := initBinding(ctx, Initialization{Name: name, Target: d.Fingerprint}, -1, nil)
+				if proof != "" {
+					if path := stablePath(disk); path != "" {
+						part := path + "-part1"
+						if identity := memberPartition(disk, part); identity != "" {
+							return part, fingerprint(proof + "|" + identity), func() bool {
+								return SamePoolDisk(disk, path) && memberPartition(disk, part) == identity
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	return "", "", nil
+}
+
+// 核准后只读目标分区的链接和内核几何信息，避免重新枚举整机。
+func memberPartition(d Disk, path string) string {
+	link, err := deviceLink(path)
+	if err != nil {
+		return ""
+	}
+	f := os.DirFS("/")
+	for _, n := range d.Nodes {
+		if n.Kind != "partition" || link != "../../"+n.Name {
+			continue
+		}
+		base := "sys/block/" + d.Name + "/" + n.Name + "/"
+		dev, start, size := read(f, base+"dev"), read(f, base+"start"), read(f, base+"size")
+		if dev != "" && start != "" && size != "" && read(f, base+"partition") == "1" {
+			return link + "|" + dev + "|" + start + "|" + size
+		}
+	}
+	return ""
 }
 
 // PoolCandidate 只读复用初始化的整盘证据，任何签名都阻断建池。

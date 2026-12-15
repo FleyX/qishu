@@ -12,6 +12,11 @@ type Events =
 const { t, locale, te } = useI18n();
 function resultText(row: Events[number]) {
   if (
+    ["scanPools", "transferPool", "previewTransfer"].includes(row.action) &&
+    te("transfer_" + row.result)
+  )
+    return t("transfer_" + row.result);
+  if (
     ["createPool", "previewPoolCreation"].includes(row.action) &&
     te("pool_" + row.result)
   )

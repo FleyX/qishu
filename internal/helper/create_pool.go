@@ -72,7 +72,7 @@ func (f poolCreationFrame) apply(ctx context.Context, run func(context.Context, 
 	return r
 }
 
-// 仅确认建池需要保留写端。长度前缀使首帧读取不依赖 EOF。
+// 确认建池、导入或导出时需要保留写端。长度前缀使首帧读取不依赖 EOF。
 func poolConfirmation(body []byte) []byte {
 	return append(binary.BigEndian.AppendUint32([]byte{'P'}, uint32(len(body))), body...)
 }

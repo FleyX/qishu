@@ -600,6 +600,55 @@ paths:
                                   samples: { type: integer }
                                   current: { type: boolean }
         default: *error
+  /api/zfs/transfer:
+    post:
+      security: *session
+      parameters:
+        - { in: header, name: Origin, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, allowWake]
+              properties:
+                mode: { type: string, enum: [scan, normal, readonly, temporary, export] }
+                name: { type: string }
+                id: { type: string }
+                allowWake: { type: boolean }
+                confirmed: { type: boolean }
+                ticket: { type: string }
+      responses:
+        '200':
+          description: 存储池扫描、预览及导入导出结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [preview, scanned, mounted, tasks, shared, busy, complete, unknown, blocked, changed, unavailable] }
+                      ticket: { type: string }
+                      pools:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, id, active, members]
+                          properties:
+                            name: { type: string }
+                            id: { type: string }
+                            active: { type: boolean }
+                            members: { type: array, items: { type: string } }
+                            readonly: { type: string }
+                            cache: { type: string }
+                            dependency: { type: string }
+        default: *error
   /api/zfs/create:
     post:
       security: *session
