@@ -18,7 +18,7 @@ func (q Request) FullPath() string {
 	return q.Path + "/" + q.Relative
 }
 func (q Request) FileWrite() bool {
-	if q.Transfer() || q.archiveAction() {
+	if q.Editor() || q.Transfer() || q.archiveAction() {
 		return true
 	}
 	switch q.Action {
@@ -32,6 +32,9 @@ func (q Request) validWrite() bool {
 		return false
 	}
 	b := Request{Action: q.Action, Path: q.Path, Relative: q.Relative, Identity: q.Identity, Revision: q.Revision, Proof: q.Proof, Ticket: q.Ticket, Confirmed: q.Confirmed}
+	if q.Editor() {
+		return q.validEditor(b)
+	}
 	if q.Action == "upload" || q.Action == "download" {
 		if q.Size < 0 || q.Size > 1<<53-1 {
 			return false

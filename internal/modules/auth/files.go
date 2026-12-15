@@ -135,7 +135,7 @@ func (s *Service) bindFile(ctx context.Context, f *directories.Frame) error {
 		}
 		q.DestinationProof = dst.Proof
 	}
-	if q.Action == "newFile" || q.Action == "upload" || q.Action == "newDirectory" {
+	if q.Action == "saveTextAs" || q.Action == "upload" || q.Action == "newFile" || q.Action == "newDirectory" {
 		var root directories.Root
 		if json.Unmarshal([]byte(row.DefaultsJson), &root, json.RejectUnknownMembers(true)) != nil || root.Path != row.Path || root.Revision != row.Revision {
 			return Forbidden
@@ -144,7 +144,7 @@ func (s *Service) bindFile(ctx context.Context, f *directories.Frame) error {
 			return errMissingDefaults
 		}
 		q.User, q.Group, q.DefaultIDs, q.Mode = root.User, root.Group, root.DefaultIDs, root.Mode
-		if q.Action == "newFile" || q.Action == "upload" {
+		if q.Action == "upload" || q.Action == "newFile" || q.Action == "saveTextAs" {
 			q.Mode = root.FileMode
 		}
 	}

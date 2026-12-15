@@ -33,6 +33,7 @@ it.each([401, 403])(
     });
     try {
       view.vm.open();
+      expect(view.text()).toMatch(/同名文件|Name conflict/);
       const input = view.get("input");
       Object.defineProperty(input.element, "files", {
         value: [new File(["abc"], "note")],

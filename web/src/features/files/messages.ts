@@ -1,5 +1,30 @@
 export const messages = {
   "zh-CN": {
+    openText: "编辑文本",
+    textLost: "访问权限已失效，保存结果未知。请恢复访问后核对目录和历史版本。",
+    denied: "授权或会话已失效，请刷新。",
+    tooLarge: "仅支持不超过 64 KiB 的文本。",
+    unsupportedText:
+      "仅支持 UTF-8（可带 BOM）和统一的 LF 或 CRLF 换行，不支持二进制或控制字符。",
+    findText: "查找与替换",
+    saveText: "保存",
+    saveTextAs: "同目录另存为",
+    newName: "新文件名",
+    textConflict:
+      "文件已变更。删除线为磁盘内容，新增行为草稿。覆盖将先保存磁盘版本。",
+    reloadText: "重新读取并丢弃草稿",
+    overwriteText: "覆盖磁盘版本",
+    enterPath: "输入完整路径",
+    panelPassword: "当前面板密码",
+    backDraft: "返回草稿",
+    discardText: "关闭并放弃草稿",
+    historyHint: "保存前将保留当前文件历史版本。",
+    stale: "旧版本或确认已失效，请重新核对目标。",
+    checkPassword: "核对失败，请检查密码和完整路径。",
+    draftText: "草稿",
+    diskFormat: "磁盘格式",
+    emptyText: "空文件",
+
     upload: "上传",
     download: "下载",
     conflict: "同名文件",
@@ -124,6 +149,32 @@ export const messages = {
     done: "已保存授权变更",
   },
   en: {
+    openText: "Edit text",
+    textLost:
+      "Access expired. Save result unknown. Check the directory and version history after regaining access.",
+    denied: "Access or session expired. Refresh grants.",
+    tooLarge: "Text must be at most 64 KiB.",
+    unsupportedText:
+      "Use UTF-8 with optional BOM and consistent LF or CRLF endings. Binary and control characters are unsupported.",
+    findText: "Find and replace",
+    saveText: "Save",
+    saveTextAs: "Save as in this folder",
+    newName: "New file name",
+    textConflict:
+      "File changed. Strikethrough shows disk text, additions show your draft. Overwriting preserves the disk version first.",
+    reloadText: "Reload and discard draft",
+    overwriteText: "Overwrite disk version",
+    enterPath: "Enter full path",
+    panelPassword: "Current panel password",
+    backDraft: "Back to draft",
+    discardText: "Close and discard draft",
+    historyHint: "The current file will be kept in history before saving.",
+    stale: "Version or confirmation expired. Review the target again.",
+    checkPassword: "Check the password and full path.",
+    draftText: "Draft",
+    diskFormat: "Disk format",
+    emptyText: "Empty file",
+
     upload: "Upload",
     download: "Download",
     conflict: "Name conflict",
@@ -259,4 +310,24 @@ export const messages = {
     current: "Current directory",
     done: "Access changes saved",
   },
+};
+
+export const editorPhrases = {
+  Find: "查找",
+  Replace: "替换",
+  next: "下一个",
+  previous: "上一个",
+  all: "全选",
+  "match case": "区分大小写",
+  regexp: "正则表达式",
+  "by word": "全词匹配",
+  replace: "替换",
+  "replace all": "全部替换",
+  close: "关闭",
+  "Go to line": "跳转到行",
+  go: "跳转",
+  "current match": "当前匹配",
+  "on line": "行号",
+  "Fold line": "折叠行",
+  "Unfold line": "展开行",
 };

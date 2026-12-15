@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount } from "vue";
+import {
+  defineAsyncComponent,
+  computed,
+  ref,
+  watch,
+  onBeforeUnmount,
+} from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton, ElInput, ElDialog, ElCheckbox } from "element-plus";
 import "element-plus/theme-chalk/el-dialog.css";
@@ -16,6 +22,21 @@ type Endpoint = paths["/api/directories"]["post"];
 type Query = Endpoint["requestBody"]["content"]["application/json"];
 type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type Root = NonNullable<Result["roots"]>[number];
+const TextEditor = defineAsyncComponent(() => import("./TextEditor.vue"));
+const editing = ref<Query>();
+function openEditor(q: Query, entry: Entry) {
+  editing.value = {
+    action: "openText",
+    path: q.path,
+    revision: q.revision,
+    identity: entry.identity,
+    relative: [q.relative, entry.name].filter(Boolean).join("/"),
+  };
+}
+function denied(confirmed: boolean) {
+  reset();
+  error.value = confirmed ? "textLost" : "denied";
+}
 const transfers = ref<InstanceType<typeof FileTransfer>[]>([]);
 const props = defineProps<{ admin: boolean }>();
 const { t, locale } = useI18n({ messages });
@@ -164,6 +185,7 @@ function close() {
   revoking.value = false;
 }
 function reset() {
+  editing.value = undefined;
   controller?.abort();
   notice.value = "";
   busy.value = false;
@@ -555,6 +577,13 @@ onBeforeUnmount(reset);
               >
               <template v-if="entry.identity"
                 ><ElButton
+                  v-if="entry.kind === 'file'"
+                  link
+                  type="primary"
+                  :disabled="busy"
+                  @click="openEditor(q, entry)"
+                  >{{ t("openText") }}</ElButton
+                ><ElButton
                   v-for="action in [
                     'move',
                     'copy',
@@ -577,6 +606,13 @@ onBeforeUnmount(reset);
       </table>
       <p v-else-if="listing">{{ t("empty") }}</p>
     </template>
+    <TextEditor
+      v-if="editing"
+      :source="editing"
+      @close="editing = undefined"
+      @denied="denied"
+      @saved="refresh"
+    />
     <ElDialog
       :model-value="!!operation"
       :title="operation ? t(operation.action) : ''"

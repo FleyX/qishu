@@ -17,6 +17,8 @@ import (
 )
 
 type Request struct {
+	Draft               *string       `json:"draft,omitzero"`
+	Version             string        `json:"version,omitempty"`
 	Size                int64         `json:"size,omitempty"`
 	Conflict            string        `json:"conflict,omitempty"`
 	DestinationRoot     string        `json:"destinationRoot,omitempty"`
@@ -61,6 +63,8 @@ type Permissions struct {
 	Mode string `json:"mode"`
 }
 type Result struct {
+	Text        *string  `json:"text,omitzero"`
+	Version     string   `json:"version,omitempty"`
 	Destination string   `json:"destination,omitempty"`
 	Archive     *Archive `json:"archive,omitempty"`
 	Identity    string   `json:"identity,omitempty"`
@@ -95,6 +99,9 @@ func dataPath(p string) bool {
 }
 
 func (q Request) Valid() bool {
+	if !q.Editor() && (q.Draft != nil || q.Version != "") {
+		return false
+	}
 	if q.Action != "upload" && q.Action != "download" && (q.Size != 0 || q.Conflict != "") {
 		return false
 	}
@@ -179,6 +186,7 @@ type grant struct {
 	expires time.Time
 }
 type Manager struct {
+	editorKey     string
 	unlinkSource  func(int, string, int) error
 	renameVersion func(int, string, int, string, uint) error
 	copyVersion   func(io.Writer, io.Reader) (int64, error)
@@ -193,7 +201,7 @@ type Manager struct {
 }
 
 func Native() *Manager {
-	return &Manager{unlinkSource: unix.Unlinkat, renameVersion: unix.Renameat2, copyVersion: io.Copy, scanChild: child, snapshot: createSnapshot, change: unix.Fchmod, grants: map[string]grant{}, open: openTarget, resolve: identities.OrdinaryIDs}
+	return &Manager{editorKey: rand.Text(), unlinkSource: unix.Unlinkat, renameVersion: unix.Renameat2, copyVersion: io.Copy, scanChild: child, snapshot: createSnapshot, change: unix.Fchmod, grants: map[string]grant{}, open: openTarget, resolve: identities.OrdinaryIDs}
 }
 func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	if !f.Valid() || ctx.Err() != nil {
@@ -217,11 +225,15 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	}
 	g := m.grants[q.Ticket]
 	delete(m.grants, q.Ticket)
+	f.Query.Draft = nil
 	f.Query.Target = ""
 	f.Query.Ticket = ""
 	f.Query.Confirmed = false
 	if q.Confirmed && (g.base.Frame != f || !time.Now().Before(g.expires)) {
 		return Result{Code: "stale"}
+	}
+	if q.Editor() {
+		return m.edit(ctx, f, q, g)
 	}
 	if q.Action == "upload" || q.Action == "download" {
 		if q.Confirmed || q.Action == "download" {

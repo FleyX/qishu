@@ -56,6 +56,11 @@ func TestFileGrants(t *testing.T) {
 	if got, err := call(create); err != nil || got.Code != "preview" {
 		t.Fatal(got, err)
 	}
+	saveAs := create
+	saveAs.Action, saveAs.Relative, saveAs.Version, saveAs.Draft = "saveTextAs", "source", "0L"+proof+proof, new(string)
+	if got, err := call(saveAs); err != nil || got.Code != "preview" {
+		t.Fatal(got.Code, err)
+	}
 	forged := create
 	forged.Mode = "0777"
 	if _, err := call(forged); err != Invalid {
@@ -77,6 +82,16 @@ func TestFileGrants(t *testing.T) {
 	}
 	if got, err := s.Directories(ctx, token, "loopback", "synthetic", destroy.FullPath(), destroy); err != nil || got.Code != "ok" {
 		t.Fatal(got, err)
+	}
+	editor := destroy
+	editor.Action = "overwriteText"
+	editor.Version = "0L" + proof + proof
+	editor.Draft = new(string)
+	if _, err := call(editor); err != Confirmation {
+		t.Fatal(err)
+	}
+	if got, err := s.Directories(ctx, token, "loopback", "synthetic", editor.FullPath(), editor); err != nil || got.Code != "ok" {
+		t.Fatal(err)
 	}
 	step := directories.Frame{Admin: true, Owner: proof, Query: directories.Request{Action: "permissions", Path: q.Path, Relative: "folder", Revision: browse.Revision, Proof: proof, Identity: proof, Mode: "0750", Scope: "all", FileMode: "0640", Step: true, Confirmed: true, Target: q.Path + "/folder", Ticket: q.Ticket}}
 	s.DirectoryOperation = func(_ context.Context, f directories.Frame) directories.Result {
@@ -104,6 +119,11 @@ func TestFileGrants(t *testing.T) {
 	s.DirectoryOperation = func(context.Context, directories.Frame) directories.Result {
 		t.Fatal("revoked")
 		return directories.Result{}
+	}
+	editor.Action = "openText"
+	editor.Version, editor.Draft, editor.Confirmed, editor.Ticket = "", nil, false, ""
+	if got, err := call(editor); err != Forbidden || got.Text != nil {
+		t.Fatal(err)
 	}
 	if _, err := call(archive); err != Forbidden {
 		t.Fatal(err)

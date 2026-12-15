@@ -950,3 +950,14 @@ POST /api/directories 增加 copy 和 relocate，分别复制和核验后逐项�
 预览列出容量、两个文件系统和一个快照。保持池名并用 reguid 改变 GUID 后旧确认返回 changed。一次演练中新预览后分配量仍发生变化，确认返回 changed，池保持在线。另起一次性来宾，等待状态稳定后在预览与确认间添加任务，返回 tasks，移除后重放为 changed，原 GUID 仍在。重新预览并确认返回 complete，重放为 changed。只读扫描为空，原生池清单为空，原成员标签 0 至 3 仍在且状态为 2。审计 pending 与 complete 目标匹配，未含密码和票据。容器已清除。
 
 同名替换、复制保护、快照与依赖变化、核准时撤权、期限、断线及标签缺失或冲突使用合成测试。来宾改 GUID 未实际热换盘。多盘、真实休眠、并发外部替换、掉电、命令中断及浏览器到真实双服务全链路待验。ZFS-008 保持未勾选。
+
+## FILE-002 文本编辑
+
+沿用 POST /api/directories 的管理员会话、同源、CSRF 和授权检查。端点 JSON 请求上限 160 KiB，Helper 仍限 256 KiB 单帧。正文和编码后的新内容各限 64 KiB。详见[编辑安全边界](security.md#file-002-文本编辑)。
+
+- openText 使用列表中的 path、revision、relative、identity。ok 返回原始 text（含 BOM 和换行）、identity 和仅当前会话可用的 version。空串是有效正文。tooLarge 表示超过限制，unsupportedText 表示编码、控制字符或换行不受支持。unsafe、acl、unverified、stale 时不返回正文。
+- saveText 带打开时的参数、version 和 draft。draft 必传，采用无 BOM、LF 分行的 UTF-8，允许空串。saveTextAs 另传同目录的新文件名 destination。preview 后带原参数、ticket、confirmed=true 提交。另存为预览中的 next 为新文件身份和权限。
+- conflict 返回核对时磁盘上的 text、identity、version 和一次性 ticket。重新读取用此 identity 调用 openText。覆盖用打开时的 identity、version 和原草稿，改为 overwriteText，传冲突票据、confirmed=true、完整绝对路径 confirm 及 password。再次冲突重新展示，禁止重放。另存为仍使用打开时的版本和原格式。
+- ok 表示核实保存。space 时原件未替换。仅有 pending、响应丢失或 unknown 时核对授权目录、历史和审计，不自动重试。恢复沿用 FILE-001 的 archive、restore。
+
+整合基线 facd490，TestEditorHTTP 使用临时面板库、真实 HTTP 路由和合成 Helper 回调，核对空正文、64 KiB 换行及引号密集文本的 JSON 请求、冲突响应和审计脱敏。TestEditorPublishRevalidation 核对发布前票据过期、UID 或 GID 变化、身份解析失败均不生成副本。TestTextEditor 核对历史暂存期间再次改写时保留外部内容、重新确认后可恢复该版本，并核对另存为默认属主、属组与权限。

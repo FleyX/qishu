@@ -175,7 +175,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description USER-002 目录权限与 FILE-001 文件管理授权、浏览及文件操作 */
+        /** @description USER-002 目录权限与 FILE-001 文件管理授权、浏览及文件操作、FILE-002 文本编辑 */
         post: {
             parameters: {
                 query?: never;
@@ -190,7 +190,9 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "search" | "upload" | "newFile" | "newDirectory" | "move" | "copy" | "relocate" | "permissions" | "archive" | "trash" | "destroy" | "restore" | "purge" | "retention" | "prune" | "emptyTrash" | "clearHistory";
+                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "search" | "upload" | "newFile" | "newDirectory" | "move" | "copy" | "relocate" | "permissions" | "archive" | "trash" | "destroy" | "restore" | "purge" | "retention" | "prune" | "emptyTrash" | "clearHistory" | "openText" | "saveText" | "saveTextAs" | "overwriteText";
+                        draft?: string;
+                        version?: string;
                         /** @enum {string} */
                         conflict?: "skip" | "rename" | "overwrite";
                         size?: number;
@@ -240,7 +242,9 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "skipped" | "queued" | "ok" | "preview" | "unsafe" | "acl" | "unverified" | "stale" | "identity" | "unknown" | "partial" | "sourceRemaining" | "failed" | "space" | "unavailable" | "invalid";
+                                code: "skipped" | "queued" | "ok" | "preview" | "unsafe" | "acl" | "unverified" | "stale" | "identity" | "unknown" | "partial" | "sourceRemaining" | "failed" | "space" | "unavailable" | "invalid" | "tooLarge" | "unsupportedText" | "conflict";
+                                text?: string;
+                                version?: string;
                                 ticket?: string;
                                 source?: string;
                                 destination?: string;

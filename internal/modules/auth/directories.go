@@ -29,7 +29,7 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	if q.DestinationProof != "" || q.DefaultIDs != "" || q.Proof != "" || q.Discard || q.Step || q.Target != "" {
 		return out, Invalid
 	}
-	if q.Confirmed && (q.Scope != "" || q.StrongDelete()) {
+	if q.Confirmed && (q.Scope != "" || q.StrongDelete() || q.Action == "overwriteText") {
 		if password == "" || confirm != q.FullPath() {
 			return out, Confirmation
 		}
