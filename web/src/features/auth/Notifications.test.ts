@@ -126,7 +126,16 @@ it("separates denied, empty and unavailable states and clears delivery details",
 });
 it("shows alert suppression and clears the policy on permission loss", async () => {
   const rule = { enabled: false, level: "warning", threshold: 90, seconds: 60 };
-  const route = { inbox: true, smtp: false, webhook: false };
+  const route = {
+    inbox: true,
+    smtp: false,
+    webhook: false,
+    wecom: false,
+    dingtalk: false,
+    feishu: false,
+    telegram: false,
+    bark: false,
+  };
   let denied = false;
   vi.stubGlobal("fetch", async (path: string) => {
     if (path.endsWith("/alerts"))
@@ -193,6 +202,18 @@ it("shows alert suppression and clears the policy on permission loss", async () 
   const page = setup(true);
   expect(page.text()).toContain("正在加载告警策略");
   await flushPromises();
+  for (const kind of [
+    "企业微信机器人",
+    "钉钉机器人",
+    "飞书机器人",
+    "Telegram Bot",
+    "Bark",
+  ]) {
+    expect(page.text()).toContain("新增渠道 · " + kind);
+    expect(
+      page.findAll("fieldset label").filter((label) => label.text() === kind),
+    ).toHaveLength(3);
+  }
   expect(page.text()).toContain("免打扰时段");
   expect(page.text()).toContain("[warning] load");
   expect(page.text()).toContain("等待结果");

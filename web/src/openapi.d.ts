@@ -5101,6 +5101,11 @@ export interface paths {
                                         inbox: boolean;
                                         webhook: boolean;
                                         smtp: boolean;
+                                        wecom: boolean;
+                                        dingtalk: boolean;
+                                        feishu: boolean;
+                                        telegram: boolean;
+                                        bark: boolean;
                                     };
                                 };
                                 start: string;
@@ -5160,6 +5165,11 @@ export interface paths {
                                 inbox: boolean;
                                 webhook: boolean;
                                 smtp: boolean;
+                                wecom: boolean;
+                                dingtalk: boolean;
+                                feishu: boolean;
+                                telegram: boolean;
+                                bark: boolean;
                             };
                         };
                         start: string;
@@ -5232,7 +5242,7 @@ export interface paths {
                             data: {
                                 id: number;
                                 /** @enum {string} */
-                                kind: "webhook" | "smtp";
+                                kind: "webhook" | "smtp" | "wecom" | "dingtalk" | "feishu" | "telegram" | "bark";
                                 enabled: boolean;
                             }[];
                         };
@@ -5272,7 +5282,7 @@ export interface paths {
                         action: "create" | "enable" | "disable" | "delete" | "test";
                         id?: number;
                         /** @enum {string} */
-                        kind?: "webhook" | "smtp";
+                        kind?: "webhook" | "smtp" | "wecom" | "dingtalk" | "feishu" | "telegram" | "bark";
                         endpoint?: string;
                         username?: string;
                         secret?: string;
@@ -5356,7 +5366,7 @@ export interface paths {
                                 /** @enum {string} */
                                 suppression?: "quiet" | "repeat" | "disabled";
                                 /** @enum {string} */
-                                channel: "inbox" | "webhook" | "smtp";
+                                channel: "inbox" | "webhook" | "smtp" | "wecom" | "dingtalk" | "feishu" | "telegram" | "bark";
                                 /** @enum {string} */
                                 result: "success" | "failed" | "suppressed" | "pending" | "unknown";
                                 /** @enum {string} */

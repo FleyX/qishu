@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { externalKinds } from "./channelKinds";
 import { ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { ElButton, ElInput, ElDialog } from "element-plus";
@@ -28,7 +29,7 @@ const { data, error, isPending, isFetching, refetch } = useQuery({
       rows.some(
         (r) =>
           !Number.isSafeInteger(r.id) ||
-          !["smtp", "webhook"].includes(r.kind) ||
+          !externalKinds.includes(r.kind) ||
           typeof r.enabled !== "boolean",
       )
     )
@@ -95,7 +96,7 @@ async function submit() {
   >
     <template #actions>
       <ElButton
-        v-for="kind in ['webhook', 'smtp'] as const"
+        v-for="kind in externalKinds"
         :key="kind"
         :disabled="busy || !!error || isPending"
         @click="begin({ action: 'create', kind })"
@@ -146,8 +147,21 @@ async function submit() {
     <form autocomplete="off" @submit.prevent="submit">
       <template v-if="draft.action === 'create'">
         <label
-          >{{ t(draft.kind === "smtp" ? "channelHost" : "channelURL")
-          }}<ElInput v-model="draft.endpoint" required autocomplete="off"
+          >{{
+            t(
+              draft.kind === "smtp"
+                ? "channelHost"
+                : draft.kind === "telegram"
+                  ? "telegramURL"
+                  : draft.kind === "bark"
+                    ? "barkURL"
+                    : "channelURL",
+            )
+          }}<ElInput
+            v-model="draft.endpoint"
+            :type="draft.kind === 'smtp' ? 'text' : 'password'"
+            required
+            autocomplete="new-password"
         /></label>
         <template v-if="draft.kind === 'smtp'">
           <label
@@ -163,13 +177,28 @@ async function submit() {
             }}<ElInput v-model="draft.username" :required="!!draft.secret"
           /></label>
         </template>
+        <label v-if="draft.kind === 'telegram'"
+          >{{ t("telegramChat") }}<ElInput v-model="draft.recipient" required
+        /></label>
         <label
-          >{{ t(draft.kind === "smtp" ? "channelPassword" : "channelToken")
+          v-if="
+            draft.kind === 'smtp' ||
+            draft.kind === 'webhook' ||
+            draft.kind === 'bark'
+          "
+          >{{
+            t(
+              draft.kind === "smtp"
+                ? "channelPassword"
+                : draft.kind === "bark"
+                  ? "barkKey"
+                  : "channelToken",
+            )
           }}<ElInput
             v-model="draft.secret"
             type="password"
             autocomplete="new-password"
-            :required="!!draft.username"
+            :required="draft.kind === 'bark' || !!draft.username"
         /></label>
       </template>
       <p v-else>{{ t("impact_" + draft.action) }}</p>
@@ -184,6 +213,13 @@ async function submit() {
   >
 </template>
 <style scoped>
+:deep(.actions) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:deep(.actions .el-button) {
+  margin-left: 0;
+}
 label {
   display: block;
   margin-bottom: 14px;

@@ -22,7 +22,7 @@ const kinds = [
   "service",
 ];
 const levels = ["info", "warning", "critical"];
-const channels = ["inbox", "webhook", "smtp"] as const;
+import { channelKinds as channels } from "./channelKinds";
 const modes = ["watch", "ignore"] as const;
 const names = ref({ watch: "", ignore: "" });
 const draft = ref<Policy>(),

@@ -52,7 +52,10 @@ var alerts string
 //go:embed migrations/011.sql
 var dashboard string
 
-var migrations = []string{initial, indexes, sessions, navigation, sampling, retention, notifications, channels, taskRuns, alerts, dashboard}
+//go:embed migrations/012.sql
+var messageChannels string
+
+var migrations = []string{initial, indexes, sessions, navigation, sampling, retention, notifications, channels, taskRuns, alerts, dashboard, messageChannels}
 
 const hint = "请停服保留整个状态目录，用 qishu db-check 诊断，参见 docs/database.md"
 
@@ -81,17 +84,22 @@ func inspect(ctx context.Context, db schema.DBTX) (int, error) {
 	if err != nil || len(versions) == 0 || len(versions) > len(migrations) {
 		return 0, errors.New("数据库版本未知")
 	}
-	// 当前迁移仅含独立建表、建索引语句，逐条比对以拒绝缺表或外部改动。
-	expected := map[string]bool{}
+	// v12 重建渠道和投递表，按对象名称保留最后一次建表或建索引语句。
+	definitions := map[string]string{}
 	for i, v := range versions {
 		if int64(i+1) != v {
 			return 0, errors.New("数据库版本不连续")
 		}
 		for stmt := range strings.SplitSeq(migrations[i], ";") {
-			if s := strings.TrimSpace(stmt); s != "" {
-				expected[s] = true
+			if s := strings.TrimSpace(stmt); strings.HasPrefix(s, "CREATE ") {
+				name, _, _ := strings.Cut(s, "(")
+				definitions[strings.TrimSpace(name)] = s
 			}
 		}
+	}
+	expected := map[string]bool{}
+	for _, stmt := range definitions {
+		expected[stmt] = true
 	}
 	rows, err := db.QueryContext(ctx, "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT GLOB 'sqlite_*'")
 	if err != nil {

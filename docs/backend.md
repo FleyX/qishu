@@ -35,7 +35,7 @@ internal/database 使用 SQLite 与 sqlc，见[数据库升级与恢复](databas
 
 登录后 GET /api/notifications 返回本人可见的 items 和跨页 unread，二者在同一事务按发送时收件关系、当前角色和期限过滤。POST 同路径只传正整数 id，沿用同源和 CSRF 校验。重复标记已读仍成功，过期、不存在或无接收权限均返回 404。管理员 GET /api/deliveries 查询发送记录，只读账户返回 403。两种列表均按 ID 倒序，每页最多 50 条，before 为上一页末条 ID，createdAt 为 Unix 毫秒。GET 不续期，读取失败返回 503。通知中心分开刷新两种列表，不向 SSE 增加通知内容或计数。
 
-业务模块调用 Notify 投递安全摘要，admin 仅投递给当前启用的管理员，all 仅用于非敏感状态。无收件账户时回滚。站内成功表示收件关系与发送记录已一并提交。外部渠道通过 RecordDelivery 记录 webhook 或 smtp 的 success、failed 或 suppressed。失败仅保存 timeout、rejected，其他原因统一为 unavailable。无公开投递接口，渠道和告警生产方另见 ALERT-002 至 ALERT-004。
+业务模块调用 Notify 投递安全摘要，admin 仅投递给当前启用的管理员，all 仅用于非敏感状态。无收件账户时回滚。站内成功表示收件关系与发送记录已一并提交。外部渠道通过 RecordDelivery 记录外部渠道的 success、failed 或 suppressed。失败仅保存 timeout、rejected，其他原因统一为 unavailable。无公开投递接口，渠道和告警生产方另见 ALERT-002 至 ALERT-004。
 
 合成验证通过 make check。TestNotificationAccess 和 TestNotificationRetention 覆盖双账户、重复已读、重建服务、降权、审计回滚、脱敏和到期毫秒边界。HTTP 测试覆盖越权、伪造账户参数和撤销会话。Notifications.test.ts 覆盖加载、已读刷新、空、拒绝、部分失败、语言切换和已读操作的焦点保持。
 
@@ -87,7 +87,25 @@ enable、disable、delete 和 test 只传 action、id 和 confirmed=true。试�
 
 基线 823497a。TestNotificationTargets 和 TestChannelTargetPairs 核对启动配置、非法授权、IPv4、IPv6、错配端口和明文拒绝。TestChannelDelivery 使用临时 SQLite、合成解析和仅连接回环的测试拨号器，核对公网默认端口和私网非默认端口的 HTTPS、SMTP 隐式 TLS 试发和常规投递。验证接收、重定向、拒绝、超时，以及解析混入未授权地址、改为公网非默认端口、空结果、撤权后两种投递均零拨号。make check 通过，含 149 项前端测试。
 
-Chromium 156（1280 × 720）加载生产构建，用合成接口核对中英文与深浅主题四种组合的授权说明、Tab 定位、Enter 打开 SMTP 表单、Esc 退出、加载、空列表、读取失败、403 和只读账户隐藏渠道。未串联真实 DNS、部署主机和外部服务，新增渠道另验。
+Chromium 156（1280 × 720）加载生产构建，用合成接口核对中英文与深浅主题四种组合的授权说明、Tab 定位、Enter 打开 SMTP 表单、Esc 退出、加载、空列表、读取失败、403 和只读账户隐藏渠道。未串联真实 DNS、部署主机和外部服务，新增渠道见下节。
+
+## ALERT-005 消息渠道
+
+五种渠道复用 /api/channels。endpoint 填完整 HTTPS 地址，含令牌的路径或查询参数也只在创建时传入。试发固定发送 Qishu test。常规告警使用同一发送器和部署授权，正文只取安全摘要。机器人采用文本模式，需使用允许相应内容的机器人配置，不生成动态签名。
+
+| kind | 配置与 JSON 消息 | HTTP 2xx 后的接受依据 |
+| --- | --- | --- |
+| wecom 企业微信机器人 | 机器人 Webhook 地址，msgtype 为 text，text.content 为正文 | errcode 为数字 0 |
+| dingtalk 钉钉机器人 | 机器人 Webhook 地址，msgtype 为 text，text.content 为正文 | errcode 为数字 0 或字符串 `"0"` |
+| feishu 飞书机器人 | 机器人 Webhook 地址，msg_type 为 text，content.text 为正文 | code 为数字 0，若有 StatusCode 也须为数字 0 |
+| telegram Telegram Bot | 含令牌的 sendMessage 完整地址，recipient 为聊天 ID 或频道用户名，发送 chat_id、text | ok 为 true、result.message_id 为正整数且无 error_code |
+| bark Bark | 完整 /push 地址，secret 为设备密钥，发送 device_key、body | code 为数字 200 |
+
+成功仅表示接收端确认受理。HTTP 非 2xx 或明确业务拒绝记 rejected，超时记 timeout，回执缺失、超限、无法解析或不能确认时记 unavailable。均不自动重发。发送记录只按实例编号和类型关联，test 标记试发。旧策略不会自动打开新渠道，管理员需启用实例并在对应级别勾选渠道。
+
+基线 dbb4ac5。TestMessageChannels 逐渠道将已授权的合成私网地址和端口映射到回环 TLS 接收端，检查消息、受理、HTTP 200 业务拒绝、缺字段、响应正文超时、撤销授权、试发标记和记录脱敏。通过合成 SMART 异常和恢复核对级别路由、拒绝结果、重复抑制、恢复及免打扰。TestAmbiguousReceipt 覆盖重复字段、尾随数据、冲突或不足的回执。在基线 835cf05 上，TestUpgradeMessageChannels 核对 v10、v11 升至 v12 后的投递队列、自增上限及仪表盘布局。
+
+Chromium 156（1280 × 720）使用生产构建、临时 mock 库及合成接口。中英和深浅主题四组核对无水平溢出、五个新增入口、路由选项、Tab 定位、Enter 打开、加载、空列表、503 与 403。前三组 Esc 退出，英文深色逐个键盘提交创建，切换合成只读会话后入口隐藏。未串联浏览器与原生投递。企业微信、钉钉、飞书、Telegram 和 Bark 真实服务投递及终端收件分别待验。
 
 ## ALERT-003、ALERT-004 告警策略
 
@@ -101,7 +119,7 @@ Chromium 156（1280 × 720）加载生产构建，用合成接口核对中英文
 
 Web 独立协程启动时及每两秒处理待发记录。alert_details.phase 非空时优先作为发送记录的 result 返回。pending 表示未开始，领取时复核启用状态并先提交 unknown，再释放数据库连接进行网络调用。完成后同事务清除 phase 并保存实际结果。中断或结果写入失败保留 unknown，需人工核对接收端，重启仅继续 pending。停用或删除同时将未领取记录转为 suppressed/disabled，再启用也不补发。已领取的发送无法撤回。mock 直接记 suppressed/unavailable。发送时间字段为记录创建时间，记录随通知保留期清理。
 
-info、warning、critical 各至少选择站内、Webhook、邮件之一。外发使用所选类型全部启用实例，沿用 ALERT-002 的网络和 mock 边界。start、end 均为空时关闭免打扰，否则为主机本地 HH:mm，含起点不含终点，可跨午夜。bypass 仅允许严重级别突破。发送记录的 summary 标识异常，suppression 为 quiet、repeat 或 disabled，分别表示免打扰、重复、没有启用实例。受限消息不补投。
+info、warning、critical 各至少选择一种站内或外部渠道。外发使用所选类型全部启用实例，沿用 ALERT-002 的网络和 mock 边界。start、end 均为空时关闭免打扰，否则为主机本地 HH:mm，含起点不含终点，可跨午夜。bypass 仅允许严重级别突破。发送记录的 summary 标识异常，suppression 为 quiet、repeat 或 disabled，分别表示免打扰、重复、没有启用实例。受限消息不补投。
 
 ### ZFS-006 SMART 告警
 

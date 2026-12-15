@@ -36,9 +36,23 @@ func (s channelSender) valid(c ChannelConfig) bool {
 		return false
 	}
 	switch c.Kind {
-	case "webhook":
+	case "webhook", "wecom", "dingtalk", "feishu", "telegram", "bark":
+		if c.Kind == "telegram" {
+			if strings.TrimSpace(c.Recipient) == "" || len(c.Recipient) > 256 {
+				return false
+			}
+		} else if c.Recipient != "" {
+			return false
+		}
+		if c.Kind == "bark" {
+			if strings.TrimSpace(c.Secret) == "" {
+				return false
+			}
+		} else if c.Kind != "webhook" && c.Secret != "" {
+			return false
+		}
 		u, err := url.Parse(c.Endpoint)
-		return err == nil && u.Scheme == "https" && !strings.HasSuffix(u.Host, ":") && s.validTarget(u.Hostname(), u.Port(), 443) && u.User == nil && u.Fragment == "" && c.Username+c.Sender+c.Recipient == ""
+		return err == nil && u.Scheme == "https" && !strings.HasSuffix(u.Host, ":") && s.validTarget(u.Hostname(), u.Port(), 443) && u.User == nil && u.Fragment == "" && c.Username+c.Sender == ""
 	case "smtp":
 		for _, v := range []string{c.Sender, c.Recipient} {
 			a, err := mail.ParseAddress(v)
@@ -160,14 +174,14 @@ func (s channelSender) send(ctx context.Context, c ChannelConfig, summary string
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	var err error
-	if c.Kind == "webhook" {
-		payload, _ := json.Marshal(map[string]string{"text": summary})
+	if c.Kind != "smtp" {
+		payload, _ := json.Marshal(c.message(summary))
 		req, e := http.NewRequestWithContext(ctx, http.MethodPost, c.Endpoint, bytes.NewReader(payload))
 		if e != nil {
 			return "unavailable"
 		}
 		req.Header.Set("Content-Type", "application/json")
-		if c.Secret != "" {
+		if c.Kind == "webhook" && c.Secret != "" {
 			req.Header.Set("Authorization", "Bearer "+c.Secret)
 		}
 		tr := http.Transport{DialContext: func(_ context.Context, network, address string) (net.Conn, error) {
@@ -176,11 +190,22 @@ func (s channelSender) send(ctx context.Context, c ChannelConfig, summary string
 		// 单次 RoundTrip 不跟随重定向，也不使用环境代理。
 		res, e := tr.RoundTrip(req)
 		if e == nil {
-			res.Body.Close()
+			defer res.Body.Close()
 			if res.StatusCode/100 != 2 {
 				return "rejected"
 			}
-			return ""
+			if c.Kind == "webhook" {
+				return ""
+			}
+			const limit = 64 << 10
+			var body []byte
+			body, e = io.ReadAll(io.LimitReader(res.Body, limit+1))
+			if e == nil {
+				if len(body) > limit {
+					return "unavailable"
+				}
+				return receipt(c.Kind, body)
+			}
 		}
 		err = e
 	} else {

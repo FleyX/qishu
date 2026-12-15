@@ -24,10 +24,37 @@ type AlertRule struct {
 	Level     string  `json:"level"`
 }
 type Route struct {
-	Inbox   bool `json:"inbox"`
-	Webhook bool `json:"webhook"`
-	SMTP    bool `json:"smtp"`
+	Inbox    bool `json:"inbox"`
+	Webhook  bool `json:"webhook"`
+	SMTP     bool `json:"smtp"`
+	WeCom    bool `json:"wecom"`
+	DingTalk bool `json:"dingtalk"`
+	Feishu   bool `json:"feishu"`
+	Telegram bool `json:"telegram"`
+	Bark     bool `json:"bark"`
 }
+
+func (r Route) externalKinds() []string {
+	var kinds []string
+	for _, target := range []struct {
+		kind    string
+		enabled bool
+	}{
+		{"webhook", r.Webhook},
+		{"smtp", r.SMTP},
+		{"wecom", r.WeCom},
+		{"dingtalk", r.DingTalk},
+		{"feishu", r.Feishu},
+		{"telegram", r.Telegram},
+		{"bark", r.Bark},
+	} {
+		if target.enabled {
+			kinds = append(kinds, target.kind)
+		}
+	}
+	return kinds
+}
+
 type AlertPolicy struct {
 	Services map[string]string    `json:"services"`
 	Revision int64                `json:"revision"`
@@ -441,15 +468,12 @@ func (s *Service) enqueue(ctx context.Context, q *schema.Queries, p AlertPolicy,
 		}
 	}
 
-	if route.Webhook || route.SMTP {
+	if kinds := route.externalKinds(); len(kinds) > 0 {
 		rows, err := q.Channels(ctx)
 		if err != nil {
 			return err
 		}
-		for _, kind := range []string{"webhook", "smtp"} {
-			if kind == "webhook" && !route.Webhook || kind == "smtp" && !route.SMTP {
-				continue
-			}
+		for _, kind := range kinds {
 			found := false
 			for _, row := range rows {
 				if row.Kind != kind || row.Enabled == 0 {

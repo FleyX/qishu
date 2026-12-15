@@ -2423,11 +2423,16 @@ paths:
                         type: object
                         additionalProperties:
                           type: object
-                          required: [inbox, webhook, smtp]
+                          required: [inbox, webhook, smtp, wecom, dingtalk, feishu, telegram, bark]
                           properties:
                             inbox: { type: boolean }
                             webhook: { type: boolean }
                             smtp: { type: boolean }
+                            wecom: { type: boolean }
+                            dingtalk: { type: boolean }
+                            feishu: { type: boolean }
+                            telegram: { type: boolean }
+                            bark: { type: boolean }
                       start: { type: string }
                       end: { type: string }
                       bypass: { type: boolean }
@@ -2463,7 +2468,7 @@ paths:
                       required: [id, kind, enabled]
                       properties:
                         id: { type: integer }
-                        kind: { type: string, enum: [webhook, smtp] }
+                        kind: { type: string, enum: [webhook, smtp, wecom, dingtalk, feishu, telegram, bark] }
                         enabled: { type: boolean }
         default: *error
     post:
@@ -2479,7 +2484,7 @@ paths:
               properties:
                 action: { type: string, enum: [create, enable, disable, delete, test] }
                 id: { type: integer, minimum: 1 }
-                kind: { type: string, enum: [webhook, smtp] }
+                kind: { type: string, enum: [webhook, smtp, wecom, dingtalk, feishu, telegram, bark] }
                 endpoint: { type: string, writeOnly: true }
                 username: { type: string, writeOnly: true }
                 secret: { type: string, writeOnly: true }
@@ -2528,7 +2533,7 @@ paths:
                         test: { type: boolean }
                         summary: { type: string }
                         suppression: { type: string, enum: [quiet, repeat, disabled] }
-                        channel: { type: string, enum: [inbox, webhook, smtp] }
+                        channel: { type: string, enum: [inbox, webhook, smtp, wecom, dingtalk, feishu, telegram, bark] }
                         result: { type: string, enum: [success, failed, suppressed, pending, unknown] }
                         reason: { type: string, enum: ['', timeout, rejected, unavailable] }
         default: *error

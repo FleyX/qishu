@@ -68,7 +68,9 @@ func distribute(ctx context.Context, q *schema.Queries, at int64, audience, cont
 
 // RecordDelivery 不保留外部响应、地址或异常原文。
 func (s *Service) RecordDelivery(ctx context.Context, channel, result, reason string) error {
-	if channel != "smtp" && channel != "webhook" {
+	switch channel {
+	case "smtp", "webhook", "wecom", "dingtalk", "feishu", "telegram", "bark":
+	default:
 		return Invalid
 	}
 	switch result {

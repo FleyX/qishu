@@ -3,6 +3,7 @@ package database
 import (
 	"bytes"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -204,5 +205,57 @@ AND d.id=5 AND d.created_at=123 AND d.channel='webhook' AND d.result='failed'
 AND d.reason='timeout' AND i.trial=1 AND NOT EXISTS (SELECT 1 FROM task_runs)`).Scan(&n))
 	if n != 1 {
 		t.Fatal("升级未保留渠道和试发记录，或执行摘要未正确初始化")
+	}
+}
+
+func TestUpgradeMessageChannels(t *testing.T) {
+	for _, version := range []int{10, 11} {
+		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) {
+			dir := t.TempDir()
+			old, err := open(t.Context(), dir, migrations[:version])
+			must(t, err)
+			const layout = `[{"id":"tasks","width":"half","visibility":"shown"},{"id":"monitor","width":"half","visibility":"hidden"},{"id":"favorites","width":"full","visibility":"shown"}]`
+			if version == 11 {
+				_, err = old.Exec("INSERT INTO accounts VALUES(1,'owner','synthetic','admin',0)")
+				must(t, err)
+				_, err = old.Exec("INSERT INTO dashboard_layouts VALUES(1,?)", layout)
+			}
+			must(t, err)
+			_, err = old.Exec(`INSERT INTO channels VALUES(9,'smtp',1,'synthetic');
+ DELETE FROM channels;
+ INSERT INTO deliveries VALUES(5,123,'smtp','suppressed',''),(20,124,'smtp','failed','timeout');
+ DELETE FROM deliveries WHERE id=20;
+ INSERT INTO delivery_instances VALUES(5,9,0);
+ INSERT INTO alert_details VALUES(5,'summary','pending','');`)
+			must(t, err)
+			must(t, old.Close())
+			db, err := Open(t.Context(), dir)
+			must(t, err)
+			defer db.Close()
+			var n int
+			must(t, db.QueryRow(`SELECT count(*) FROM alert_details a JOIN delivery_instances i ON i.delivery_id=a.delivery JOIN deliveries d ON d.id=a.delivery WHERE d.id=5 AND a.phase='pending' AND a.summary='summary' AND i.instance=9`).Scan(&n))
+			if n != 1 {
+				t.Fatal("missing queue")
+			}
+			for sql, want := range map[string]int64{`INSERT INTO channels(kind,config) VALUES('bark','synthetic')`: 10, `INSERT INTO deliveries(created_at,channel,result,reason) VALUES(125,'bark','success','')`: 21} {
+				r, err := db.Exec(sql)
+				must(t, err)
+				id, err := r.LastInsertId()
+				must(t, err)
+				if id != want {
+					t.Fatal(id, want)
+				}
+			}
+			var current int
+			must(t, db.QueryRow("SELECT max(version) FROM schema_versions").Scan(&current))
+			if current != 12 {
+				t.Fatalf("version = %d", current)
+			}
+			var got string
+			must(t, db.QueryRow("SELECT coalesce((SELECT layout FROM dashboard_layouts WHERE account_id=1),'')").Scan(&got))
+			if version == 11 && got != layout || version == 10 && got != "" {
+				t.Fatalf("layout = %q", got)
+			}
+		})
 	}
 }

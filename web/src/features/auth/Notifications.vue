@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
+import { channelKinds } from "./channelKinds";
 import Channels from "./Channels.vue";
 import Alerts from "./Alerts.vue";
 import ResultList from "../../components/ResultList.vue";
@@ -69,7 +70,7 @@ const {
         (r) =>
           !Number.isSafeInteger(r.id) ||
           !Number.isFinite(r.createdAt) ||
-          !["inbox", "webhook", "smtp"].includes(r.channel) ||
+          !channelKinds.includes(r.channel) ||
           !["success", "failed", "suppressed", "pending", "unknown"].includes(
             r.result,
           ) ||
