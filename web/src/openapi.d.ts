@@ -246,6 +246,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/processes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description SYS-002 资源摘要与管理员清单。正常终止预览及确认，仍运行才返回强制终止票据，需完整目标和密码。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "summary" | "list" | "terminate" | "force";
+                        pid?: number;
+                        start?: number;
+                        identity?: string;
+                        ticket?: string;
+                        confirmed?: boolean;
+                        confirmTarget?: string;
+                        /** Format: password */
+                        password?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 当前状态或核验结果，unknown 不可自动重试 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                code: "ok" | "partial" | "running" | "failed" | "unknown";
+                                ticket?: string;
+                                rows?: {
+                                    cpu?: number;
+                                    rss: number;
+                                    pid?: number;
+                                    parent?: number;
+                                    name?: string;
+                                    user?: string;
+                                    uid?: number;
+                                    start?: number;
+                                    group?: string;
+                                    identity?: string;
+                                    allowed?: boolean;
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 无法安全操作或目标、确认已变化，刷新后重新核对 */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "unsafe" | "changed";
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services": {
         parameters: {
             query?: never;

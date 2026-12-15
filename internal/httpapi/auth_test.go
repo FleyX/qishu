@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"qishu/internal/modules/processes"
 	"qishu/internal/modules/services"
 	"strings"
 	"testing"
@@ -293,21 +294,44 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("services", `{"action":"list","admin":true}`, 400, "invalid_request")
 	call("services", `{"action":"start","name":"../bad.service"}`, 400, "invalid_request")
-	for _, badOrigin := range []bool{false, true} {
-		r := httptest.NewRequest(http.MethodPost, host+"/api/services", strings.NewReader(`{"action":"list"}`))
-		r.RemoteAddr = "127.0.0.1:1234"
-		r.AddCookie(&http.Cookie{Name: "__Host-qishu", Value: token})
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Origin", host)
-		if badOrigin {
-			r.Header.Set("Origin", "https://outside.invalid")
-			r.Header.Set("X-CSRF-Token", csrf)
+	for _, path := range []string{"services", "processes"} {
+		for _, badOrigin := range []bool{false, true} {
+			r := httptest.NewRequest(http.MethodPost, host+"/api/"+path, strings.NewReader(`{"action":"list"}`))
+			r.RemoteAddr = "127.0.0.1:1234"
+			r.AddCookie(&http.Cookie{Name: "__Host-qishu", Value: token})
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Origin", host)
+			if badOrigin {
+				r.Header.Set("Origin", "https://outside.invalid")
+				r.Header.Set("X-CSRF-Token", csrf)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != 403 {
+				t.Fatalf("%s origin or csrf: %d", path, w.Code)
+			}
 		}
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if w.Code != 403 {
-			t.Fatalf("service origin or csrf: %d", w.Code)
+	}
+	for _, code := range []string{"unsafe", "changed"} {
+		s.ProcessOperation = func(context.Context, processes.Frame) processes.Result {
+			return processes.Result{Code: code}
 		}
+		call("processes", `{"action":"terminate","pid":42,"start":100,"identity":"`+strings.Repeat("a", 64)+`"}`, 409, `"error":{"code":"`+code+`"}`)
+	}
+	s.ProcessOperation = func(_ context.Context, f processes.Frame) processes.Result {
+		if !f.Valid() {
+			t.Fatal(f)
+		}
+		return processes.Result{Code: "ok", Rows: []processes.Row{{RSS: 1024, Detail: &processes.Detail{Name: "privateProcess"}}}}
+	}
+	force := `{"action":"force","pid":42,"start":100,"identity":"` + strings.Repeat("a", 64) + `","confirmed":true,"ticket":"AAAAAAAAAAAAAAAAAAAAAAAAAA"`
+	call("processes", `{"action":"summary","admin":true}`, 400, "invalid_request")
+	call("processes", force+"}", 400, "confirmation_required")
+	call("processes", force+`,"confirmTarget":"42@101","password":"synthetic-secret"}`, 400, "confirmation_required")
+	call("processes", force+`,"confirmTarget":"42@100","password":"synthetic-secret"}`, 200, `"code":"ok"`)
+	processLog := call("audit", "", 200, "process_force")
+	if !strings.Contains(processLog, "pending") || !strings.Contains(processLog, "42@100") || strings.Contains(processLog, "synthetic-secret") || strings.Contains(processLog, "AAAAAAAAAAAAAAAAAAAAAAAAAA") {
+		t.Fatal("process audit")
 	}
 	s.ServiceOperation = func(_ context.Context, f services.Frame) services.Result {
 		if !f.Valid() {
@@ -652,6 +676,11 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/volumes", `{"action":"create","name":"tank/v","mib":1}`, 403, "forbidden")
 	call("zfs/volumes", `{"action":"grow","name":"tank/v","mib":1,"confirmed":true,"ticket":"`+strings.Repeat("a", 64)+`"}`, 403, "forbidden")
 	call("zfs/delete", deletion, 403, "forbidden")
+	if strings.Contains(call("processes", `{"action":"summary"}`, 200, "1024"), "privateProcess") {
+		t.Fatal("process identity leaked")
+	}
+	call("processes", `{"action":"list"}`, 403, "forbidden")
+	call("processes", force+"}", 403, "forbidden")
 	call("services", `{"action":"list"}`, 200, `"code":"ok"`)
 	call("services", `{"action":"detail","name":"ssh.service"}`, 403, "forbidden")
 	call("services", serviceChange+"}", 403, "forbidden")
@@ -734,6 +763,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("accounts", string(body), 200, "ok")
 	token, csrf = guestToken, guestCSRF
+	call("processes", `{"action":"list"}`, 401, "unauthorized")
 	call("services", `{"action":"list"}`, 401, "unauthorized")
 	call("packages", "", 401, "unauthorized")
 	call("packages", `{"action":"all"}`, 401, "unauthorized")
@@ -771,6 +801,16 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	if strings.Contains(call("zfs/datasets", "", 401, "unauthorized"), "demo") {
 		t.Fatal("revoked during dataset read")
+	}
+	login("owner", "synthetic-secret")
+	s.ProcessOperation = func(ctx context.Context, f processes.Frame) processes.Result {
+		if err := s.Logout(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+		return processes.Result{Code: "ok", Rows: []processes.Row{{Detail: &processes.Detail{Name: "privateProcess"}}}}
+	}
+	if strings.Contains(call("processes", `{"action":"list"}`, 401, "unauthorized"), "privateProcess") {
+		t.Fatal("process disclosure")
 	}
 	login("owner", "synthetic-secret")
 	revokeNetwork = true

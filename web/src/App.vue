@@ -80,15 +80,17 @@ const title = computed(() =>
                           ? "linuxUsers"
                           : route.path === "/linux/groups"
                             ? "linuxGroups"
-                            : route.path === "/services"
-                              ? "services"
-                              : route.path === "/disks"
-                                ? "disks"
-                                : route.path === "/tasks"
-                                  ? "tasks"
-                                  : route.path === "/protection"
-                                    ? "protection"
-                                    : (page.value?.name ?? "home"),
+                            : route.path === "/processes"
+                              ? "processes"
+                              : route.path === "/services"
+                                ? "services"
+                                : route.path === "/disks"
+                                  ? "disks"
+                                  : route.path === "/tasks"
+                                    ? "tasks"
+                                    : route.path === "/protection"
+                                      ? "protection"
+                                      : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -144,6 +146,13 @@ watchEffect(() => {
             :aria-label="t('services')"
             ><ElIcon :size="18"><Tools /></ElIcon
             ><span v-if="!collapsed">{{ t("services") }}</span></RouterLink
+          >
+          <RouterLink
+            to="/processes"
+            :title="t('processes')"
+            :aria-label="t('processes')"
+            ><ElIcon :size="18"><Monitor /></ElIcon
+            ><span v-if="!collapsed">{{ t("processes") }}</span></RouterLink
           >
           <RouterLink to="/disks" :title="t('disks')" :aria-label="t('disks')"
             ><ElIcon :size="18"><Coin /></ElIcon
@@ -322,6 +331,7 @@ watchEffect(() => {
                 '/replication',
                 '/linux/users',
                 '/linux/groups',
+                '/processes',
                 '/services',
                 '/disks',
                 '/zfs/datasets',

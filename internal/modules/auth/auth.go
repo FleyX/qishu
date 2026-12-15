@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"qishu/internal/modules/processes"
 	"qishu/internal/modules/services"
 	"regexp"
 	"sync"
@@ -35,6 +36,7 @@ var (
 type Service struct {
 	packages           packageJob
 	DirectoryOperation func(context.Context, directories.Frame) directories.Result
+	ProcessOperation   func(context.Context, processes.Frame) processes.Result
 	ServiceOperation   func(context.Context, services.Frame) services.Result
 	PowerOperation     func(context.Context, power.Frame) power.Result
 	IdentityOperation  func(context.Context, identities.Frame) identities.Result

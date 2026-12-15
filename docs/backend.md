@@ -703,3 +703,13 @@ HTTP 合成测试覆盖来源、CSRF、角色、过期会话、强确认与审�
 面板管理员 GET /api/packages 查询最近状态，不续期。POST 同路径要求同源、CSRF 和最多 256 KiB 的单个 JSON 对象。action 为 refresh、all 或 selected，仅 selected 传非空且不重复的 names，按完整包名和架构精确选择，如 apt:amd64。每次重新读取索引和候选集。返回 200 running 只表示受理，已有操作返回 409 scan_busy。没有安装、改源或解锁动作。
 
 id 标识本次请求，updatedAt 为 Unix 毫秒。所有管理员共享一个内存槽，运行中为 running，失败为 failed，未运行、重启或审计结果不可核实为 unknown。只有 success 含 report。updates 为候选，changes 为求解结果，services 为可能受影响的已安装服务单元名。下载量与安装空间差值用字节表示。详见[边界和联验](package-preview.md)。
+
+## SYS-002 进程管理
+
+原生模式下 POST `/api/processes`，包括读取在内均要求会话、同源和 CSRF。Helper 从 procfs 按需取样。summary 只返回各进程的常驻字节 rss、可得的平均 cpu 百分比（进程启动以来，一个逻辑核为 100%）。管理员 list 增加 pid、parent、name、uid、可解析的本地 user、控制组 group、启动时钟数 start 和操作资格 allowed。仅可操作目标返回 identity。无命令行和环境变量。取样不完整或行数据超过 250 KiB 时返回 partial，整次不可用返回 503。
+
+管理员以 terminate、pid、start 和 identity 预览，确认时回传相同字段、ticket 及 confirmed=true。返回 ok 且无票据才表示确认后已观察到退出。信号发送失败为 failed，无法核验为 unknown。正常终止一秒后仍未退出返回 running 及新票据。仅此票据允许独立提交 force，另需 confirmTarget（十进制 PID@启动时钟数）和当前 password。冲突或身份失配返回 409。两次提交均不自动重试。
+
+断线后刷新并按完整目标核对清单及安全审计。running 的审计结果为 partial，仅表示正常终止信号已送达但尚未观察到退出。单独 pending、未知结果、清单不全或同 PID 不同启动时钟均不能证明本操作成功。由管理员检查依赖业务和残留子进程，按需从服务页或原应用恢复。
+
+管理员清单中，comm 为空、全为空白或不是有效 UTF-8 时保留资源和 PID，标记 partial，不签发身份摘要。其他字段无法编码时跳过该行并继续。只读摘要不依赖名称。无法安全操作返回 HTTP 409 unsafe，身份复核失败或票据失效返回 HTTP 409 changed，均须刷新复核。

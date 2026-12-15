@@ -51,6 +51,7 @@ func Serve(ctx context.Context, c config.Config) error {
 			service.TaskArchive.Read = helper.Evidence
 			service.Protection = helper.Protection
 			service.Journal = helper.Journal
+			service.ProcessOperation = helper.Processes
 			service.ServiceOperation = helper.Services
 			service.PowerOperation = helper.Power
 			service.IdentityOperation = helper.Identities

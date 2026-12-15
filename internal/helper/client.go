@@ -10,6 +10,7 @@ import (
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/power"
+	"qishu/internal/modules/processes"
 	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/services"
 	"qishu/internal/modules/shares"
@@ -116,6 +117,7 @@ func Directories(ctx context.Context, f directories.Frame) directories.Result {
 type taskFrame struct {
 	Share       *shareFrame         `json:"share,omitempty"`
 	Directory   *directories.Frame  `json:"directory,omitempty"`
+	Process     *processes.Frame    `json:"process,omitempty"`
 	Service     *services.Frame     `json:"service,omitempty"`
 	Power       *power.Frame        `json:"power,omitempty"`
 	Identity    *identities.Frame   `json:"identity,omitempty"`
@@ -184,4 +186,8 @@ func Restore(ctx context.Context, q zfs.RestoreFrame) zfs.RestoreResult {
 
 func Services(ctx context.Context, f services.Frame) services.Result {
 	return exchange(ctx, taskFrame{Service: &f}, services.Result{Code: "unavailable"}, f.Query.Confirmed, func(r *services.Result) *string { return &r.Code })
+}
+
+func Processes(ctx context.Context, f processes.Frame) processes.Result {
+	return exchange(ctx, taskFrame{Process: &f}, processes.Result{Code: "unavailable"}, f.Query.Confirmed, func(r *processes.Result) *string { return &r.Code })
 }

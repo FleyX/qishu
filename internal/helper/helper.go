@@ -15,6 +15,7 @@ import (
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/power"
+	"qishu/internal/modules/processes"
 	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/services"
 	"qishu/internal/modules/shares"
@@ -157,7 +158,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	}
 	// 多类操作共享一帧，先排除混合请求，避免按分支顺序静默忽略其余操作。
 	count := 0
-	for _, present := range []bool{f.Service != nil, f.Power != nil, f.Directory != nil, f.Identity != nil, f.Share != nil, f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
+	for _, present := range []bool{f.Process != nil, f.Service != nil, f.Power != nil, f.Directory != nil, f.Identity != nil, f.Share != nil, f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
 		if present {
 			count++
 		}
@@ -166,6 +167,8 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 		return taskFrame{}, false
 	}
 	switch {
+	case f.Process != nil:
+		return f, f.Process.Valid()
 	case f.Service != nil:
 		return f, f.Service.Valid()
 	case f.Power != nil:
@@ -204,6 +207,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 var snapshotGrants zfs.SnapshotGrants
 var deleteGrants zfs.DeleteGrants
 var directoryManager = directories.Native()
+var processManager = processes.Native()
 var serviceManager = services.Native()
 var powerManager = power.Native()
 var identityManager = identities.Native()
@@ -233,7 +237,9 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	defer cancel()
 	c.SetDeadline(time.Now().Add(35 * time.Second))
 	var result any
-	if d := frame.Service; d != nil {
+	if d := frame.Process; d != nil {
+		result = processManager.Apply(ctx, *d)
+	} else if d := frame.Service; d != nil {
 		result = serviceManager.Apply(ctx, *d)
 	} else if d := frame.Power; d != nil {
 		result = powerManager.Apply(ctx, *d)

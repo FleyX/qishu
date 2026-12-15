@@ -57,6 +57,10 @@ const router = createRouter({
       component: () => import("./features/identities/Identities.vue"),
     })),
     {
+      path: "/processes",
+      component: () => import("./features/processes/Processes.vue"),
+    },
+    {
       path: "/services",
       component: () => import("./features/services/Services.vue"),
     },

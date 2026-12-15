@@ -150,6 +150,72 @@ paths:
                           stop: { type: string }
                           path: { type: string }
         default: *error
+  /api/processes:
+    post:
+      description: SYS-002 资源摘要与管理员清单。正常终止预览及确认，仍运行才返回强制终止票据，需完整目标和密码。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              additionalProperties: false
+              properties:
+                action: { type: string, enum: [summary, list, terminate, force] }
+                pid: { type: integer }
+                start: { type: integer }
+                identity: { type: string }
+                ticket: { type: string }
+                confirmed: { type: boolean }
+                confirmTarget: { type: string }
+                password: { type: string, format: password, writeOnly: true }
+      responses:
+        '200':
+          description: 当前状态或核验结果，unknown 不可自动重试
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [ok, partial, running, failed, unknown] }
+                      ticket: { type: string }
+                      rows:
+                        type: array
+                        items:
+                          type: object
+                          required: [rss]
+                          properties:
+                            cpu: { type: number }
+                            rss: { type: integer }
+                            pid: { type: integer }
+                            parent: { type: integer }
+                            name: { type: string }
+                            user: { type: string }
+                            uid: { type: integer }
+                            start: { type: integer }
+                            group: { type: string }
+                            identity: { type: string }
+                            allowed: { type: boolean }
+        '409':
+          description: 无法安全操作或目标、确认已变化，刷新后重新核对
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [unsafe, changed] }
+        default: *error
   /api/services:
     post:
       description: SYS-001 系统服务清单、详情、预览和单次确认。仅清单允许只读用户。L3 另需完整名称和当前密码。
