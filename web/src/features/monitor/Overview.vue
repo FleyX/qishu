@@ -126,7 +126,8 @@ onUnmounted(() => clearInterval(clock));
 const expired = computed(
   () =>
     data.value &&
-    now.value - dataUpdatedAt.value > data.value.policy.activeSeconds * 2000,
+    now.value - Math.min(dataUpdatedAt.value, latest.value?.at ?? Infinity) >
+      data.value.policy.activeSeconds * 2000,
 );
 const mem = computed(() => data.value?.memory);
 const uptime = computed(() => {

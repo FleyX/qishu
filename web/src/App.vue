@@ -360,6 +360,9 @@ watchEffect(() => {
           <p v-else-if="route.name === 'packages' && disconnected" role="alert">
             {{ t("unavailable") }}
           </p>
+          <RouterView v-else-if="route.path === '/'" v-slot="{ Component }">
+            <component :is="Component" :disconnected="disconnected" />
+          </RouterView>
           <RouterView v-else />
         </template>
       </main>

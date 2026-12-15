@@ -963,6 +963,45 @@ func (q *Queries) PruneNotifications(ctx context.Context, createdAt int64) error
 	return err
 }
 
+const recentFailures = `-- name: RecentFailures :many
+SELECT timer, ended FROM task_runs
+WHERE result='failed' AND ended>=?1 AND ended<=?2
+ORDER BY ended DESC, timer, service, invocation LIMIT 5
+`
+
+type RecentFailuresParams struct {
+	Cutoff int64
+	NowMs  int64
+}
+
+type RecentFailuresRow struct {
+	Timer string
+	Ended int64
+}
+
+func (q *Queries) RecentFailures(ctx context.Context, arg RecentFailuresParams) ([]RecentFailuresRow, error) {
+	rows, err := q.db.QueryContext(ctx, recentFailures, arg.Cutoff, arg.NowMs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecentFailuresRow
+	for rows.Next() {
+		var i RecentFailuresRow
+		if err := rows.Scan(&i.Timer, &i.Ended); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordAudit = `-- name: RecordAudit :exec
 INSERT INTO audit_events(actor, action, target, result, created_at) VALUES (?, ?, ?, ?, ?)
 `

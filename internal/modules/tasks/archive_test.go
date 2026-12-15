@@ -66,6 +66,9 @@ func TestRunRetentionAndRotation(t *testing.T) {
 	if err != nil || len(h.Items) != 1 || h.Items[0].ID != id {
 		t.Fatal(h, err)
 	}
+	if rows, err := a.RecentFailures(ctx); err != nil || len(rows) != 1 || rows[0] != (Failure{timer, cutoff}) {
+		t.Fatal(rows, err)
+	}
 	check := func(state string) {
 		t.Helper()
 		l, err := a.Logs(ctx, timer, id)

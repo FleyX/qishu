@@ -289,3 +289,8 @@ ON CONFLICT(account_id) DO UPDATE SET layout = excluded.layout;
 
 -- name: ResetDashboard :exec
 DELETE FROM dashboard_layouts WHERE account_id = ?;
+
+-- name: RecentFailures :many
+SELECT timer, ended FROM task_runs
+WHERE result='failed' AND ended>=sqlc.arg(cutoff) AND ended<=sqlc.arg(now_ms)
+ORDER BY ended DESC, timer, service, invocation LIMIT 5;

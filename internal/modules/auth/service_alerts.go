@@ -23,6 +23,22 @@ type serviceStops struct {
 	stamps     map[string]string
 }
 
+// 只返回尚未解除的停止告警，避免将关注策略或历史通知当作实时状态。
+func (s *Service) StoppedAlerts(ctx context.Context) ([]string, error) {
+	a, err := readAlerts(ctx, schema.New(s.db))
+	if err != nil || !a.Policy.Rules["service"].Enabled {
+		return nil, err
+	}
+	names := []string{}
+	for name, incident := range a.ServiceIncidents {
+		if incident.Cause == services.Stopped && a.Policy.Services[name] == "watch" {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
 func (s *Service) RunServiceAlerts(ctx context.Context) {
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()

@@ -5,6 +5,19 @@ export const i18n = createI18n({
   fallbackLocale: "zh-CN",
   messages: {
     "zh-CN": {
+      widgetPages: "常用页面",
+      widgetFailures: "失败任务 · 最近五条归档",
+      widgetServices: "异常服务",
+      widgetStopped: "关注服务停止告警（未解除）",
+      widgetFailedOnly: "仅显示失败单元",
+      widgetStopsUnavailable: "停止告警不可用，仅显示失败单元",
+      widgetInbox: "未读通知与告警",
+      widgetArc: "ZFS ARC",
+      widgetSpace: "已分配 / 容量",
+      widgetBackup: "最近备份记录 · 复制或云同步任务成功",
+      widgetExpired: "数据已过期",
+      widgetOperations: "最近五条后台操作",
+
       searchPool: "存储池",
       searchAccount: "Linux 账户",
       searchShare: "SMB NFS 共享",
@@ -1666,6 +1679,20 @@ export const i18n = createI18n({
       checkPolicy: "请检查数值、目标版本及确认项。",
     },
     en: {
+      widgetPages: "Quick links",
+      widgetFailures: "Failed tasks · Latest five archived runs",
+      widgetServices: "Service issues",
+      widgetStopped: "Unresolved watched service stop alert",
+      widgetFailedOnly: "Failed units only",
+      widgetStopsUnavailable: "Stop alerts unavailable. Failed units only",
+      widgetInbox: "Unread notifications and alerts",
+      widgetArc: "ZFS ARC",
+      widgetSpace: "Allocated / capacity",
+      widgetBackup:
+        "Backup history · Last successful replication or cloud sync",
+      widgetExpired: "Data expired",
+      widgetOperations: "Latest five background operations",
+
       searchPool: "Storage pool",
       searchAccount: "Linux account",
       searchShare: "SMB NFS shares",

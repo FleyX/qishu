@@ -185,3 +185,21 @@ func (a Archive) refresh(ctx context.Context, inventory Reader) {
 		}
 	}
 }
+
+type Failure struct {
+	Timer string `json:"timer"`
+	Ended int64  `json:"ended"`
+}
+
+// 首页只读取已归档的失败摘要，不逐项扫描定时器或日志。
+func (a Archive) RecentFailures(ctx context.Context) ([]Failure, error) {
+	rows, err := schema.New(a.DB).RecentFailures(ctx, schema.RecentFailuresParams{Cutoff: a.Cutoff(), NowMs: a.Now().UnixMilli()})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Failure, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, Failure{r.Timer, r.Ended})
+	}
+	return out, nil
+}

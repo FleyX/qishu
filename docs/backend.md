@@ -788,7 +788,13 @@ POST /api/packages 的 install 动作仅接受 names 中一个功能标识 zfs�
 
 ## UX-002 仪表盘布局
 
-两种角色均可 GET /api/dashboard 读取本人 username 和有序 items，不延长空闲期限。POST 同路径沿用同源、CSRF 和会话检查。username 仅用于拒绝切换账户前的草稿，目标 ID 始终来自当前会话。items 为空数组表示恢复默认，否则必须各含一个 monitor、tasks 和 favorites，width 为 half 或 full，visibility 为 shown 或 hidden。隐藏项保留顺序和宽度。布局、成功审计与会话续期同事务提交，拒绝或回滚时旧布局保留。多个会话以最后提交为准，响应丢失后重新读取核对，不自动重试写入。
+两种角色均可 GET /api/dashboard 读取本人 username 和有序 items，不延长空闲期限。POST 同路径沿用同源、CSRF 和会话检查。username 仅用于拒绝切换账户前的草稿，目标 ID 始终来自当前会话。items 为空数组表示恢复默认，否则接受完整的三项旧布局（monitor、tasks、favorites）或十三项布局（再含 network、disks、pools、arc、protection、failures、operations、services、inbox、pages）。所有标识各出现一次，width 为 half 或 full，visibility 为 shown 或 hidden。隐藏项保留顺序和宽度。布局、成功审计与会话续期同事务提交，拒绝或回滚时旧布局保留。多个会话以最后提交为准，响应丢失后重新读取核对，不自动重试写入。
+
+GET /api/tasks/failures 不接受查询参数。两种角色均可读取，沿用任务历史的会话复核与保留期，按结束时间降序返回最多五条已归档的失败记录。仅返回 timer 和 ended（Unix 毫秒），不读取脚本或日志，不扫描定时器，不延长会话。归档读取失败返回 503。空数组仅表示范围内无失败摘要，不能推断所有任务成功。
+
+GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员会话。仅返回 SYS-001 仍关注且停止告警未解除的单元名，按名称排序。服务告警停用或数据读取失败返回 503。沿用原有采样和主动停止豁免，告警可能滞后于实时状态。
+
+首页其余组件复用现有读取接口。服务仅提交 list，后台操作和 ZFS 监控沿用管理员权限。磁盘清单沿用内核缓存与历史 SMART，保护总览沿用池成员核验及跳过策略，不传唤醒授权。首页不发起检测、恢复、复制或告警已读操作。
 
 ## CORE-012 脱敏配置导出
 

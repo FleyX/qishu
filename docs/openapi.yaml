@@ -1393,6 +1393,44 @@ paths:
                             at: { type: integer }
                             text: { type: string }
         default: *error
+  /api/dashboard/stopped:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 仅管理员可读取尚未解除的关注服务停止告警
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { type: string }
+        default: *error
+  /api/tasks/failures:
+    get:
+      security: *session
+      responses:
+        "200":
+          description: 保留期内最近五条已归档的失败任务
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    maxItems: 5
+                    items:
+                      type: object
+                      required: [timer, ended]
+                      properties:
+                        timer: { type: string }
+                        ended: { type: integer, format: int64 }
+        default: *error
   /api/tasks/history:
     get:
       security: *session
@@ -2580,13 +2618,13 @@ paths:
                       username: { type: string }
                       items:
                         type: array
-                        maxItems: 3
+                        maxItems: 13
                         items:
                           type: object
                           additionalProperties: false
                           required: [id, width, visibility]
                           properties:
-                            id: { type: string, enum: [monitor, tasks, favorites] }
+                            id: { type: string, enum: [monitor, tasks, favorites, network, disks, pools, arc, protection, failures, operations, services, inbox, pages] }
                             width: { type: string, enum: [half, full] }
                             visibility: { type: string, enum: [shown, hidden] }
         default: *error

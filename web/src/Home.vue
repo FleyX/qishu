@@ -6,21 +6,40 @@ import { useI18n } from "vue-i18n";
 import { request, ApiError } from "./api";
 import { message, write } from "./features/auth/session";
 import type { paths } from "./openapi";
+import Summary from "./features/dashboard/Summary.vue";
 import Overview from "./features/monitor/Overview.vue";
 import Navigation from "./features/navigation/Navigation.vue";
 import Tasks from "./features/tasks/Tasks.vue";
 
+defineProps<{ disconnected?: boolean }>();
 type API = paths["/api/dashboard"];
 type Layout = API["post"]["requestBody"]["content"]["application/json"];
 type Item = Layout["items"][number];
 type Status =
   API["post"]["responses"][200]["content"]["application/json"]["data"];
+const extras = {
+  network: "networkStatus",
+  disks: "disks",
+  pools: "pools",
+  arc: "widgetArc",
+  protection: "protection",
+  failures: "widgetFailures",
+  operations: "operations",
+  services: "widgetServices",
+  inbox: "widgetInbox",
+  pages: "widgetPages",
+} as const;
+const additions: Item[] = (Object.keys(extras) as (keyof typeof extras)[]).map(
+  (id) => ({ id, width: "half", visibility: "hidden" }),
+);
 const defaults: Item[] = [
   { id: "tasks", width: "half", visibility: "shown" },
   { id: "favorites", width: "half", visibility: "shown" },
   { id: "monitor", width: "full", visibility: "shown" },
+  ...additions,
 ];
 const labels = {
+  ...extras,
   tasks: "upcoming",
   favorites: "favorites",
   monitor: "liveOverview",
@@ -47,7 +66,11 @@ const { data, error, refetch, isFetching } = useQuery({
       const layout = await request<Layout>("dashboard", { signal });
       if (!username || layout.username !== username)
         throw new ApiError(403, "forbidden");
-      const rows = layout.items;
+      // 仅在内存中扩展旧布局，保存前不改变账户偏好。
+      const rows =
+        Array.isArray(layout.items) && layout.items.length === 3
+          ? [...layout.items, ...additions]
+          : layout.items;
       if (
         !Array.isArray(rows) ||
         (rows.length &&
@@ -219,7 +242,17 @@ async function save() {
       >
         <Overview v-if="row.id === 'monitor'" />
         <Tasks v-else-if="row.id === 'tasks'" recent />
-        <Navigation v-else favorites />
+        <Navigation v-else-if="row.id === 'favorites'" favorites />
+        <p
+          v-else-if="
+            disconnected &&
+            ['arc', 'operations', 'inbox', 'disks', 'services'].includes(row.id)
+          "
+          role="alert"
+        >
+          {{ t(labels[row.id]) }} · {{ t("streamLost") }}
+        </p>
+        <Summary v-else :id="row.id" :title="labels[row.id]" />
       </div>
     </div>
   </template>

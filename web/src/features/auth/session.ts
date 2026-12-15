@@ -108,8 +108,8 @@ export function useSession() {
   };
 }
 
-export async function write(body?: object) {
-  const { csrf } = await request<Token>("csrf");
+export async function write(body?: object, signal?: AbortSignal) {
+  const { csrf } = await request<Token>("csrf", { signal });
   if (!csrf) throw new Error();
   return {
     method: body ? "POST" : "DELETE",

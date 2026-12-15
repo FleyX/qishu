@@ -55,8 +55,14 @@ func TestServiceAlerts(t *testing.T) {
 	check(1, "demo.service", services.Healthy, 3, "")
 	check(1, "watch.service", services.Stopped, 4, "")
 	check(1, "watch.service", services.Stopped, 5, "repeat")
+	if names, err := s.StoppedAlerts(ctx); err != nil || len(names) != 1 || names[0] != "watch.service" {
+		t.Fatal(names, err)
+	}
 	delete(p.Services, "watch.service")
 	save()
+	if names, err := s.StoppedAlerts(ctx); err != nil || names == nil || len(names) != 0 {
+		t.Fatal(names, err)
+	}
 	check(2, "watch.service", services.Healthy, 5, "repeat")
 	check(2, "watch.service", services.Failed, 6, "")
 	p.Services["watch.service"] = "watch"

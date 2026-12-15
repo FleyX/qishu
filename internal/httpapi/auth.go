@@ -659,6 +659,39 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					failure(w, 503, "unavailable")
 					return
 				}
+			case "/api/dashboard/stopped":
+				if _, err = s.Observe(ctx, token, true); err != nil {
+					break
+				}
+				if r.URL.RawQuery != "" {
+					err = auth.Invalid
+					break
+				}
+				names, readErr := s.StoppedAlerts(ctx)
+				if _, err = s.Observe(ctx, token, true); err == nil && (readErr != nil || names == nil) {
+					failure(w, 503, "unavailable")
+					return
+				}
+				data = names
+			case "/api/tasks/failures":
+				if _, err = s.Observe(ctx, token, false); err != nil {
+					break
+				}
+				if r.URL.RawQuery != "" {
+					err = auth.Invalid
+					break
+				}
+				a := s.TaskArchive
+				if a.Read == nil {
+					failure(w, 503, "unavailable")
+					return
+				}
+				var readErr error
+				data, readErr = a.RecentFailures(ctx)
+				if _, err = s.Observe(ctx, token, false); err == nil && readErr != nil {
+					failure(w, 503, "unavailable")
+					return
+				}
 			case "/api/tasks/history", "/api/tasks/logs":
 				admin := r.URL.Path == "/api/tasks/logs"
 				if _, err = s.Observe(ctx, token, admin); err != nil {
@@ -1020,6 +1053,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/journal", handler)
 	r.Get("/api/protection", handler)
 	r.Post("/api/protection", handler)
+	r.Get("/api/dashboard/stopped", handler)
+	r.Get("/api/tasks/failures", handler)
 	r.Get("/api/tasks/history", handler)
 	r.Get("/api/tasks/logs", handler)
 	r.Post("/api/tasks/editor", handler)

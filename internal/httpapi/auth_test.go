@@ -220,6 +220,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/monitor", "", 401, "unauthorized")
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
+	call("tasks/failures", "", 401, "unauthorized")
+	call("dashboard/stopped", "", 401, "unauthorized")
 	call("dashboard", "", 401, "unauthorized")
 	call("navigation", "", 401, "unauthorized")
 	call("packages", "", 401, "unauthorized")
@@ -602,6 +604,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("channels", "", 403, "forbidden")
 	call("channels", `{"action":"test","id":1,"confirmed":true}`, 403, "forbidden")
 	call("settings", "", 403, "forbidden")
+	call("dashboard/stopped", "", 403, "forbidden")
 	call("settings/export", "", 403, "forbidden")
 	call("settings", `{}`, 403, "forbidden")
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
@@ -640,6 +643,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	// 比较整个响应，避免新增字段绕过秘密字符串检查。
 	const expectedExport = `{"data":{"version":1,"policy":{"idleSeconds":60,"lifetimeSeconds":600,"failureLimit":5,"historyLimit":20},"sampling":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120}}}`
 	var gotExport, wantExport any
+	call("dashboard/stopped", "", 200, `"data":[]`)
 	payload := call("settings/export", "", 200, "sampling")
 	if json.Unmarshal([]byte(payload), &gotExport) != nil || json.Unmarshal([]byte(expectedExport), &wantExport) != nil || !reflect.DeepEqual(gotExport, wantExport) {
 		t.Fatal("unexpected export fields or values")
@@ -684,6 +688,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		}
 		return evidence, nil
 	}
+	call("tasks/failures", "", 200, `"data":[]`)
+	call("tasks/failures?wake=true", "", 400, "invalid_request")
 	call(history, "", 200, `"items":[],"partial":false`)
 	evidence.Partial = true
 	call(history, "", 503, "unavailable")
@@ -953,6 +959,14 @@ func testNavigation(t *testing.T, call func(string, string, int, string) string,
 		t.Fatal("public update")
 	}
 	const layout = `{"username":"guest","items":[{"id":"favorites","width":"full","visibility":"hidden"},{"id":"monitor","width":"half","visibility":"shown"},{"id":"tasks","width":"half","visibility":"shown"}]}`
+	extended := strings.TrimSuffix(layout, "]}")
+	for _, id := range []string{"network", "disks", "pools", "arc", "protection", "failures", "operations", "services", "inbox", "pages"} {
+		extended += `,{"id":"` + id + `","width":"half","visibility":"shown"}`
+	}
+	extended += "]}"
+	call("dashboard", extended, 200, "ok")
+	call("dashboard", "", 200, extended)
+	call("dashboard", strings.Replace(extended, "pages", "arc", 1), 400, "invalid_request")
 	call("dashboard", layout, 200, "ok")
 	for _, bad := range []string{strings.Replace(layout, "tasks", "monitor", 1), strings.Replace(layout, "tasks", "other", 1), strings.Replace(layout, "full", "large", 1), strings.Replace(layout, "hidden", "none", 1), `{"username":"guest"}`, `{"username":"guest","items":null}`} {
 		call("dashboard", bad, 400, "invalid_request")

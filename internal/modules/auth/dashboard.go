@@ -20,6 +20,12 @@ type DashboardLayout struct {
 
 func (d DashboardLayout) valid() bool {
 	remaining := map[string]bool{"monitor": true, "tasks": true, "favorites": true}
+	// 旧版只保存三个组件，仍须完整校验，不能接受任意残缺布局。
+	if len(d.Items) != 3 {
+		for _, id := range []string{"network", "disks", "pools", "arc", "protection", "failures", "operations", "services", "inbox", "pages"} {
+			remaining[id] = true
+		}
+	}
 	for _, item := range d.Items {
 		if !remaining[item.ID] || (item.Width != "full" && item.Width != "half") || (item.Visibility != "shown" && item.Visibility != "hidden") {
 			return false
