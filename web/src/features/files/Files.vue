@@ -8,6 +8,7 @@ import "element-plus/theme-chalk/el-input.css";
 import { request, ApiError } from "../../api";
 import { write, message } from "../auth/session";
 import type { paths } from "../../openapi";
+import FileTransfer from "./FileTransfer.vue";
 import TransferFields from "./TransferFields.vue";
 import FileSearch from "./FileSearch.vue";
 import { messages } from "./messages";
@@ -15,6 +16,7 @@ type Endpoint = paths["/api/directories"]["post"];
 type Query = Endpoint["requestBody"]["content"]["application/json"];
 type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type Root = NonNullable<Result["roots"]>[number];
+const transfers = ref<InstanceType<typeof FileTransfer>[]>([]);
 const props = defineProps<{ admin: boolean }>();
 const { t, locale } = useI18n({ messages });
 const { t: common } = useI18n({ useScope: "global" });
@@ -463,7 +465,23 @@ onBeforeUnmount(reset);
           @click="start(q, action)"
           >{{ t(action) }}</ElButton
         >
+        <ElButton :disabled="busy" @click="transfers[0]?.open()">{{
+          t("upload")
+        }}</ElButton>
       </div>
+      <FileTransfer
+        v-if="listing?.identity"
+        ref="transfers"
+        :directory="q"
+        :identity="listing.identity"
+        @changed="refresh"
+        @lost="
+          (reason) => {
+            reset();
+            error = reason;
+          }
+        "
+      />
       <FileSearch
         v-if="listing?.identity && !operation && !draft"
         :directory="q"
@@ -527,6 +545,14 @@ onBeforeUnmount(reset);
             <td>{{ entry.mode }}</td>
             <td>{{ new Date(entry.modified).toLocaleString(locale) }}</td>
             <td>
+              <ElButton
+                v-if="entry.kind === 'file' && entry.identity"
+                link
+                type="primary"
+                :disabled="busy"
+                @click="transfers[0]?.open(entry)"
+                >{{ t("download") }}</ElButton
+              >
               <template v-if="entry.identity"
                 ><ElButton
                   v-for="action in [

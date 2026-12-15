@@ -17,6 +17,8 @@ import (
 )
 
 type Request struct {
+	Size                int64         `json:"size,omitempty"`
+	Conflict            string        `json:"conflict,omitempty"`
 	DestinationRoot     string        `json:"destinationRoot,omitempty"`
 	DestinationRevision string        `json:"destinationRevision,omitempty"`
 	DestinationProof    string        `json:"destinationProof,omitempty"`
@@ -59,12 +61,13 @@ type Permissions struct {
 	Mode string `json:"mode"`
 }
 type Result struct {
-	Archive  *Archive `json:"archive,omitempty"`
-	Identity string   `json:"identity,omitempty"`
-	Proof    string   `json:"proof,omitempty"`
-	Roots    []Root   `json:"roots,omitempty"`
-	Entries  []Entry  `json:"entries,omitempty"`
-	More     bool     `json:"more,omitempty"`
+	Destination string   `json:"destination,omitempty"`
+	Archive     *Archive `json:"archive,omitempty"`
+	Identity    string   `json:"identity,omitempty"`
+	Proof       string   `json:"proof,omitempty"`
+	Roots       []Root   `json:"roots,omitempty"`
+	Entries     []Entry  `json:"entries,omitempty"`
+	More        bool     `json:"more,omitempty"`
 
 	Summary   *Summary     `json:"summary,omitempty"`
 	Operation string       `json:"operation,omitempty"`
@@ -92,6 +95,9 @@ func dataPath(p string) bool {
 }
 
 func (q Request) Valid() bool {
+	if q.Action != "upload" && q.Action != "download" && (q.Size != 0 || q.Conflict != "") {
+		return false
+	}
 	if !q.Transfer() && (q.DestinationRoot != "" || q.DestinationRevision != "" || q.DestinationProof != "") {
 		return false
 	}
@@ -216,6 +222,12 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	f.Query.Confirmed = false
 	if q.Confirmed && (g.base.Frame != f || !time.Now().Before(g.expires)) {
 		return Result{Code: "stale"}
+	}
+	if q.Action == "upload" || q.Action == "download" {
+		if q.Confirmed || q.Action == "download" {
+			return Result{Code: "invalid"}
+		}
+		return m.upload(ctx, f, nil, grant{})
 	}
 	if q.Transfer() {
 		return m.transfer(ctx, f, q, g)

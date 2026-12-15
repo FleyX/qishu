@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -16,7 +17,16 @@ import (
 // ReplaceWithHistory 供 Helper 内部编辑和上传提交复用。调用方持有设备槽并已核对会话、授权及写入确认。
 // 输入只接受已核对的文件身份。先独立复制旧内容，再原子交换，避免旧打开句柄继续修改历史。
 func (m *Manager) ReplaceWithHistory(ctx context.Context, q Request, src io.Reader) Result {
-	return m.replace(ctx, q, src, -1, func() bool { return true })
+	expected := int64(-1)
+	verify := func() bool { return true }
+	if upload, ok := src.(*UploadStream); ok {
+		if upload.Authorize == nil {
+			return Result{Code: "invalid"}
+		}
+		expected = q.Size
+		verify = upload.Authorize
+	}
+	return m.replace(ctx, q, src, expected, verify)
 }
 func (m *Manager) replace(ctx context.Context, q Request, src io.Reader, expected int64, verify func() bool) Result {
 	q = Request{Action: "trash", Path: q.Path, Revision: q.Revision, Relative: q.Relative, Identity: q.Identity, Proof: q.Proof}
@@ -46,7 +56,12 @@ func (m *Manager) replace(ctx context.Context, q Request, src io.Reader, expecte
 		return stale
 	}
 	defer unix.Close(root)
-	v := vault{fd: -1, root: root, current: func() bool { return m.currentDir(ctx, q, "", root) && m.currentDir(ctx, q, parent(q.Relative), p) }}
+	// 取消后仍需核对暂存归属，不能把已取消的上下文传给原生命令。
+	v := vault{fd: -1, root: root, current: func() bool {
+		check, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		return m.currentDir(check, q, "", root) && m.currentDir(check, q, parent(q.Relative), p)
+	}}
 	defer v.close()
 	if !v.load(ctx, root, n, q, true) || len(v.records) >= 10000 {
 		return failed
@@ -103,10 +118,20 @@ func (m *Manager) replace(ctx context.Context, q Request, src io.Reader, expecte
 		return abort(stale)
 	}
 	defer unix.Close(again)
-	if !sameContent(ctx, d, saved, old, info.Size()) || !sameDirectory(p, again) || !marked() || !verify() || !sameChild(d, "data", saved) || !sameChild(d, "next", next) || !sameChild(again, name, s) || ctx.Err() != nil {
+	if !sameContent(ctx, d, saved, old, info.Size()) || !sameDirectory(p, again) || !marked() || !sameChild(d, "data", saved) || !sameChild(d, "next", next) || !sameChild(again, name, s) || ctx.Err() != nil {
 		return abort(stale)
 	}
-	if m.renameVersion(d, "next", again, name, unix.RENAME_EXCHANGE) != nil {
+	before, status := metadata(again)
+	if status != "ok" || !trustedParent(before) || !verify() {
+		return abort(stale)
+	}
+	after, status := metadata(again)
+	exchanged := status == "ok" && before == after && ctx.Err() == nil && sameChild(d, "next", next) && sameChild(again, name, s) && m.renameVersion(d, "next", again, name, unix.RENAME_EXCHANGE) == nil
+	// 交换尝试结束后立即释放授权锁，清理或复核历史均可能耗时。
+	if upload, ok := src.(*UploadStream); ok && upload.Published != nil {
+		upload.Published()
+	}
+	if !exchanged {
 		return abort(failed)
 	}
 	// 交换后遇到意外对象不删除、不猜测回滚，保留两侧供本机核对。

@@ -115,12 +115,14 @@ func (e endpoint) serve(ctx context.Context, l *net.UnixListener) error {
 			return err
 		}
 		// 单次只处理一个有界请求，避免慢连接耗尽文件描述符。
-		e.handle(c)
+		if e.dispatch(ctx, c) {
+			continue
+		}
 		c.Close()
 	}
 }
 
-func (e endpoint) handle(c *net.UnixConn) {
+func (e endpoint) dispatch(ctx context.Context, c *net.UnixConn) (owned bool) {
 	if c.SetDeadline(time.Now().Add(timeout)) != nil || !peer(c, e.caller) {
 		return
 	}
@@ -129,6 +131,8 @@ func (e endpoint) handle(c *net.UnixConn) {
 		return
 	}
 	switch kind {
+	case "transfer":
+		return e.startTransfer(ctx, c, body)
 	case "listeners":
 		if e.owner == 0 && e.currentWeb() {
 			serveListeners(c)
@@ -151,6 +155,7 @@ func (e endpoint) handle(c *net.UnixConn) {
 	case "editor", "poolConfirm":
 		e.serveEditor(c, body, kind == "poolConfirm")
 	}
+	return false
 }
 
 func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
@@ -361,6 +366,9 @@ func readFrame(r io.Reader) (string, []byte, error) {
 	first, err := reader.Peek(1)
 	if err != nil {
 		return "", nil, err
+	}
+	if first[0] == 'T' {
+		return readTransfer(reader)
 	}
 	if first[0] == 'P' {
 		return readPoolConfirmation(reader)

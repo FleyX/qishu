@@ -23,6 +23,9 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	if a.Role != "admin" {
 		return out, Forbidden
 	}
+	if q.Action == "download" || q.Action == "upload" && q.Confirmed {
+		return out, Invalid
+	}
 	if q.DestinationProof != "" || q.DefaultIDs != "" || q.Proof != "" || q.Discard || q.Step || q.Target != "" {
 		return out, Invalid
 	}

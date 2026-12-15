@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"io"
 	"os"
 	"qishu/internal/modules/packages"
 	"qishu/internal/modules/processes"
@@ -41,6 +42,7 @@ type Service struct {
 	backupTrial        backupTrial
 	BackupMetrics      func(context.Context, string) (*os.File, error)
 	packages           packageJob
+	FileTransfer       func(context.Context, directories.Frame, io.Reader, io.Writer, directories.BeginPublish) directories.Result
 	DirectoryOperation func(context.Context, directories.Frame) directories.Result
 	ProcessOperation   func(context.Context, processes.Frame) processes.Result
 	PackageScanner     packageScanner

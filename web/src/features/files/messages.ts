@@ -1,5 +1,23 @@
 export const messages = {
   "zh-CN": {
+    upload: "上传",
+    download: "下载",
+    conflict: "同名文件",
+    skip: "跳过",
+    rename: "自动重命名",
+    overwrite: "覆盖",
+    historyWarning: "覆盖前将保存当前版本。",
+    transferring: "传输及核验中",
+    stopTransfer: "取消传输",
+    retryTransfer: "从头重试",
+    cancelled: "已取消。",
+    uploadLost:
+      "访问权限已失效，上传结果未知。请恢复访问后核对目录和历史版本。",
+    checkCancelled: "已请求取消。提交可能已完成，请先核对目录和历史版本。",
+    complete: "传输完成。",
+    skipped: "已跳过同名文件。",
+    transferFailed: "传输未完成，请核对目标、权限和可用空间。",
+    unsupported: "流式保存需要安全上下文和支持文件选择器的浏览器。",
     space: "空间或配额不足，当前文件未替换。请核对容量后重试。",
     archive: "回收站与历史版本",
     trash: "移入回收站",
@@ -106,6 +124,27 @@ export const messages = {
     done: "已保存授权变更",
   },
   en: {
+    upload: "Upload",
+    download: "Download",
+    conflict: "Name conflict",
+    skip: "Skip",
+    rename: "Rename automatically",
+    overwrite: "Overwrite",
+    historyWarning: "The current version will be saved before replacement.",
+    transferring: "Transferring and verifying",
+    stopTransfer: "Cancel transfer",
+    retryTransfer: "Retry from start",
+    cancelled: "Cancelled.",
+    uploadLost:
+      "Access lost. Upload outcome unknown. Check the directory and version history after regaining access.",
+    checkCancelled:
+      "Cancellation requested. Check the directory and history before retrying in case the upload was committed.",
+    complete: "Transfer complete.",
+    skipped: "Skipped existing file.",
+    transferFailed:
+      "Transfer incomplete. Check the target, permissions and free space.",
+    unsupported:
+      "Streaming requires a secure context and a browser with a save file picker.",
     space:
       "Not enough space or quota. The current file was kept. Check capacity before retrying.",
     archive: "Trash and versions",

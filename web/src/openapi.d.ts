@@ -190,7 +190,10 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "search" | "newFile" | "newDirectory" | "move" | "copy" | "relocate" | "permissions" | "archive" | "trash" | "destroy" | "restore" | "purge" | "retention" | "prune" | "emptyTrash" | "clearHistory";
+                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "search" | "upload" | "newFile" | "newDirectory" | "move" | "copy" | "relocate" | "permissions" | "archive" | "trash" | "destroy" | "restore" | "purge" | "retention" | "prune" | "emptyTrash" | "clearHistory";
+                        /** @enum {string} */
+                        conflict?: "skip" | "rename" | "overwrite";
+                        size?: number;
                         record?: string;
                         days?: number;
                         versions?: number;
@@ -237,9 +240,10 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "queued" | "ok" | "preview" | "unsafe" | "acl" | "unverified" | "stale" | "identity" | "unknown" | "partial" | "sourceRemaining" | "failed" | "space" | "unavailable" | "invalid";
+                                code: "skipped" | "queued" | "ok" | "preview" | "unsafe" | "acl" | "unverified" | "stale" | "identity" | "unknown" | "partial" | "sourceRemaining" | "failed" | "space" | "unavailable" | "invalid";
                                 ticket?: string;
                                 source?: string;
+                                destination?: string;
                                 current?: {
                                     uid: number;
                                     gid: number;
@@ -321,6 +325,64 @@ export interface paths {
                             };
                         };
                     };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description FILE-001 单文件流式传输。上传需先在 directories 预览，下载发送空正文。 */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    Origin: string;
+                    "X-CSRF-Token": string;
+                    /** @description 百分号编码的传输请求 JSON */
+                    "X-Qishu-Transfer": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description 下载原始内容或上传结果 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                        "application/json": {
+                            data: {
+                                code: string;
+                                destination?: string;
+                            };
+                        };
+                    };
+                };
+                /** @description 请求无效、授权失效或传输失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };

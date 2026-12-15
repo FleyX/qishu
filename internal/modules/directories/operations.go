@@ -22,7 +22,7 @@ func (q Request) FileWrite() bool {
 		return true
 	}
 	switch q.Action {
-	case "newFile", "newDirectory", "move", "permissions":
+	case "upload", "download", "newFile", "newDirectory", "move", "permissions":
 		return true
 	}
 	return false
@@ -32,6 +32,19 @@ func (q Request) validWrite() bool {
 		return false
 	}
 	b := Request{Action: q.Action, Path: q.Path, Relative: q.Relative, Identity: q.Identity, Revision: q.Revision, Proof: q.Proof, Ticket: q.Ticket, Confirmed: q.Confirmed}
+	if q.Action == "upload" || q.Action == "download" {
+		if q.Size < 0 || q.Size > 1<<53-1 {
+			return false
+		}
+		b.Size = q.Size
+		if q.Action == "download" {
+			return q.Relative != "" && !q.Confirmed && q == b
+		}
+		if q.Conflict != "skip" && q.Conflict != "rename" && q.Conflict != "overwrite" {
+			return false
+		}
+		b.Conflict = q.Conflict
+	}
 	if q.archiveAction() {
 		return q.validArchive(b)
 	}
@@ -62,7 +75,7 @@ func (q Request) validWrite() bool {
 	}
 	if q.Proof != "" {
 		b.User, b.Group, b.Mode, b.DefaultIDs = q.User, q.Group, q.Mode, q.DefaultIDs
-		if q.User == "" || q.Group == "" || q.DefaultIDs == "" || !mode.MatchString(q.Mode) || q.Action == "newFile" && bits(q.Mode) > 0777 {
+		if q.User == "" || q.Group == "" || q.DefaultIDs == "" || !mode.MatchString(q.Mode) || (q.Action == "newFile" || q.Action == "upload") && bits(q.Mode) > 0777 {
 			return false
 		}
 	}

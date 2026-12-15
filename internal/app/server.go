@@ -66,6 +66,7 @@ func Serve(ctx context.Context, c config.Config) error {
 			service.PackageOperation = helper.Packages
 			service.IdentityOperation = helper.Identities
 			service.DirectoryOperation = helper.Directories
+			service.FileTransfer = helper.Transfer
 			service.TaskArchive.ReplicaFailures = helper.ReplicaFailures
 		} else {
 			service.TaskArchive.Read = func(context.Context, string, string) (tasks.Evidence, error) { return tasks.Evidence{}, nil }
@@ -186,7 +187,7 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 					w.Header().Set("X-Qishu-Instance", proof)
 				}
 				// 旧订阅立即结束，提交请求仍可返回待确认信息。
-				if r.URL.Path == "/api/events" {
+				if r.URL.Path == "/api/events" || r.URL.Path == "/api/transfer" {
 					stream, cancel := context.WithCancel(r.Context())
 					defer cancel()
 					defer context.AfterFunc(streams, cancel)()

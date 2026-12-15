@@ -848,6 +848,18 @@ GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员�
 
 Linux AMD64 临时目录测试 TestArchive、TestExpiredTrash、TestArchiveProtected、TestHistory、TestHistoryReplacement 覆盖目录回收、占名拒绝、永久删除确认缺失、过期清理、ACL、链接、未知对象、旧内容恢复及权限保留、历史复制中途注入 ENOSPC、提交前替换和副本替换。TestFileGrants 核对复验、撤权及旧版本拒绝。基线 a3ec471，TestHistoryIntegrity、TestArchiveInvalidMarks 和 TestRecordCommitGuards 覆盖短复制、等长损坏、同 inode 并发改写、目录改名替换、缺字段、null、越界时间、无效编号、父目录不符及过期拒绝。以 QISHU_TEST_MOUNT_NS=1 在 unshare -Urnm --map-auto 隔离环境运行 TestIsolatedNestedMount，含同设备嵌套绑定挂载的目录回收和永久删除均返回 unsafe。真实满盘、停电及上传和文本编辑联调待验。
 
+### FILE-001 局域网文件传输
+
+单文件上传先 POST /api/directories，action=upload，传授权 path、revision、当前目录 relative 与 identity、文件名 destination、字节数 size 和 conflict。skip 遇同名返回 skipped，rename 在扩展名前尝试空闲序号，overwrite 遇普通文件时返回 current。预览绑定最终名称 destination、目标身份、长度和默认权限。两分钟内使用原请求参数加 confirmed=true 及单次 ticket 开始传输。预览不接收正文，普通目录端点拒绝上传确认及下载。
+
+POST /api/transfer 沿用会话、Origin 和 CSRF 校验。Content-Type 为 application/octet-stream，X-Qishu-Transfer 传 encodeURIComponent 编码的 JSON 请求，解码后最多 16384 字节，无查询参数。上传直接发送文件，Content-Length 必须与 size 相等，返回 JSON data.code。下载传 action=download、path、revision、文件 relative、identity 和 size，正文为空。成功返回原始字节及 Content-Length。中途失败终止响应，已发送的字节无法撤回。无分片、范围续传及自动重试。
+
+传输单独设置 24 小时上限，不延长会话或其他接口期限。Helper 使用有界长度前缀帧，取得设备槽后通知 Web 发送正文。上传须在正文后另收结束标记，发布前回询 Web，获准后才可改名或交换。下载按长度读取后另验成功标记，Web 复核通过才发送末字节，空文件延迟发送响应头。中间代理也需允许长连接、完整请求头与流式收发。
+
+基线 050498b，Linux AMD64 临时文件、临时面板库及本机 Unix 套接字验证。TestTransferRequest 覆盖长度不符、授权默认编号绑定、授权中途撤销与旧请求拒绝。TestTransferHandshake 覆盖空流、百万字节正文、长短流、拒绝发布及发布后丢失响应。TestStreamTransfer、TestDownloadChange 和 TestTransferACLAndCommit 核对同名策略、权限、历史容量、票据重放、短流、取消重试、链接替换、下载途中同 inode 改写、ACL 和发布前拒绝。设置 QISHU_TEST_MOUNT_NS=1，在 unshare -Urnm --map-auto 中运行上述目录测试及 TestIsolatedNestedMount、TestIsolatedFileStream，嵌套绑定挂载读写均拒绝。初轮 make check 通过，前端 48 个测试文件共 175 项通过。Helper、HTTP 和目录模块的传输与并发改写用例通过 go test -race。
+
+整合基线 77e51c4 后，TestStreamTransfer 通过可取消的 exec.CommandContext 合成挂载检查核对取消覆盖后的原件、既有历史及从头重传。TestNewUploadPublishWindow 和 TestTransferHandshake 核对发布锁不跨挂载命令和最终响应。TestDownloadBoundary 在首块后替换父目录或增加默认 ACL，均在全部发送前中止。TestFileStreamHTTP 通过真实 HTTP 路由、临时会话库、Web 传输客户端和 Unix 套接字帧解析，验证超过普通 2 秒超时的下载、取消断开及短流不交付末字节。对端身份和文件来源使用合成替身，尚未验证实际特权进程或原生 ZFS 命令。 本轮 make check 通过，前端 51 个测试文件共 187 项通过。Helper、HTTP 和目录模块定向竞态连续三轮通过，隔离用户及挂载命名空间内的文件传输、嵌套挂载、属主和跨盘用例通过。
+
 ## CORE-012 手动加密备份
 
 面板管理员在面板设置展开「加密面板备份」。首次生成恢复私钥后另存到离线介质，重新选择导出的文件并输入当前面板密码。浏览器解开随机样本、主机验证结果后才启用公钥。核对公钥再创建副本，按需勾选监控历史。下载后将密文另存到独立介质。丢失私钥就无法解密对应副本。脱敏配置导出和加密备份用途不同，后者包含秘密，只供同机恢复。参见[安全边界](security.md#core-012-备份密钥与文件检查)。

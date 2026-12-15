@@ -321,6 +321,9 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			respond(w, 200, map[string]any{"data": out})
 			return
+		case r.URL.Path == "/api/transfer":
+			transferRequest(w, r, s, token)
+			return
 		case r.URL.Path == "/api/directories":
 			var q struct {
 				directories.Request
@@ -1081,6 +1084,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/zfs/properties", handler)
 	r.Post("/api/power", handler)
 	r.Post("/api/directories", handler)
+	r.Post("/api/transfer", handler)
 	r.Post("/api/processes", handler)
 	r.Post("/api/services", handler)
 	r.Post("/api/identities", handler)
