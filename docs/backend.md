@@ -939,6 +939,24 @@ POST /api/directories 增加 copy 和 relocate，分别复制和核验后逐项�
 
 基线 a3ec471 的授权修复仅使用临时面板库、本地 Unix 套接字及合成设备与界面。分层核对复核期间注销、降权、到期、断开、正常核准、票据重放、核准后断开、路径变化和请求取消。本轮 make check 通过（前端 170 项），建池与初始化定向竞态测试通过。上述虚拟盘结果属于修复前版本。新握手单盘复验见[建池与导入导出握手联验](#建池与导入导出握手联验)。
 
+## ZFS-009 原生加密
+
+数据集页管理员使用 `POST /api/zfs/encryption`。change 包含完整文件系统名 name、mode 和显式 allowWake。status 只读，返回池和文件系统 GUID、加密根及状态。absent 表示未列出该文件系统，off 表示未加密，available 和 unavailable 分别表示已加载和未加载。无法完整读取时返回错误码，不据此推断密钥未加载。
+
+create、load、unload、change 首次请求仅预览。确认时原样带回 change 和两分钟单次 ticket，置 confirmed 为 true，另传完整 confirmName、当前管理员 password，除 unload 外另传 passphrase。口令限 8 至 512 个 UTF-8 字节，不接受换行、回车或 NUL。预览、查询禁止携带凭据。Helper 仅缓存会话摘要、操作、目标、唤醒授权、时限和状态摘要。状态查询不消耗票据。
+
+变更复用导出的成员标签、稳定链接、设备实例、系统盘证据及依赖检查。仅处理拓扑受支持、在线、空闲、可写的非系统池，要求整池无挂载、卷、共享、未完成接收或不能排除的任务依赖。预览和确认分别读取池及文件系统清单，绑定拓扑、依赖、GUID、加密根、密钥状态、格式与位置。完成慢扫描后沿用建池 P 帧和原连接随机挑战，不续期核准当前管理员会话。随后复核成员、池身份、拓扑和目标属性，创建时复核父级。执行前再次检查连接和期限。审计以操作、完整名称及随机编号关联 pending 和结果。确认后只接受 complete 为成功，断线后通过 status 与安全审计核对，详见[恢复边界](security.md#zfs-009-密钥授权与恢复)。
+
+### 加密验证记录
+
+基线 44ce1d0 加本次工作树改动。make check 通过，含 203 项前端测试。Helper、认证、ZFS 和 HTTP 包定向竞态检查通过。使用合成清单、命令替身、临时数据库和 HTTP 测试覆盖四项变更、标准输入隔离、错误名称和密码、只读角色、未授权唤醒、成员及目标变化、核准过期、票据跨会话和重放、命令失败后复读、写后证据缺失及新口令验证失败。已有会话握手测试覆盖注销和降权。组件测试核对确认后断线、401 会话失效、403 失权和 408 超时均按结果未知处理，清空凭据且不重发。401 管理员密码错误单独提示。
+
+按[联合脚本](../tests/joint/run.sh)分步构建 Debian 13 AMD64 来宾，内核 6.12.121，OpenZFS 2.3.9。另建断网容器，移除全部附加能力，以普通用户启动 QEMU TCG，无宿主设备或目录透传。来宾仅 lo，使用系统盘快照和一次性 256 MiB SCSI WWN 数据盘。启动时空虚拟软驱 fd0 报读错。以下验证在未挂载的单盘池进行，使用来宾内脚本通过本机 HTTPS、会话、同源和 CSRF 经 Web 与 Helper 操作。
+
+原生 list 的 encryption、encryptionroot、keystatus、keyformat、keylocation 对未加密文件系统为 off、-、-、none、none。通过标准输入创建 AES-256-GCM 加密根后为 aes-256-gcm、自身名称、available、passphrase、prompt。原生创建继承子集，根指向父级，位置为 none，单独卸载子集返回 unsupported。卸载根后两者均为 unavailable。错误口令加载返回 unknown，只读复核仍未加载。正确加载后两者均为 available。改密后根 GUID 不变。创建和改密后分别通过管道输入以 `zfs load-key -n -L prompt` 独立核对，旧口令在改密后失效，新口令有效。
+
+审计 manageKeys 有五条 pending、四条 complete、一条 unknown。使用来宾内存中的临时恢复密钥验证样本并启用面板备份，通过 HTTPS 创建核心备份，解密归档确认包含 manageKeys。加密接口数据、审计、来宾本次启动日志、池历史及解密后的归档均未检出合成管理员密码和三种测试口令的明文字节。未验跨重启锁定、同名并发替换、实际写入中断、物理休眠和浏览器直连来宾。
+
 ## ZFS-008 销毁存储池
 
 复用 `POST /api/zfs/transfer`，只读核对使用 scan。管理员以 mode=destroy、allowWake=true、name 和十进制字符串 id 请求预览。preview 附单次 ticket、唯一目标池及 scope。size、allocated 为十进制字节字符串，datasets、snapshots 为完整名称数组。原生递归清单含对象 GUID、保留和克隆关系，与容量、成员身份、拓扑和导出依赖证据一起绑定。确认时附原参数、confirmed=true、ticket、confirmName 和 password。完整池名精确匹配，不接受强制参数。失败码沿用导出，范围不支持或不明返回 blocked。

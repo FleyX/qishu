@@ -165,7 +165,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	}
 	// 多类操作共享一帧，先排除混合请求，避免按分支顺序静默忽略其余操作。
 	count := 0
-	for _, present := range []bool{f.Package != nil, f.Process != nil, f.Service != nil, f.Power != nil, f.Directory != nil, f.Identity != nil, f.Share != nil, f.Remote != nil, f.Transfer != nil, f.PoolCreation != nil, f.Initialization != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
+	for _, present := range []bool{f.Package != nil, f.Process != nil, f.Service != nil, f.Power != nil, f.Directory != nil, f.Identity != nil, f.Share != nil, f.Remote != nil, f.Transfer != nil, f.KeyChange != nil, f.PoolCreation != nil, f.Initialization != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
 		if present {
 			count++
 		}
@@ -192,6 +192,8 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 		return f, len(f.Remote.Owner) == 64 && f.Remote.Query.Valid()
 	case f.Transfer != nil:
 		return f, len(f.Transfer.Owner) == 64 && f.Transfer.Change.Valid()
+	case f.KeyChange != nil:
+		return f, len(f.KeyChange.Owner) == 64 && f.KeyChange.Change.Valid(f.KeyChange.Passphrase)
 	case f.PoolCreation != nil:
 		return f, len(f.PoolCreation.Owner) == 64 && f.PoolCreation.Change.Valid()
 	case f.Initialization != nil:
@@ -237,7 +239,7 @@ var remoteManager = remotes.Native()
 var volumes zfs.VolumeManager
 
 func (frame taskFrame) needsPoolApproval() bool {
-	return frame.PoolCreation != nil && frame.PoolCreation.Change.Confirmed || frame.Transfer != nil && frame.Transfer.Change.Confirmed
+	return frame.KeyChange != nil && frame.KeyChange.Change.Confirmed || frame.PoolCreation != nil && frame.PoolCreation.Change.Confirmed || frame.Transfer != nil && frame.Transfer.Change.Confirmed
 }
 
 func (e endpoint) serveEditor(c *net.UnixConn, body []byte, poolConfirm bool) {
@@ -291,6 +293,12 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte, poolConfirm bool) {
 				return zfs.TransferPoolState(ctx, q, poolApproval(c))
 			})
 		}, zfs.TransferReport{Code: "unavailable"}, zfs.TransferReport{Code: "unknown"})
+	} else if d := frame.KeyChange; d != nil {
+		result = runDevice(ctx, diskSlot, func() zfs.KeyReport {
+			return d.apply(ctx, func(ctx context.Context, q zfs.KeyChange) zfs.KeyReport {
+				return zfs.ManageKeys(ctx, q, d.Passphrase, poolApproval(c))
+			})
+		}, zfs.KeyReport{Code: "unavailable"}, zfs.KeyReport{Code: "unknown"})
 	} else if d := frame.PoolCreation; d != nil {
 		result = runDevice(ctx, diskSlot, func() zfs.CreationReport {
 			return d.apply(ctx, func(ctx context.Context, q zfs.PoolCreation) zfs.CreationReport {

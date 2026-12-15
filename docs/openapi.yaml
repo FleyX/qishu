@@ -698,6 +698,52 @@ paths:
                             cache: { type: string }
                             dependency: { type: string }
         default: *error
+  /api/zfs/encryption:
+    post:
+      security: *session
+      parameters:
+        - { in: header, name: Origin, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [change]
+              properties:
+                confirmName: { type: string }
+                passphrase: { type: string, writeOnly: true }
+                password: { type: string, writeOnly: true }
+                change:
+                  type: object
+                  required: [name, mode, allowWake]
+                  properties:
+                    name: { type: string }
+                    mode: { type: string, enum: [status, create, load, unload, change] }
+                    allowWake: { type: boolean }
+                    ticket: { type: string }
+                    confirmed: { type: boolean }
+      responses:
+        '200':
+          description: 加密状态和密钥操作结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [checked, preview, complete, unknown, blocked, changed, unavailable, shared, tasks, mounted, busy, unsupported] }
+                      ticket: { type: string }
+                      poolId: { type: string }
+                      id: { type: string }
+                      root: { type: string }
+                      state: { type: string, enum: [absent, "off", available, unavailable] }
+        default: *error
   /api/zfs/create:
     post:
       security: *session

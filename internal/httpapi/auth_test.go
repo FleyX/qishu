@@ -487,6 +487,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/volumes", `{"action":"grow","name":"tank/v","mib":1,"force":true}`, 400, "invalid_request")
 	call("mounts", `{"action":"list","command":"bad"}`, 400, "invalid_request")
 	call("disks/initialize", `{"change":{"name":"sda"}}`, 400, "invalid_request")
+	call("zfs/encryption", `{"change":{"mode":"status","name":"tank/data"}}`, 400, "invalid_request")
+	call("zfs/encryption", `{"change":{"mode":"status","name":"tank/data","allowWake":true}}`, 200, "unavailable")
+	call("zfs/encryption", `{"change":{"mode":"create","name":"tank/data","allowWake":true},"passphrase":"synthetic"}`, 400, "invalid_request")
 	call("zfs/transfer", `{"mode":"scan"}`, 400, "invalid_request")
 	destroy := `{"mode":"destroy","allowWake":true,"name":"demo","id":"42"`
 	call("zfs/transfer", destroy+`,"force":true}`, 400, "invalid_request")
@@ -752,6 +755,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("disks/check", `{"test":"long",`+checkDisk[1:], 403, "forbidden")
 	call("disks", "{}", 405, "method_not_allowed")
 	call("disks/initialize", `{"change":{"name":"sda"}}`, 403, "forbidden")
+	call("zfs/encryption", `{"change":{"mode":"status","name":"tank/data","allowWake":true}}`, 403, "forbidden")
 	call("zfs/transfer", `{"mode":"scan"}`, 403, "forbidden")
 	call("zfs/transfer", destroy+`,"password":"synthetic-secret","confirmName":"demo"}`, 403, "forbidden")
 	call("zfs/replace", `{"change":{"pool":"tank","confirmed":true}}`, 403, "forbidden")

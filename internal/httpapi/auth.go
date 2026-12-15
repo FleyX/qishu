@@ -241,6 +241,19 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			respond(w, 200, map[string]any{"data": out})
 			return
+		case r.URL.Path == "/api/zfs/encryption":
+			var q auth.KeyChangeRequest
+			if r.URL.RawQuery != "" || !decodeBody(r, &q, 16384) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.ManageKeys(ctx, token, source, q)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
+			return
 		case r.URL.Path == "/api/zfs/create":
 			var q auth.PoolCreationRequest
 			if r.URL.RawQuery != "" || !decodeBody(r, &q, 16384) {
@@ -1078,6 +1091,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/zfs/pools", handler)
 	r.Post("/api/disks/check", handler)
 	r.Post("/api/zfs/transfer", handler)
+	r.Post("/api/zfs/encryption", handler)
 	r.Post("/api/zfs/create", handler)
 	r.Post("/api/disks/initialize", handler)
 	r.Post("/api/zfs/replace", handler)

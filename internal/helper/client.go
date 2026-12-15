@@ -125,6 +125,7 @@ type taskFrame struct {
 	Identity       *identities.Frame    `json:"identity,omitempty"`
 	Remote         *remoteFrame         `json:"remote,omitempty"`
 	Transfer       *transferFrame       `json:"transfer,omitempty"`
+	KeyChange      *keyChangeFrame      `json:"keyChange,omitempty"`
 	PoolCreation   *poolCreationFrame   `json:"poolCreation,omitempty"`
 	Initialization *initializationFrame `json:"initialization,omitempty"`
 	Replacement    *replacementFrame    `json:"replacement,omitempty"`

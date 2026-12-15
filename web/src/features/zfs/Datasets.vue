@@ -8,6 +8,7 @@ import { request, ApiError } from "../../api";
 import type { paths } from "../../openapi";
 type Inventory =
   paths["/api/zfs/datasets"]["get"]["responses"][200]["content"]["application/json"]["data"];
+import Encryption from "./Encryption.vue";
 import DeleteDataset from "./DeleteDataset.vue";
 import VolumeDialog from "./VolumeDialog.vue";
 import Properties from "./Properties.vue";
@@ -185,6 +186,7 @@ const failure = computed(() => {
       @close="selected = undefined"
       @refresh="refetch()"
     />
+    <Encryption v-if="admin && data?.mode === 'native'" @refresh="refetch()" />
   </section>
 </template>
 <style scoped>
