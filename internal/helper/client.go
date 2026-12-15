@@ -124,6 +124,7 @@ type taskFrame struct {
 	Power          *power.Frame         `json:"power,omitempty"`
 	Identity       *identities.Frame    `json:"identity,omitempty"`
 	Remote         *remoteFrame         `json:"remote,omitempty"`
+	PoolCreation   *poolCreationFrame   `json:"poolCreation,omitempty"`
 	Initialization *initializationFrame `json:"initialization,omitempty"`
 	Replacement    *replacementFrame    `json:"replacement,omitempty"`
 	Volume         *volumeFrame         `json:"volume,omitempty"`
@@ -143,6 +144,10 @@ func Mount(ctx context.Context, q disks.MountRequest) disks.MountResult {
 	return exchange(ctx, taskFrame{Mount: &q}, disks.MountResult{Code: "unavailable"}, q.Confirmed, func(r *disks.MountResult) *string { return &r.Code })
 }
 func exchange[T any](ctx context.Context, frame taskFrame, unavailable T, change bool, code func(*T) *string) T {
+	return exchangeWithApproval(ctx, frame, unavailable, change, code, nil)
+}
+
+func exchangeWithApproval[T any](ctx context.Context, frame taskFrame, unavailable T, change bool, code func(*T) *string, approve func(context.Context) time.Time) T {
 	conn, e := (&net.Dialer{Timeout: timeout}).DialContext(ctx, "unix", socket)
 	if e != nil {
 		return unavailable
@@ -168,10 +173,24 @@ func exchange[T any](ctx context.Context, frame taskFrame, unavailable T, change
 	if change {
 		*code(&unavailable) = "unknown"
 	}
-	if _, e = c.Write(body); e != nil || c.CloseWrite() != nil {
+	if approve != nil {
+		stop := context.AfterFunc(ctx, func() { c.Close() })
+		defer stop()
+		body = poolConfirmation(body)
+	}
+	if _, e = c.Write(body); e != nil || (approve == nil && c.CloseWrite() != nil) {
 		return unavailable
 	}
-	b, e := io.ReadAll(io.LimitReader(c, frameLimit+1))
+	var reader io.Reader = c
+	if approve != nil {
+		ctx, cancel := context.WithDeadline(ctx, deadline)
+		defer cancel()
+		reader = answerPoolChallenge(ctx, c, approve)
+		if reader == nil {
+			return unavailable
+		}
+	}
+	b, e := io.ReadAll(io.LimitReader(reader, frameLimit+1))
 	var r T
 	if e != nil || len(b) > frameLimit || json.Unmarshal(b, &r) != nil || *code(&r) == "" {
 		return unavailable

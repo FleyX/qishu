@@ -306,3 +306,8 @@ INSERT INTO file_roots(path,revision,proof,defaults_json) VALUES(?,?,?,?);
 
 -- name: RemoveFileRoot :exec
 DELETE FROM file_roots WHERE path=?;
+
+-- name: PoolCreationExpiry :one
+SELECT CAST(min(created_at + lifetime_ns, last_seen + idle_ns) AS INTEGER) AS expires_at
+FROM sessions JOIN accounts ON accounts.id = sessions.account_id
+WHERE digest = ? AND accounts.id = ? AND disabled = 0 AND role = 'admin';

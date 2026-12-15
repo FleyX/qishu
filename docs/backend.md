@@ -876,3 +876,25 @@ Linux AMD64 临时目录测试 TestArchive、TestExpiredTrash、TestArchiveProte
 使用临时 Go 测试覆盖文件，将子进程换成生产构建的 qishu backup-run，重跑 TestScheduledBackup 通过。1280 × 800 无头 Chromium 访问临时回环 mock 面板，四次无效保留配置产生管理员站内通知，中英文各自切换深浅主题，核对失败文字、页面无横向溢出、Shift+Tab 与 Tab 返回按钮、Enter 标为已读及表格焦点。
 
 systemd-analyze verify 使用临时单元副本，将可执行路径替换为工作树构建物后通过。未启用真实服务，未实测触发、重启补跑、满盘、终端送达或真实服务停服切换恢复。部署和失败处理见[独立定时备份](deployment.md#core-012-独立定时备份)。
+
+## ZFS-008 创建存储池
+
+管理员在物理磁盘页通过 `POST /api/zfs/create` 提交 change。name 为池名，groups 按顺序列出 kind 和 members，各成员只收整盘 name 和 target 指纹，合计最多 32 块，名称和指纹均不得重复。单盘 single 仅限一块，stripe 至少两块。mirror 至少两块，raidz1、raidz2、raidz3 分别至少两、三、四块。镜像或 RAIDZ 可重复添加同类型同宽度数据组。数据组之后可各附一组 log、cache、spare，日志盘独立使用，不做镜像。最终布局还需通过本机 OpenZFS 非强制检查。
+
+预览与执行均须 allowWake=true。预览在只读检查后调用 zpool create -n，返回 preview、一次性 ticket、预计字节数 capacity 和每组容错盘数 tolerance。以组内最小盘乘以有效数据盘数再相加，镜像只计一份，RAIDZ 扣校验，辅助设备不计，条带按最小盘保守估计。分区、元数据、对齐及预留另占空间。单盘或条带无冗余。
+
+执行携原 change、confirmed=true、ticket，外层另传 confirmName、password。根数据集 mountpoint=none，不覆盖主机目录。blocked 表示无法安全操作，changed 表示票据或证据失效，unavailable 表示服务不可用。仅命令成功且原生 status JSON 中同名池在线、池及根 GUID 相符、成员 GUID 唯一、VDEV 分组、校验级别、设备用途、稳定路径、设备标识、整盘实例与状态均相符时返回 complete。其余见[恢复边界](security.md#zfs-008-建池风险和恢复)。
+
+建池确认的内部首帧为字节 P、四字节大端 JSON 长度和原请求，仍限 256 KiB，其他操作和建池预览沿用原协议。复核未通过时直接返回报告。通过后 Helper 发送问号字节和 32 字节随机数，Web 核准后回送原随机数和八字节大端 Unix 纳秒会话到期时间，再半关闭写端。拒绝时只半关闭。旧式单向确认、额外数据或挑战不匹配均不能启动命令。握手计入原 20 秒操作期限及两分钟票据期限。
+
+### 建池隔离验证
+
+基线 d5a8ad1。按 [联合脚本](../tests/joint/run.sh) 分步构建非特权 Debian 13 临时容器中的 AMD64 QEMU TCG 来宾。无网卡，核对仅有 lo 和 QEMU 身份，不透传宿主目录和设备。Debian 13.8、内核 6.12.121、OpenZFS 2.3.9。24 块独立 WWN 的 192 MiB 临时 SCSI 虚拟盘，每轮使用新覆盖层。
+
+- 来宾内直接调用 zfs.CreatePool，单盘、双盘 Stripe、双盘 Mirror、三盘 RAIDZ1、四盘 RAIDZ2、五盘 RAIDZ3 各自预览并建池成功。最后七块盘组成两组双盘镜像、独立日志、缓存和热备各一块，复查 logs、l2cache 在线，spares 为 AVAIL。
+- 另一轮启动仓库双服务，通过本机 HTTPS、会话、同源和 CSRF 经 Unix Socket 调用 Helper。只读账户预览 403。预览后加入目标 fstab 引用，原确认 blocked，移除引用重放为 changed。重新预览后在来宾专用盘创建 ext4，原确认和新预览均 blocked，拒绝前后整盘 SHA-256 一致。另用七块空盘完成上述多组建池，审计可查 complete，重放 changed，使用活动热备另建池 blocked。
+- 合成测试覆盖估算、非法组、重复成员、证据变化、错误凭据、跨会话与拓扑篡改、单次消费、成员不符和断线不重试。真实休眠、物理热拔插、部分写入中断及真实网络丢包仍待验。
+
+一次复验中，全部建池核验完成后，来宾在强制关机阶段报告缓存虚拟盘 I/O 错误。另起全新覆盖层重复七种布局，建池后等待六秒再查 zpool list，七池均为 ONLINE，zpool status -x 报告所有池健康，关机未复现。未验证断电持久性。make check 通过，含 168 项前端测试。ZFS、Helper 和认证包针对建池与初始化的竞态测试通过。
+
+基线 a3ec471 的授权修复仅使用临时面板库、本地 Unix 套接字及合成设备与界面。分层核对复核期间注销、降权、到期、断开、正常核准、票据重放、核准后断开、路径变化和请求取消。本轮 make check 通过（前端 170 项），建池与初始化定向竞态测试通过。未在来宾重跑新握手，上述虚拟盘结果属于修复前版本。

@@ -969,6 +969,24 @@ func (q *Queries) PendingFailures(ctx context.Context, arg PendingFailuresParams
 	return items, nil
 }
 
+const poolCreationExpiry = `-- name: PoolCreationExpiry :one
+SELECT CAST(min(created_at + lifetime_ns, last_seen + idle_ns) AS INTEGER) AS expires_at
+FROM sessions JOIN accounts ON accounts.id = sessions.account_id
+WHERE digest = ? AND accounts.id = ? AND disabled = 0 AND role = 'admin'
+`
+
+type PoolCreationExpiryParams struct {
+	Digest string
+	ID     int64
+}
+
+func (q *Queries) PoolCreationExpiry(ctx context.Context, arg PoolCreationExpiryParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, poolCreationExpiry, arg.Digest, arg.ID)
+	var expires_at int64
+	err := row.Scan(&expires_at)
+	return expires_at, err
+}
+
 const protectionRun = `-- name: ProtectionRun :one
 WITH retained AS (
     SELECT started, ended, result, invocation FROM task_runs

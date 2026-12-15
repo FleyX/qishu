@@ -148,8 +148,8 @@ func (e endpoint) handle(c *net.UnixConn) {
 		serveEvidence(c, string(body))
 	case "disk":
 		e.serveDisk(c, body)
-	case "editor":
-		e.serveEditor(c, body)
+	case "editor", "poolConfirm":
+		e.serveEditor(c, body, kind == "poolConfirm")
 	}
 }
 
@@ -160,7 +160,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	}
 	// 多类操作共享一帧，先排除混合请求，避免按分支顺序静默忽略其余操作。
 	count := 0
-	for _, present := range []bool{f.Package != nil, f.Process != nil, f.Service != nil, f.Power != nil, f.Directory != nil, f.Identity != nil, f.Share != nil, f.Remote != nil, f.Initialization != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
+	for _, present := range []bool{f.Package != nil, f.Process != nil, f.Service != nil, f.Power != nil, f.Directory != nil, f.Identity != nil, f.Share != nil, f.Remote != nil, f.PoolCreation != nil, f.Initialization != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
 		if present {
 			count++
 		}
@@ -185,6 +185,8 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 		return f, len(f.Share.Owner) == 64 && f.Share.Query.Valid() && (f.Share.Query.Version == "" || filepath.IsAbs(f.Share.Private) && filepath.Clean(f.Share.Private) == f.Share.Private)
 	case f.Remote != nil:
 		return f, len(f.Remote.Owner) == 64 && f.Remote.Query.Valid()
+	case f.PoolCreation != nil:
+		return f, len(f.PoolCreation.Owner) == 64 && f.PoolCreation.Change.Valid()
 	case f.Initialization != nil:
 		return f, len(f.Initialization.Owner) == 64 && f.Initialization.Change.Valid()
 	case f.Replacement != nil:
@@ -227,9 +229,9 @@ var shareManager = func() *shares.Manager {
 var remoteManager = remotes.Native()
 var volumes zfs.VolumeManager
 
-func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
+func (e endpoint) serveEditor(c *net.UnixConn, body []byte, poolConfirm bool) {
 	frame, ok := decodeEditor(body, time.Now())
-	if e.owner != 0 || !ok {
+	if e.owner != 0 || !ok || poolConfirm != (frame.PoolCreation != nil && frame.PoolCreation.Change.Confirmed) {
 		return
 	}
 	// 账户重建后旧进程仍可能持有原 UID，禁止继续使用启动时的授权。
@@ -272,6 +274,12 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 		}, shares.Result{Code: "unavailable"}, shares.Result{Code: "unknown"})
 	} else if d := frame.Remote; d != nil {
 		result = remoteManager.Apply(ctx, d.Owner, d.Query)
+	} else if d := frame.PoolCreation; d != nil {
+		result = runDevice(ctx, diskSlot, func() zfs.CreationReport {
+			return d.apply(ctx, func(ctx context.Context, q zfs.PoolCreation) zfs.CreationReport {
+				return zfs.CreatePool(ctx, q, poolApproval(c))
+			})
+		}, zfs.CreationReport{Code: "unavailable"}, zfs.CreationReport{Code: "unknown"})
 	} else if d := frame.Initialization; d != nil {
 		result = runDevice(ctx, diskSlot, func() disks.InitReport { return d.apply(ctx, zfs.Initialize) }, disks.InitReport{Code: "unavailable"}, disks.InitReport{Code: "unknown"})
 	} else if d := frame.Replacement; d != nil {
@@ -341,6 +349,9 @@ func readFrame(r io.Reader) (string, []byte, error) {
 	first, err := reader.Peek(1)
 	if err != nil {
 		return "", nil, err
+	}
+	if first[0] == 'P' {
+		return readPoolConfirmation(reader)
 	}
 	limit := 300
 	if first[0] == 'j' {

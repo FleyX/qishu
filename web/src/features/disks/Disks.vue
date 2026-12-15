@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CreatePool from "./CreatePool.vue";
 import Initialize from "./Initialize.vue";
 import Check from "./Check.vue";
 import Health from "./Health.vue";
@@ -95,6 +96,12 @@ function capacity(n?: number) {
     </div>
     <p v-if="error" role="alert">{{ t(failure) }}</p>
     <template v-else-if="data">
+      <CreatePool
+        v-if="admin && data.mode === 'native' && !data.partial"
+        :items="data.items"
+        :capacity="capacity"
+        @refresh="refetch()"
+      />
       <p v-if="data.mode === 'mock'">{{ t("mock") }}</p>
       <p role="alert" v-if="data.partial">{{ t("diskPartial") }}</p>
       <p role="status" v-if="removed.length">

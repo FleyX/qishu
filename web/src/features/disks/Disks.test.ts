@@ -43,9 +43,13 @@ it("keeps disk relationships separate from admin identity and drops stale result
   try {
     expect(page.text()).toContain(i18n.global.t("fetching"));
     await flushPromises();
-    expect(page.get("summary").text()).toContain("1 TiB");
-    await page.get("summary").trigger("click");
-    expect(page.get("details").element.open).toBe(true);
+    expect(page.get("[data-search-target] > summary").text()).toContain(
+      "1 TiB",
+    );
+    await page.get("[data-search-target] > summary").trigger("click");
+    expect(
+      page.get("[data-search-target]").attributes("open") !== undefined,
+    ).toBe(true);
     expect(page.text()).toContain("admin-digest");
     expect(page.text()).toContain("dm-0");
     expect(page.text()).toContain("42");
@@ -55,7 +59,9 @@ it("keeps disk relationships separate from admin identity and drops stale result
     await reload(snapshot([{ ...disk, name: "sdb" }]));
     expect(page.text()).toContain("Whole disk");
     expect(page.text()).toContain("No direct mount matched");
-    expect(page.get("details").element.open).toBe(true);
+    expect(
+      page.get("[data-search-target]").attributes("open") !== undefined,
+    ).toBe(true);
     expect(page.text()).not.toContain("Device removed");
     for (const identity of ["missing", "conflict", "changed"]) {
       await reload(
@@ -71,7 +77,9 @@ it("keeps disk relationships separate from admin identity and drops stale result
       snapshot([{ ...disk, name: "sdb", fingerprint: "new-digest" }]),
     );
     expect(page.text()).toContain("Device removed or replaced");
-    expect(page.get("details").element.open).toBe(false);
+    expect(
+      page.get("[data-search-target]").attributes("open") !== undefined,
+    ).toBe(false);
     await reload(snapshot([], true));
     expect(page.text()).not.toContain("Device removed");
     expect(page.text()).toContain("Device identity could not be verified");
@@ -99,7 +107,9 @@ it("keeps disk relationships separate from admin identity and drops stale result
     expect(page.findAll("summary")).toHaveLength(50);
     await router.push("/disks?page=2");
     await flushPromises();
-    expect(page.get("summary").text()).toContain("disk50");
+    expect(page.get("[data-search-target] > summary").text()).toContain(
+      "disk50",
+    );
     for (const status of [503, 403, 401]) {
       await reload(new Response(null, { status }));
       expect(page.find("summary").exists()).toBe(false);

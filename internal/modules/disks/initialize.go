@@ -332,3 +332,32 @@ func clearSignatures(ctx context.Context, f *os.File, ms []signatureMarker) bool
 	}
 	return true
 }
+
+// PoolCandidate 只读复用初始化的整盘证据，任何签名都阻断建池。
+func PoolCandidate(ctx context.Context, q Initialization, ownership func(string) string) (Disk, string) {
+	if !q.Valid() || q.Confirmed || ctx.Err() != nil {
+		return Disk{}, ""
+	}
+	d, id := initBinding(ctx, q, -1, ownership)
+	if id == "" || ReplacementPath(d) == "" {
+		return Disk{}, ""
+	}
+	f := openInstance(d, d.Name, unix.O_RDONLY|unix.O_EXCL)
+	if f == nil {
+		return Disk{}, ""
+	}
+	defer f.Close()
+	ms, ok := inspectDisk(ctx, d, f)
+	if !ok || len(ms) != 0 {
+		return Disk{}, ""
+	}
+	proof, ok := signatureVersion(f, int64(*d.Capacity), id, ms)
+	_, again := initBinding(ctx, q, int(f.Fd()), ownership)
+	if !ok || again != id || ctx.Err() != nil {
+		return Disk{}, ""
+	}
+	return d, proof
+}
+
+// 建池后整盘已出现分区，只核对实例及稳定链接。
+func SamePoolDisk(d Disk, path string) bool { return path != "" && stablePath(d) == path }

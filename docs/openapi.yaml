@@ -598,6 +598,63 @@ paths:
                                   samples: { type: integer }
                                   current: { type: boolean }
         default: *error
+  /api/zfs/create:
+    post:
+      security: *session
+      parameters:
+        - { in: header, name: Origin, required: true, schema: { type: string } }
+        - { in: header, name: X-CSRF-Token, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [change]
+              properties:
+                confirmName: { type: string }
+                password: { type: string, writeOnly: true }
+                change:
+                  type: object
+                  required: [name, groups, allowWake]
+                  properties:
+                    name: { type: string }
+                    groups:
+                      type: array
+                      items:
+                        type: object
+                        required: [kind, members]
+                        properties:
+                          kind: { type: string, enum: [single, stripe, mirror, raidz1, raidz2, raidz3, log, cache, spare] }
+                          members:
+                            type: array
+                            items:
+                              type: object
+                              required: [name, target]
+                              properties:
+                                name: { type: string }
+                                target: { type: string }
+                    allowWake: { type: boolean }
+                    ticket: { type: string }
+                    confirmed: { type: boolean }
+      responses:
+        '200':
+          description: 建池预览和执行结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [preview, complete, unknown, blocked, changed, unavailable] }
+                      ticket: { type: string }
+                      capacity: { type: integer }
+                      tolerance: { type: integer }
+        default: *error
   /api/disks/initialize:
     post:
       security: *session
