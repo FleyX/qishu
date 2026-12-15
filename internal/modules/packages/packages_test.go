@@ -73,7 +73,7 @@ func TestOutputLimit(t *testing.T) {
 
 func TestDpkgStatus(t *testing.T) {
 	// 合成记录复用嵌入脚本，不加载系统 APT。
-	source, _, _ := strings.Cut(script, "print(json.dumps")
+	source, _, _ := strings.Cut(script, "if __name__")
 	source = strings.ReplaceAll(source, "import apt_pkg", "")
 	source = strings.ReplaceAll(source, "import apt", "")
 	cmd := exec.CommandContext(t.Context(), "python3", "-I", "-B", "-c", source+`

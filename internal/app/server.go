@@ -54,6 +54,7 @@ func Serve(ctx context.Context, c config.Config) error {
 			service.ProcessOperation = helper.Processes
 			service.ServiceOperation = helper.Services
 			service.PowerOperation = helper.Power
+			service.PackageOperation = helper.Packages
 			service.IdentityOperation = helper.Identities
 			service.DirectoryOperation = helper.Directories
 			service.TaskArchive.ReplicaFailures = helper.ReplicaFailures

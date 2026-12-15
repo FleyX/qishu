@@ -14,6 +14,7 @@ import (
 	"qishu/internal/modules/directories"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/identities"
+	"qishu/internal/modules/packages"
 	"qishu/internal/modules/power"
 	"qishu/internal/modules/processes"
 	"qishu/internal/modules/remotes"
@@ -158,7 +159,7 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	}
 	// 多类操作共享一帧，先排除混合请求，避免按分支顺序静默忽略其余操作。
 	count := 0
-	for _, present := range []bool{f.Process != nil, f.Service != nil, f.Power != nil, f.Directory != nil, f.Identity != nil, f.Share != nil, f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
+	for _, present := range []bool{f.Package != nil, f.Process != nil, f.Service != nil, f.Power != nil, f.Directory != nil, f.Identity != nil, f.Share != nil, f.Remote != nil, f.Replacement != nil, f.Dataset != nil, f.Volume != nil, f.Snapshot != nil, f.Restore != nil, f.Delete != nil, f.Mount != nil, f.Request != nil} {
 		if present {
 			count++
 		}
@@ -169,6 +170,8 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 	switch {
 	case f.Process != nil:
 		return f, f.Process.Valid()
+	case f.Package != nil:
+		return f, f.Package.Valid()
 	case f.Service != nil:
 		return f, f.Service.Valid()
 	case f.Power != nil:
@@ -208,6 +211,7 @@ var snapshotGrants zfs.SnapshotGrants
 var deleteGrants zfs.DeleteGrants
 var directoryManager = directories.Native()
 var processManager = processes.Native()
+var packageManager packages.Manager
 var serviceManager = services.Native()
 var powerManager = power.Native()
 var identityManager = identities.Native()
@@ -239,6 +243,8 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	var result any
 	if d := frame.Process; d != nil {
 		result = processManager.Apply(ctx, *d)
+	} else if d := frame.Package; d != nil {
+		result = packageManager.Apply(ctx, *d)
 	} else if d := frame.Service; d != nil {
 		result = serviceManager.Apply(ctx, *d)
 	} else if d := frame.Power; d != nil {

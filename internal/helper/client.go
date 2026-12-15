@@ -9,6 +9,7 @@ import (
 	"qishu/internal/modules/directories"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/identities"
+	"qishu/internal/modules/packages"
 	"qishu/internal/modules/power"
 	"qishu/internal/modules/processes"
 	"qishu/internal/modules/remotes"
@@ -115,6 +116,7 @@ func Directories(ctx context.Context, f directories.Frame) directories.Result {
 }
 
 type taskFrame struct {
+	Package     *packages.Frame     `json:"package,omitempty"`
 	Share       *shareFrame         `json:"share,omitempty"`
 	Directory   *directories.Frame  `json:"directory,omitempty"`
 	Process     *processes.Frame    `json:"process,omitempty"`
@@ -190,4 +192,8 @@ func Services(ctx context.Context, f services.Frame) services.Result {
 
 func Processes(ctx context.Context, f processes.Frame) processes.Result {
 	return exchange(ctx, taskFrame{Process: &f}, processes.Result{Code: "unavailable"}, f.Query.Confirmed, func(r *processes.Result) *string { return &r.Code })
+}
+
+func Packages(ctx context.Context, f packages.Frame) packages.Result {
+	return exchange(ctx, taskFrame{Package: &f}, packages.Result{Code: "unavailable"}, f.Action == "upgrade", func(r *packages.Result) *string { return &r.Code })
 }

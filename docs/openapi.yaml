@@ -1905,7 +1905,34 @@ paths:
                     type: object
                     required: [status, id, updatedAt, request]
                     properties:
-                      status: { type: string, enum: [unknown, running, success, failed] }
+                      status: { type: string, enum: [unknown, running, success, failed, partial] }
+                      target: { type: string }
+                      upgrade:
+                        type: object
+                        required: [code]
+                        properties:
+                          id: { type: string }
+                          code: { type: string }
+                          reason: { type: string }
+                          reboot:
+                            type: string
+                            enum: ["yes", "no", unknown]
+                            description: 当前复查。no 仅指本次更新后同机已重启，目标仍正常且无重启标记，不保证内核或 DKMS 兼容。
+                          recordedReboot:
+                            type: string
+                            enum: ["yes", unknown]
+                            description: 执行结束时记录的历史判断。
+                          started: { type: integer, format: int64 }
+                          rows:
+                            type: array
+                            items:
+                              type: object
+                              required: [name, target, version, status]
+                              properties:
+                                name: { type: string }
+                                version: { type: string }
+                                target: { type: string }
+                                status: { type: string }
                       id: { type: string }
                       updatedAt: { type: integer, format: int64 }
                       request:
@@ -1918,6 +1945,7 @@ paths:
                         type: object
                         required: [updates, changes, services]
                         properties:
+                          digest: { type: string }
                           services: { type: array, items: { type: string } }
                           updates: &packageRows
                             type: array
@@ -1949,6 +1977,24 @@ paths:
               properties:
                 action: { type: string, enum: [refresh, selected, all] }
                 names: { type: array, uniqueItems: true, items: { type: string } }
+      responses: *packagesResponse
+  /api/packages/upgrade:
+    post:
+      security: *session
+      parameters: *write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, target, confirmed, password]
+              properties:
+                id: { type: string }
+                target: { type: string }
+                confirmed: { type: boolean, enum: [true] }
+                password: { type: string, format: password }
       responses: *packagesResponse
   /api/environment:
     get:

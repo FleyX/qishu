@@ -109,9 +109,11 @@ func TestAuthentication(t *testing.T) {
 	call("POST", "password", change, 403, "forbidden")
 	call("POST", "packages", `{"action":"refresh"}`, 403, "forbidden")
 	call("POST", "alerts", "{}", 403, "forbidden")
+	call("POST", "packages/upgrade", `{}`, 403, "forbidden")
 	call("GET", "csrf", "", 200, "")
 	origin = ""
 	call("POST", "packages", `{"action":"refresh"}`, 403, "forbidden")
+	call("POST", "packages/upgrade", `{}`, 403, "forbidden")
 	call("DELETE", "session", "", 403, "forbidden")
 	origin = host
 	call("GET", "session", "", 200, "")
@@ -496,6 +498,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("packages", "", 200, "unknown")
 	call("packages", `{"action":"selected","names":["--help"]}`, 400, "invalid_request")
 	call("packages", `{"action":"install"}`, 400, "invalid_request")
+	call("packages/upgrade", `{}`, 400, "confirmation_required")
 	call("environment", "", 200, `"helper":true`)
 	var settings struct{ Data config.Settings }
 	if json.Unmarshal([]byte(call("settings", "", 200, `"history":[]`)), &settings) != nil || !settings.Data.Writable {
@@ -534,6 +537,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	if powerCalls != 1 {
 		t.Fatal("reader reached helper")
 	}
+	call("packages/upgrade", `{}`, 403, "forbidden")
 	call(fmt.Sprintf("monitor/history?from=%d&to=%d", at-1, at), "", 200, `"step":5000`)
 	call("monitor/history?from=0&to=1000", "", 200, "[]")
 	call("monitor/history?from=0&to=31536000001", "", 400, "invalid_request")
@@ -778,6 +782,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("services", `{"action":"list"}`, 401, "unauthorized")
 	call("packages", "", 401, "unauthorized")
 	call("packages", `{"action":"all"}`, 401, "unauthorized")
+	call("packages/upgrade", `{}`, 401, "unauthorized")
 	call("identities", `{"action":"list"}`, 401, "unauthorized")
 	call("shares", `{"action":"preview"}`, 401, "unauthorized")
 	call("remotes", `{"action":"list"}`, 401, "unauthorized")

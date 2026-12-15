@@ -720,9 +720,13 @@ Chromium 1280 × 720 对构建产物使用合成 HTTP 和事件流，中文及�
 
 ## SYS-006 软件包更新预览
 
-面板管理员 GET /api/packages 查询最近状态，不续期。POST 同路径要求同源、CSRF 和最多 256 KiB 的单个 JSON 对象。action 为 refresh、all 或 selected，仅 selected 传非空且不重复的 names，按完整包名和架构精确选择，如 apt:amd64。每次重新读取索引和候选集。返回 200 running 只表示受理，已有操作返回 409 scan_busy。没有安装、改源或解锁动作。
+面板管理员 GET /api/packages 查询最近状态，不续期。POST 同路径要求同源、CSRF 和最多 256 KiB 的单个 JSON 对象。action 为 refresh、all 或 selected，仅 selected 传非空且不重复的 names，按完整包名和架构精确选择，如 apt:amd64。每次重新读取索引和候选集。返回 200 running 只表示受理，已有操作返回 409 scan_busy。此端点不安装、不改源、不解锁。
 
-id 标识本次请求，updatedAt 为 Unix 毫秒。所有管理员共享一个内存槽，运行中为 running，失败为 failed，未运行、重启或审计结果不可核实为 unknown。只有 success 含 report。updates 为候选，changes 为求解结果，services 为可能受影响的已安装服务单元名。下载量与安装空间差值用字节表示。详见[边界和联验](package-preview.md)。
+id 标识本次请求，updatedAt 为 Unix 毫秒。所有管理员共享一个内存槽，运行中为 running，失败为 failed，未运行、重启或审计结果不可核实为 unknown。只有预览或刷新成功时含 report。updates 为候选，changes 为求解结果，services 为可能受影响的已安装服务单元名。下载量与安装空间差值用字节表示。详见[边界和联验](package-preview.md)。
+
+同一管理员会话在可执行预览中取得 target，格式为按完整包名排序、逗号分隔的 包名:架构=版本，包含新依赖，最多 32 KiB。POST /api/packages/upgrade 接受最多 64 KiB 的 id、target、confirmed=true 和 password，要求同源与 CSRF。返回 running 后不因请求断开取消。确认失效须重新预览。
+
+GET /api/packages 的 request.action 为 upgrade 时，status 表示本次提交的跟踪状态。另有 upgrade 表示 Helper 最近记录，按 started（Unix 毫秒）识别。code 为 running、success、partial、failed、unknown 或 unavailable。reason 区分阶段或失败原因，rows 列出目标、实际版本和 dpkg 状态，recordedReboot 保留执行结束时的 yes 或 unknown，缺少终态时省略。reboot 表示当前复查，有重启标记优先返回 yes。仅成功记录的主机摘要一致、启动摘要已变化、所有目标版本与正常安装状态再次核实且标记明确不存在时返回 no，其余为 unknown。复查不改写历史结果，no 不落盘。Web 重启丢失预览及跟踪状态，可继续查询 Helper 记录。没有记录时省略 upgrade。
 
 ## SYS-002 进程管理
 

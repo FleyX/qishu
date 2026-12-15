@@ -1,4 +1,5 @@
-"""只在普通账户的空目录刷新，解析与求解均交给系统 APT。"""
+"""使用各自的私有索引，求解和提交共用同一个 APT 实例。"""
+import hashlib
 import json
 import os
 import sys
@@ -42,8 +43,8 @@ def check_status(records):
             raise RuntimeError()
 
 
-def preview(request):
-    if os.getuid() == 0 or open("/etc/debian_version").read().split(".")[0] != "13":
+def preview(request, execute=False):
+    if (os.getuid() == 0) != execute or open("/etc/debian_version").read().split(".")[0] != "13":
         raise RuntimeError()
     config = apt_pkg.config
     config.clear("APT::Update")
@@ -52,6 +53,8 @@ def preview(request):
     config.set("Dir::Cache::pkgcache", "")
     config.set("Dir::Cache::srcpkgcache", "")
     config.set("Acquire::Retries", "0")
+    config.set("APT::Install-Recommends", "false")
+    config.set("APT::Install-Suggests", "false")
     status = config.find_file("Dir::State::status")
     before = os.stat(status)
     if not before.st_size:
@@ -71,6 +74,7 @@ def preview(request):
     updates = [row(p) for p in upgrades.values()]
     selected = list(upgrades) if request["action"] == "all" else request["names"]
     changes = []
+    archives = {}
     services = set()
     if selected:
         resolver = apt.cache.ProblemResolver(cache)
@@ -83,6 +87,17 @@ def preview(request):
         if cache.broken_count or any(not upgrades[n].marked_upgrade for n in selected):
             raise RuntimeError()
         for pkg in cache.get_changes():
+            if not pkg.marked_delete:
+                version = pkg.candidate
+                checksum = version.record.get("SHA256", "")
+                archives[pkg.fullname] = [checksum, sorted(
+                    (o.site, o.origin, o.label, o.codename, o.component, o.trusted)
+                    for o in version.origins)]
+                if execute and (len(checksum) != 64 or not version.origins
+                                or any(not o.trusted or o.codename not in
+                                       ("trixie", "trixie-security", "trixie-updates", "trixie-backports")
+                                       for o in version.origins)):
+                    sys.exit(11)
             changes.append(row(pkg, pkg.marked_delete))
             # 包含单元文件只能说明可能受影响，不能证明服务正在运行或一定重启。
             if pkg.is_installed:
@@ -93,7 +108,50 @@ def preview(request):
     after = os.stat(status)
     if before.st_ino != after.st_ino or before.st_ctime_ns != after.st_ctime_ns:
         raise RuntimeError()
-    return dict(updates=updates, changes=changes, services=sorted(services))
+    changes.sort(key=lambda item: item["name"])
+    plan = json.dumps([request, changes, sorted(services), archives], sort_keys=True)
+    digest = hashlib.sha256(plan.encode()).hexdigest()
+    if execute:
+        names = set(selected)
+        if not changes or any(not p["target"] or p["held"] or p["downgrade"]
+                              or (p["current"] and p["name"] not in names)
+                              or p["name"].split(":")[0] == "qishu" for p in changes):
+            sys.exit(12)
+        if digest != expected or targets != ",".join(p["name"] + "=" + p["target"] for p in changes):
+            sys.exit(13)
+        if any("confnew" in option or "confdef" in option or "confmiss" in option
+               for option in config.value_list("DPkg::Options")):
+            sys.exit(12)
+        config.set("DPkg::Options::", "--force-confold")
+        config.set("DPkg::Use-Pty", "false")
+        with open(os.devnull, "rb") as null:
+            os.dup2(null.fileno(), 0)
+        class Progress(apt.progress.base.InstallProgress):
+            def start_update(self):
+                os.write(3, b"i")
+                super().start_update()
+
+        os.write(3, b"d")
+        try:
+            sys.exit(0 if cache.commit(install_progress=Progress(), allow_unauthenticated=False) else 14)
+        except apt.cache.FetchFailedException:
+            sys.exit(15)
+        except SystemError:
+            sys.exit(14)
+    return dict(updates=updates, changes=changes, services=sorted(services), digest=digest)
 
 
-print(json.dumps(preview(json.load(sys.stdin))))
+if __name__ == "__main__" and len(sys.argv) == 1:
+    print(json.dumps(preview(json.load(sys.stdin))))
+elif __name__ == "__main__":
+    # 仅在安装子进程恢复 Debian 常规权限，避免维护脚本继承 Helper 的私有掩码。
+    os.umask(0o022)
+    os.setgid(0)
+    os.set_inheritable(3, False)
+    request, expected, targets = json.load(sys.stdin)
+    # 持有前端锁直到同一求解实例完成提交，锁占用时不等待。
+    try:
+        apt_pkg.pkgsystem_lock()
+    except SystemError:
+        sys.exit(10)
+    preview(request, True)

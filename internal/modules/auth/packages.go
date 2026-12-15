@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"sync"
 	"time"
 
@@ -11,6 +13,8 @@ import (
 )
 
 type PackageState struct {
+	Target    string           `json:"target,omitempty"`
+	Upgrade   *packages.Result `json:"upgrade,omitempty"`
 	ID        string           `json:"id"`
 	Status    string           `json:"status"`
 	UpdatedAt int64            `json:"updatedAt"`
@@ -26,6 +30,8 @@ func newPackageJob(mode string) packageJob {
 }
 
 type packageJob struct {
+	expiry  time.Time
+	grant   packages.Frame
 	mu      sync.Mutex
 	state   PackageState
 	cancel  context.CancelFunc
@@ -56,10 +62,24 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 		return PackageState{}, err
 	}
 	if r == nil {
-		if j.state.ID == "" {
-			return PackageState{Status: "unknown"}, nil
+		state := j.state
+		if state.ID == "" {
+			state.Status = "unknown"
 		}
-		return j.state, nil
+		owner := packageOwner(token)
+		if j.grant.Owner == owner && s.now().Before(j.expiry) {
+			state.Target = j.grant.Target
+		}
+		if s.PackageOperation != nil {
+			result := s.PackageOperation(ctx, packages.Frame{Action: "status", Owner: owner})
+			if result.Code != "empty" {
+				state.Upgrade = &result
+			}
+			if _, err = s.Observe(ctx, token, true); err != nil {
+				return PackageState{}, err
+			}
+		}
+		return state, nil
 	}
 	if !r.Valid() {
 		return PackageState{}, Invalid
@@ -77,6 +97,7 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 	work, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	j.cancel = cancel
 	j.done = make(chan struct{})
+	j.grant = packages.Frame{}
 	j.state = PackageState{ID: id, Status: "running", UpdatedAt: s.now().UnixMilli(), Request: *r}
 	go func(req packages.Request) {
 		defer cancel()
@@ -101,7 +122,101 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 		j.state.UpdatedAt = s.now().UnixMilli()
 		if result == "success" {
 			j.state.Report = &report
+			if target := report.Target(req); target != "" && s.PackageOperation != nil {
+				f := packages.Frame{Action: "prepare", Owner: packageOwner(token), Query: req, Digest: report.Digest, Target: target}
+				if grant := s.PackageOperation(work, f); grant.Code == "ready" {
+					f.Ticket = grant.Ticket
+					f.Action = "upgrade"
+					j.grant = f
+					j.expiry = s.now().Add(2 * time.Minute)
+				}
+			}
 		}
 	}(*r)
+	return j.state, nil
+}
+
+func packageOwner(token string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte("packages:"+token)))
+}
+
+type UpgradeInput struct {
+	ID        string `json:"id"`
+	Confirmed bool   `json:"confirmed"`
+	Target    string `json:"target"`
+	Password  string `json:"password"`
+}
+
+func (s *Service) Upgrade(ctx context.Context, token, source string, in UpgradeInput) (state PackageState, err error) {
+	e := event{"?", "package_upgrade", "-"}
+	defer s.failed(ctx, &e, &err)
+	account, err := s.account(ctx, schema.New(s.db), token)
+	if err != nil {
+		return state, err
+	}
+	e.actor = account.Username
+	if account.Role != "admin" {
+		return state, Forbidden
+	}
+	j := &s.packages
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	f := j.grant
+	if !s.now().Before(j.expiry) || !in.Confirmed || in.ID != j.state.ID || f.Owner != packageOwner(token) || in.Target != f.Target || in.Password == "" || j.closed || j.cancel != nil || s.PackageOperation == nil {
+		return state, Confirmation
+	}
+	e.target = fmt.Sprintf("%s-%x", in.ID, sha256.Sum256([]byte(f.Target)))
+	checked, err := s.verify(ctx, account.Username, in.Password, source)
+	if err != nil {
+		return state, err
+	}
+	if checked != account {
+		return state, Unauthorized
+	}
+	if err = s.adminTx(ctx, token, event{"?", "packages", "-"}, true, func(q *schema.Queries) error { return s.record(ctx, q, e, "pending") }); err != nil {
+		return state, err
+	}
+	if _, err = s.Observe(ctx, token, true); err != nil {
+		return state, err
+	}
+	j.grant = packages.Frame{}
+	j.state = PackageState{ID: in.ID, Status: "running", UpdatedAt: s.now().UnixMilli(), Request: packages.Request{Action: "upgrade"}}
+	work, cancel := context.WithTimeout(context.Background(), 125*time.Minute)
+	j.cancel = cancel
+	j.done = make(chan struct{})
+	go func() {
+		defer cancel()
+		r := s.PackageOperation(work, f)
+		for r.Code == "running" {
+			select {
+			case <-work.Done():
+				r.Code = "unknown"
+			case <-time.After(2 * time.Second):
+				next := s.PackageOperation(work, packages.Frame{Action: "status", Owner: f.Owner})
+				if next.ID != r.ID {
+					r.Code = "unknown"
+				} else {
+					r = next
+				}
+			}
+		}
+		status := r.Code
+		switch status {
+		case "success", "partial", "failed":
+		default:
+			status = "unknown"
+		}
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		defer close(j.done)
+		j.cancel = nil
+		audit, stop := context.WithTimeout(context.Background(), 2*time.Second)
+		defer stop()
+		if s.record(audit, schema.New(s.db), e, status) != nil {
+			status = "unknown"
+		}
+		j.state.Status = status
+		j.state.UpdatedAt = s.now().UnixMilli()
+	}()
 	return j.state, nil
 }

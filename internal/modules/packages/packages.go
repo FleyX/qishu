@@ -1,4 +1,4 @@
-// Package packages 只读求解 Debian 更新，不提供安装入口。
+// Package packages 求解并核验 Debian 更新。
 package packages
 
 import (
@@ -32,6 +32,7 @@ type Row struct {
 	Downgrade bool   `json:"downgrade"`
 }
 type Report struct {
+	Digest   string   `json:"digest"`
 	Services []string `json:"services"`
 	Updates  []Row    `json:"updates"`
 	Changes  []Row    `json:"changes"`
@@ -82,15 +83,27 @@ const maxOutput = 8 << 20
 var errOutputLimit = errors.New("preview output too large")
 
 func runPreview(cmd *exec.Cmd) (Report, error) {
+	out, err := boundedOutput(cmd)
+	if err != nil {
+		return Report{}, err
+	}
+	var report Report
+	if err = json.Unmarshal(out, &report, json.RejectUnknownMembers(true)); err != nil {
+		return Report{}, err
+	}
+	return report, nil
+}
+
+func boundedOutput(cmd *exec.Cmd) ([]byte, error) {
 	// 超时一起结束 APT 下载进程，避免继续写临时目录。
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return Report{}, err
+		return nil, err
 	}
 	if err = cmd.Start(); err != nil {
-		return Report{}, err
+		return nil, err
 	}
 	out, err := io.ReadAll(io.LimitReader(stdout, maxOutput+1))
 	if len(out) > maxOutput {
@@ -99,14 +112,10 @@ func runPreview(cmd *exec.Cmd) (Report, error) {
 	if err != nil {
 		_ = cmd.Cancel()
 		_ = cmd.Wait()
-		return Report{}, err
+		return nil, err
 	}
 	if err = cmd.Wait(); err != nil {
-		return Report{}, err
+		return nil, err
 	}
-	var report Report
-	if err = json.Unmarshal(out, &report, json.RejectUnknownMembers(true)); err != nil {
-		return Report{}, err
-	}
-	return report, nil
+	return out, nil
 }

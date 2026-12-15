@@ -3403,7 +3403,31 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                status: "unknown" | "running" | "success" | "failed";
+                                status: "unknown" | "running" | "success" | "failed" | "partial";
+                                target?: string;
+                                upgrade?: {
+                                    id?: string;
+                                    code: string;
+                                    reason?: string;
+                                    /**
+                                     * @description 当前复查。no 仅指本次更新后同机已重启，目标仍正常且无重启标记，不保证内核或 DKMS 兼容。
+                                     * @enum {string}
+                                     */
+                                    reboot?: "yes" | "no" | "unknown";
+                                    /**
+                                     * @description 执行结束时记录的历史判断。
+                                     * @enum {string}
+                                     */
+                                    recordedReboot?: "yes" | "unknown";
+                                    /** Format: int64 */
+                                    started?: number;
+                                    rows?: {
+                                        name: string;
+                                        version: string;
+                                        target: string;
+                                        status: string;
+                                    }[];
+                                };
                                 id: string;
                                 /** Format: int64 */
                                 updatedAt: number;
@@ -3412,6 +3436,7 @@ export interface paths {
                                     names: string[];
                                 };
                                 report?: {
+                                    digest?: string;
                                     services: string[];
                                     updates: {
                                         name: string;
@@ -3494,7 +3519,31 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                status: "unknown" | "running" | "success" | "failed";
+                                status: "unknown" | "running" | "success" | "failed" | "partial";
+                                target?: string;
+                                upgrade?: {
+                                    id?: string;
+                                    code: string;
+                                    reason?: string;
+                                    /**
+                                     * @description 当前复查。no 仅指本次更新后同机已重启，目标仍正常且无重启标记，不保证内核或 DKMS 兼容。
+                                     * @enum {string}
+                                     */
+                                    reboot?: "yes" | "no" | "unknown";
+                                    /**
+                                     * @description 执行结束时记录的历史判断。
+                                     * @enum {string}
+                                     */
+                                    recordedReboot?: "yes" | "unknown";
+                                    /** Format: int64 */
+                                    started?: number;
+                                    rows?: {
+                                        name: string;
+                                        version: string;
+                                        target: string;
+                                        status: string;
+                                    }[];
+                                };
                                 id: string;
                                 /** Format: int64 */
                                 updatedAt: number;
@@ -3503,6 +3552,140 @@ export interface paths {
                                     names: string[];
                                 };
                                 report?: {
+                                    digest?: string;
+                                    services: string[];
+                                    updates: {
+                                        name: string;
+                                        /** @description 空表示新增依赖 */
+                                        current: string;
+                                        /** @description 空表示删除 */
+                                        target: string;
+                                        /** @enum {string} */
+                                        kind: "regular" | "security" | "unknown";
+                                        /** Format: int64 */
+                                        download: number;
+                                        /** Format: int64 */
+                                        space: number;
+                                        held: boolean;
+                                        downgrade: boolean;
+                                    }[];
+                                    changes: {
+                                        name: string;
+                                        /** @description 空表示新增依赖 */
+                                        current: string;
+                                        /** @description 空表示删除 */
+                                        target: string;
+                                        /** @enum {string} */
+                                        kind: "regular" | "security" | "unknown";
+                                        /** Format: int64 */
+                                        download: number;
+                                        /** Format: int64 */
+                                        space: number;
+                                        held: boolean;
+                                        downgrade: boolean;
+                                    }[];
+                                };
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/packages/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    Origin: string;
+                    "X-CSRF-Token": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        id: string;
+                        target: string;
+                        /** @enum {boolean} */
+                        confirmed: true;
+                        /** Format: password */
+                        password: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description 管理员共享的最近一次索引刷新或预览，重启后未知 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                status: "unknown" | "running" | "success" | "failed" | "partial";
+                                target?: string;
+                                upgrade?: {
+                                    id?: string;
+                                    code: string;
+                                    reason?: string;
+                                    /**
+                                     * @description 当前复查。no 仅指本次更新后同机已重启，目标仍正常且无重启标记，不保证内核或 DKMS 兼容。
+                                     * @enum {string}
+                                     */
+                                    reboot?: "yes" | "no" | "unknown";
+                                    /**
+                                     * @description 执行结束时记录的历史判断。
+                                     * @enum {string}
+                                     */
+                                    recordedReboot?: "yes" | "unknown";
+                                    /** Format: int64 */
+                                    started?: number;
+                                    rows?: {
+                                        name: string;
+                                        version: string;
+                                        target: string;
+                                        status: string;
+                                    }[];
+                                };
+                                id: string;
+                                /** Format: int64 */
+                                updatedAt: number;
+                                request: {
+                                    action: string;
+                                    names: string[];
+                                };
+                                report?: {
+                                    digest?: string;
                                     services: string[];
                                     updates: {
                                         name: string;

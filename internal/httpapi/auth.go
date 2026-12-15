@@ -570,6 +570,19 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			ok("status", "ok")
 			return
+		case r.URL.Path == "/api/packages/upgrade":
+			var input auth.UpgradeInput
+			if r.URL.RawQuery != "" || !decodeBody(r, &input, 64<<10) {
+				authError(w, auth.Invalid)
+				return
+			}
+			state, err := s.Upgrade(ctx, token, source, input)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			respond(w, 200, map[string]any{"data": state})
+			return
 		case r.URL.Path == "/api/packages":
 			var req *packages.Request
 			if r.Method == "POST" {
@@ -992,6 +1005,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/monitor", handler)
 	r.Get("/api/packages", handler)
 	r.Post("/api/packages", handler)
+	r.Post("/api/packages/upgrade", handler)
 	r.Get("/api/environment", handler)
 	r.Post("/api/environment", handler)
 	r.Get("/api/accounts", handler)

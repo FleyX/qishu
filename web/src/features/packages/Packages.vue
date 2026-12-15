@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useQuery, useMutation } from "@tanstack/vue-query";
-import { ElButton, ElCheckbox } from "element-plus";
+import { ElButton, ElCheckbox, ElInput } from "element-plus";
 import { useI18n } from "vue-i18n";
 import type { paths } from "../../openapi";
 import { request } from "../../api";
@@ -12,6 +12,8 @@ type State =
   Endpoint["get"]["responses"][200]["content"]["application/json"]["data"];
 type Input = Endpoint["post"]["requestBody"]["content"]["application/json"];
 const { t, locale } = useI18n();
+const password = ref(""),
+  target = ref("");
 const selected = ref<string[]>([]);
 const { data, error, isPending, refetch } = useQuery({
   queryKey: ["packages"],
@@ -19,7 +21,12 @@ const { data, error, isPending, refetch } = useQuery({
   gcTime: 0,
   queryFn: ({ signal }) => request<State>("packages", { signal }),
   refetchInterval: (q) =>
-    q.state.error ? false : q.state.data?.status === "running" ? 1500 : 15000,
+    q.state.error
+      ? false
+      : q.state.data?.status === "running" ||
+          q.state.data?.upgrade?.code === "running"
+        ? 1500
+        : 15000,
 });
 const {
   mutate,
@@ -27,7 +34,18 @@ const {
   isPending: submitting,
   reset,
 } = useMutation({
-  mutationFn: async (action: Input["action"]) => {
+  mutationFn: async (action: Input["action"] | "upgrade") => {
+    if (action === "upgrade") {
+      const body: paths["/api/packages/upgrade"]["post"]["requestBody"]["content"]["application/json"] =
+        {
+          id: data.value!.id,
+          confirmed: true,
+          target: target.value,
+          password: password.value,
+        };
+      password.value = target.value = "";
+      return request<State>("packages/upgrade", await write(body));
+    }
     const body: Input = {
       action,
       names: action === "selected" ? selected.value : [],
@@ -37,12 +55,10 @@ const {
   retry: false,
   onSettled: () => refetch(),
 });
-watch(
-  () => data.value?.id,
-  () => {
-    selected.value = [];
-  },
-);
+watch([() => data.value?.id, () => data.value?.target, error, failure], () => {
+  selected.value = [];
+  password.value = target.value = "";
+});
 const report = computed(() =>
   data.value?.status === "success" ? data.value.report : undefined,
 );
@@ -61,8 +77,14 @@ const totals = computed(() =>
     { download: 0, space: 0 },
   ),
 );
+const latest = computed(() =>
+  error.value || failure.value ? undefined : data.value?.upgrade,
+);
 const running = computed(
-  () => submitting.value || data.value?.status === "running",
+  () =>
+    submitting.value ||
+    latest.value?.code === "running" ||
+    data.value?.status === "running",
 );
 </script>
 <template>
@@ -78,6 +100,45 @@ const running = computed(
       "
       >{{ t("refresh") }}</ElButton
     >
+    <aside v-if="latest" aria-live="polite">
+      <h3>
+        {{ t("pkgLatest") }} ·
+        {{
+          latest.started ? new Date(latest.started).toLocaleString(locale) : "—"
+        }}
+      </h3>
+      <p>
+        {{ t("upgrade_" + latest.code) }}
+        {{ latest.reason ? t("reason_" + latest.reason) : "" }}
+      </p>
+      <p v-if="latest.recordedReboot">
+        {{ t("pkgRecordedReboot") }} ·
+        {{ t("reboot_" + latest.recordedReboot) }}
+      </p>
+      <p v-if="latest.reboot">
+        {{ t("pkgCurrentReboot") }} · {{ t("reboot_" + latest.reboot) }}
+      </p>
+      <p v-if="latest.code !== 'running'">{{ t("pkgCompare") }}</p>
+      <p v-if="!['success', 'running'].includes(latest.code)" role="alert">
+        {{ t("pkgRecover") }}
+      </p>
+      <table v-if="latest.rows?.length">
+        <thead>
+          <tr>
+            <th>{{ t("pkgName") }}</th>
+            <th>{{ t("pkgActual") }}</th>
+            <th>dpkg</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in latest.rows" :key="item.name">
+            <td>{{ item.name }}</td>
+            <td>{{ item.version || "—" }} / {{ item.target }}</td>
+            <td>{{ item.status || "—" }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </aside>
     <p v-if="failure || error" role="alert">
       {{
         t(
@@ -87,7 +148,18 @@ const running = computed(
         )
       }}
     </p>
-    <p v-else-if="isPending || running" role="status">{{ t("pkgRunning") }}</p>
+    <p v-else-if="isPending || running" role="status">
+      {{
+        t(
+          data?.request.action === "upgrade" || latest?.code === "running"
+            ? "upgrade_running"
+            : "pkgRunning",
+        )
+      }}
+    </p>
+    <p v-else-if="data?.request.action === 'upgrade'" role="status">
+      {{ t("upgrade_" + data.status) }}
+    </p>
     <p v-else-if="data?.status === 'failed'" role="alert">
       {{ t("pkgFailed") }}
     </p>
@@ -172,18 +244,59 @@ const running = computed(
                   <strong v-if="row.held">{{ t("pkgHeld") }}</strong>
                   <strong v-if="!row.target">{{ t("pkgDelete") }}</strong>
                   <strong v-if="row.downgrade">{{ t("pkgDown") }}</strong>
+                  <strong
+                    v-if="
+                      key === 'changes' &&
+                      data.request.action === 'selected' &&
+                      row.current &&
+                      row.target &&
+                      !row.downgrade &&
+                      !data.request.names.includes(row.name)
+                    "
+                    >{{ t("pkgExtra") }}</strong
+                  >
                 </td>
               </tr>
             </tbody>
           </table>
         </template>
       </template>
+      <form v-if="data.target" @submit.prevent="mutate('upgrade')">
+        <p>{{ t("pkgConfirm") }}</p>
+        <code>{{ data.target }}</code>
+        <ElInput
+          v-model="target"
+          :aria-label="t('pkgTarget')"
+          :placeholder="t('pkgTarget')"
+          autocomplete="off"
+        />
+        <ElInput
+          v-model="password"
+          type="password"
+          autocomplete="current-password"
+          :aria-label="t('password')"
+          :placeholder="t('password')"
+        />
+        <ElButton
+          native-type="submit"
+          type="danger"
+          :disabled="target !== data.target || !password"
+          >{{ t("package_upgrade") }}</ElButton
+        >
+      </form>
+      <p v-else-if="changes.length" role="alert">{{ t("pkgDenied") }}</p>
     </template>
   </section>
 </template>
 <style scoped>
 section {
   overflow-wrap: anywhere;
+}
+form {
+  max-width: 760px;
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
 }
 table {
   border-collapse: collapse;

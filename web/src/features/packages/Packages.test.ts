@@ -34,7 +34,7 @@ it.each(["zh-CN", "en"] as const)(
           status,
           id: "fixture",
           updatedAt: 100,
-          request: { action: "all", names: [] },
+          request: { action: "selected", names: [row.name] },
           report: {
             services: ["demo.service"],
             updates: [row],
@@ -42,6 +42,7 @@ it.each(["zh-CN", "en"] as const)(
               row,
               { ...row, name: "old:amd64", target: "" },
               { ...row, name: "dep:amd64", downgrade: true },
+              { ...row, name: "extra:amd64", held: false },
             ],
           },
         },
@@ -53,6 +54,12 @@ it.each(["zh-CN", "en"] as const)(
     try {
       await flushPromises();
       expect(wrapper.text()).toContain("demo.service");
+      expect(
+        wrapper
+          .findAll("tr")
+          .find((r) => r.text().includes("extra:amd64"))
+          ?.text(),
+      ).toContain(i18n.global.t("pkgExtra"));
       for (const key of [
         "pkgHeld",
         "pkgDelete",
@@ -80,6 +87,123 @@ it.each(["zh-CN", "en"] as const)(
       i18n.global.locale.value = old;
       document.documentElement.classList.remove("dark");
       vi.unstubAllGlobals();
+    }
+  },
+);
+
+it("confirms the complete plan, shows partial effects and clears them on revocation", async () => {
+  const target = "demo:amd64=2";
+  let revoked = false,
+    submitted = false;
+  const row = {
+    name: "demo:amd64",
+    current: "1",
+    target: "2",
+    kind: "regular",
+    held: false,
+    downgrade: false,
+    download: 5,
+    space: 2,
+  };
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path === "/api/csrf") return Response.json({ data: { csrf: "test" } });
+    if (revoked)
+      return Response.json(
+        { error: { code: "unauthorized" } },
+        { status: 401 },
+      );
+    if (path === "/api/packages/upgrade") {
+      expect(JSON.parse(String(init.body))).toEqual({
+        id: "preview",
+        target,
+        confirmed: true,
+        password: "test",
+      });
+      submitted = true;
+    }
+    return Response.json({
+      data: {
+        id: "preview",
+        updatedAt: 1,
+        target,
+        status: submitted ? "partial" : "success",
+        request: { action: submitted ? "upgrade" : "all", names: [] },
+        report: { services: [], changes: [row], updates: [row] },
+        upgrade: submitted
+          ? {
+              code: "partial",
+              reason: "install",
+              reboot: "unknown",
+              rows: [
+                { ...row, version: "2", status: "install ok half-configured" },
+              ],
+            }
+          : undefined,
+      },
+    });
+  });
+  const wrapper = mount(Packages, {
+    global: { plugins: [VueQueryPlugin, i18n] },
+  });
+  try {
+    await flushPromises();
+    await wrapper.get("input[type=password]").setValue("test");
+    expect(wrapper.get("form button").attributes("disabled")).toBeDefined();
+    await wrapper.get("form input").setValue(target);
+    await wrapper.get("form").trigger("submit");
+    await flushPromises();
+    expect(submitted).toBe(true);
+    expect(wrapper.find("form").exists()).toBe(false);
+    expect(wrapper.text()).toContain("half-configured");
+    expect(wrapper.text()).toContain(i18n.global.t("reboot_unknown"));
+    revoked = true;
+    await wrapper.findAll("button")[1]!.trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain(row.name);
+  } finally {
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(["zh-CN", "en"] as const)(
+  "separates reboot history from current evidence (%s)",
+  async (locale) => {
+    const old = i18n.global.locale.value;
+    i18n.global.locale.value = locale;
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        data: {
+          status: "success",
+          request: { action: "upgrade", names: [] },
+          upgrade: {
+            code: "success",
+            reason: "completed",
+            recordedReboot: "yes",
+            reboot: "no",
+          },
+        },
+      }),
+    );
+    const wrapper = mount(Packages, {
+      global: { plugins: [VueQueryPlugin, i18n] },
+    });
+    try {
+      await flushPromises();
+      const text = wrapper.get("aside").text();
+      expect(text).toContain(
+        i18n.global.t("pkgRecordedReboot") +
+          " · " +
+          i18n.global.t("reboot_yes"),
+      );
+      expect(text).toContain(
+        i18n.global.t("pkgCurrentReboot") + " · " + i18n.global.t("reboot_no"),
+      );
+      expect(text).toContain("DKMS");
+    } finally {
+      wrapper.unmount();
+      vi.unstubAllGlobals();
+      i18n.global.locale.value = old;
     }
   },
 );
