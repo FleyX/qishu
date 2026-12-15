@@ -8,6 +8,7 @@ import "element-plus/theme-chalk/el-input.css";
 import { request, ApiError } from "../../api";
 import { write, message } from "../auth/session";
 import type { paths } from "../../openapi";
+import TransferFields from "./TransferFields.vue";
 import FileSearch from "./FileSearch.vue";
 import { messages } from "./messages";
 type Endpoint = paths["/api/directories"]["post"];
@@ -76,10 +77,34 @@ function manage(
   }
   error.value = notice.value = "";
 }
+const transferring = computed(
+  () =>
+    operation.value?.action === "copy" ||
+    operation.value?.action === "relocate",
+);
+function cancelOperation() {
+  if (busy.value && transferring.value) {
+    controller?.abort();
+    busy.value = false;
+    if (preview.value) {
+      reset();
+      error.value = "transferUnknown";
+    } else close();
+    return;
+  }
+  close();
+}
 function start(
   q: Query,
   action:
-    "trash" | "destroy" | "move" | "permissions" | "newFile" | "newDirectory",
+    | "copy"
+    | "relocate"
+    | "trash"
+    | "destroy"
+    | "move"
+    | "permissions"
+    | "newFile"
+    | "newDirectory",
   entry?: Entry,
 ) {
   const relative = [q.relative, entry?.name].filter(Boolean).join("/");
@@ -91,7 +116,10 @@ function start(
     identity: entry?.identity ?? listing.value?.identity,
   };
   directory.value = !entry || entry.kind === "directory";
-  if (action === "permissions") {
+  if (action === "copy" || action === "relocate") {
+    operation.value.destinationRoot = q.path;
+    operation.value.destination = entry?.name;
+  } else if (action === "permissions") {
     const mode = entry?.mode ?? listing.value?.current?.mode;
     operation.value.mode = (parseInt(mode ?? "0", 8) & 0o2777)
       .toString(8)
@@ -104,6 +132,10 @@ function start(
 function apply() {
   if (!operation.value) return;
   const q = { ...operation.value };
+  if (transferring.value)
+    q.destinationRevision = roots.value?.find(
+      (r) => r.path === q.destinationRoot,
+    )?.revision;
   if (recursive.value) {
     q.scope = "all";
     q.fileMode = fileBits.value;
@@ -142,6 +174,12 @@ function reset() {
 }
 async function run(q: Query) {
   if (!props.admin || busy.value) return;
+  const confirmedTransfer =
+    q.confirmed && (q.action === "copy" || q.action === "relocate");
+  function unknownTransfer() {
+    reset();
+    error.value = "transferUnknown";
+  }
   const c = (controller = new AbortController());
   busy.value = true;
   error.value = "";
@@ -154,6 +192,20 @@ async function run(q: Query) {
       signal: c.signal,
     });
     if (c.signal.aborted) return;
+    if (
+      confirmedTransfer &&
+      ![
+        "ok",
+        "sourceRemaining",
+        "space",
+        "unsafe",
+        "stale",
+        "failed",
+        "acl",
+        "unverified",
+      ].includes(r.code)
+    )
+      return unknownTransfer();
     if (
       r.code === "preview" &&
       r.ticket &&
@@ -180,18 +232,22 @@ async function run(q: Query) {
     }
     if (r.code !== "ok") {
       error.value =
-        r.code === "space"
-          ? "space"
-          : r.code === "identity"
-            ? "identityError"
-            : r.code === "partial"
-              ? "partial"
-              : operation.value &&
-                  ["unsafe", "unverified", "acl"].includes(r.code)
-                ? "readonly"
-                : r.code === "unknown"
-                  ? "unknown"
-                  : "failed";
+        r.code === "sourceRemaining"
+          ? "sourceRemaining"
+          : transferring.value && r.code === "unknown"
+            ? "transferUnknown"
+            : r.code === "space"
+              ? "space"
+              : r.code === "identity"
+                ? "identityError"
+                : r.code === "partial"
+                  ? "partial"
+                  : operation.value &&
+                      ["unsafe", "unverified", "acl"].includes(r.code)
+                    ? "readonly"
+                    : r.code === "unknown"
+                      ? "unknown"
+                      : "failed";
       preview.value = undefined;
       return;
     }
@@ -208,6 +264,7 @@ async function run(q: Query) {
     }
   } catch (e) {
     if (c.signal.aborted) return;
+    if (confirmedTransfer) return unknownTransfer();
     if (!(e instanceof ApiError) || [401, 403, 0].includes(e.status)) reset();
     error.value =
       e instanceof ApiError && e.status === 400
@@ -274,14 +331,22 @@ watch(
   () => props.admin,
   (admin) => {
     if (admin) void refresh();
-    else reset();
+    else {
+      const uncertain =
+        error.value === "transferUnknown" ||
+        (busy.value && transferring.value && preview.value);
+      reset();
+      if (uncertain) error.value = "transferUnknown";
+    }
   },
   { immediate: true },
 );
 onBeforeUnmount(reset);
 </script>
 <template>
-  <p v-if="!admin" role="alert">{{ common("adminOnly") }}</p>
+  <p v-if="!admin" role="alert">
+    {{ common("adminOnly") }} {{ error === "transferUnknown" ? t(error) : "" }}
+  </p>
   <section v-else>
     <header>
       <h2>{{ t("roots") }}</h2>
@@ -466,6 +531,8 @@ onBeforeUnmount(reset);
                 ><ElButton
                   v-for="action in [
                     'move',
+                    'copy',
+                    'relocate',
                     'permissions',
                     'trash',
                     'destroy',
@@ -560,6 +627,14 @@ onBeforeUnmount(reset);
         </p>
         <p v-else-if="operation.action === 'restore'">{{ t("restoreHint") }}</p>
         <p v-else-if="operation.action === 'trash'">{{ t("trashHint") }}</p>
+        <TransferFields
+          v-else-if="transferring"
+          v-model:root="operation.destinationRoot"
+          v-model:destination="operation.destination"
+          :roots="roots ?? []"
+          :disabled="busy || !!preview"
+          :moving="operation.action === 'relocate'"
+        />
         <label v-else
           >{{ t(operation.action === "move" ? "destination" : "name")
           }}<ElInput
@@ -595,7 +670,8 @@ onBeforeUnmount(reset);
           /></label>
         </template>
         <p v-if="error" role="alert">{{ t(error) }}</p>
-        <ElButton :disabled="busy" @click="close">{{
+        <p v-if="busy && transferring" role="status">{{ t("busy") }}</p>
+        <ElButton :disabled="busy && !transferring" @click="cancelOperation">{{
           common("cancel")
         }}</ElButton>
         <ElButton

@@ -18,7 +18,7 @@ func (q Request) FullPath() string {
 	return q.Path + "/" + q.Relative
 }
 func (q Request) FileWrite() bool {
-	if q.archiveAction() {
+	if q.Transfer() || q.archiveAction() {
 		return true
 	}
 	switch q.Action {
@@ -46,6 +46,11 @@ func (q Request) validWrite() bool {
 		return b == q && mode.MatchString(q.Mode)
 	}
 	b.Destination = q.Destination
+	if q.Transfer() {
+		b.DestinationRoot, b.DestinationRevision, b.DestinationProof = q.DestinationRoot, q.DestinationRevision, q.DestinationProof
+		dst := q.DestinationRoot + "/" + q.Destination
+		return b == q && q.Relative != "" && fileNameOK(q.DestinationRoot) && dataPath(q.DestinationRoot) && dataPath(dst) && q.DestinationRoot != "/mnt" && q.DestinationRoot != "/srv" && q.DestinationRoot != "/media" && len(q.DestinationRevision) == 26 && (q.DestinationProof == "" || key.MatchString(q.DestinationProof)) && !strings.HasPrefix(dst+"/", q.FullPath()+"/")
+	}
 	if !dataPath(q.Path + "/" + q.Destination) {
 		return false
 	}

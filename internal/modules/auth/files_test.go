@@ -142,7 +142,7 @@ func TestFileGrants(t *testing.T) {
 }
 
 func TestSearchRevocationStopsWork(t *testing.T) {
-	for _, reason := range []string{"revoke", "logout"} {
+	for _, reason := range []string{"revoke", "logout", "destination"} {
 		t.Run(reason, func(t *testing.T) {
 			s, _ := fixture(t)
 			s.policy.Mode = "native"
@@ -167,6 +167,27 @@ func TestSearchRevocationStopsWork(t *testing.T) {
 			}
 			revision := roots.Roots[0].Revision
 			search := directories.Request{Action: "search", Path: q.Path, Identity: proof, Revision: revision, Filter: &directories.SearchFilter{}, Confirmed: true}
+			if reason == "destination" {
+				q.Path = "/data/second"
+				if _, err := call(q); err != nil {
+					t.Fatal(err)
+				}
+				list, err := call(directories.Request{Action: "roots"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, r := range list.Roots {
+					if r.Path == q.Path {
+						revision = r.Revision
+					}
+				}
+				search = directories.Request{Action: "relocate", Path: search.Path, Revision: search.Revision, Identity: proof, Relative: "source", Destination: "target", DestinationRoot: q.Path, DestinationRevision: revision, Confirmed: true, Ticket: q.Ticket}
+				injected := search
+				injected.DestinationProof = proof
+				if _, err := call(injected); err != Invalid {
+					t.Fatal(err)
+				}
+			}
 			want := Forbidden
 			if reason == "logout" {
 				want = Unauthorized

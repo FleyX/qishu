@@ -68,7 +68,7 @@ func (s *Service) files(ctx context.Context, token string, f directories.Frame, 
 		}
 		if q.Action == "search" {
 			var err error
-			out, err = s.searchFiles(ctx, token, f, check)
+			out, err = s.watchFiles(ctx, token, f, check)
 			if err != nil {
 				return directories.Result{}, err
 			}
@@ -128,6 +128,13 @@ func (s *Service) bindFile(ctx context.Context, f *directories.Frame) error {
 		return Forbidden
 	}
 	q.Proof = row.Proof
+	if q.Transfer() {
+		dst, err := schema.New(s.db).FileRoot(ctx, q.DestinationRoot)
+		if err != nil || dst.Revision != q.DestinationRevision || dst.Proof == "" || q.DestinationProof != "" && q.DestinationProof != dst.Proof {
+			return Forbidden
+		}
+		q.DestinationProof = dst.Proof
+	}
 	if q.Action == "newFile" || q.Action == "newDirectory" {
 		var root directories.Root
 		if json.Unmarshal([]byte(row.DefaultsJson), &root, json.RejectUnknownMembers(true)) != nil || root.Path != row.Path || root.Revision != row.Revision {
@@ -161,8 +168,8 @@ func (s *Service) permissionStep(ctx context.Context, token string, f directorie
 	return s.DirectoryOperation(ctx, f)
 }
 
-// 长搜索期间只读复核，不延长会话，也不持有阻塞撤权的写锁。
-func (s *Service) searchFiles(ctx context.Context, token string, f directories.Frame, check func(*schema.Queries) error) (directories.Result, error) {
+// 搜索和复制期间只读复核，不延长会话，也不持有阻塞撤权的写锁。
+func (s *Service) watchFiles(ctx context.Context, token string, f directories.Frame, check func(*schema.Queries) error) (directories.Result, error) {
 	work, cancel := context.WithCancel(ctx)
 	defer cancel()
 	done := make(chan directories.Result, 1)

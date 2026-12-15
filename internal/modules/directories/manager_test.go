@@ -130,6 +130,17 @@ func TestACL(t *testing.T) {
 		if got := m.Apply(t.Context(), browse); got.Code != "ok" {
 			t.Fatal(got)
 		}
+		if err := os.WriteFile(p+"/source", nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		transfer := writeFrame(t, m, browse, "copy", "source", "target")
+		transfer.Query.DestinationRoot, transfer.Query.DestinationRevision, transfer.Query.DestinationProof = browse.Query.Path, browse.Query.Revision, browse.Query.Proof
+		if r := m.Apply(t.Context(), transfer); r.Code != "unsafe" {
+			t.Fatal(r)
+		}
+		if _, err := os.Stat(p + "/target"); !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
 		search := searchFrame(t, m, browse)
 		if r := m.Apply(t.Context(), search); r.Code != "ok" {
 			t.Fatal(r)

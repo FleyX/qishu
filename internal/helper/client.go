@@ -143,6 +143,12 @@ func Task(ctx context.Context, q tasks.Request) tasks.Result {
 func Mount(ctx context.Context, q disks.MountRequest) disks.MountResult {
 	return exchange(ctx, taskFrame{Mount: &q}, disks.MountResult{Code: "unavailable"}, q.Confirmed, func(r *disks.MountResult) *string { return &r.Code })
 }
+func (f taskFrame) timeout() time.Duration {
+	if f.Directory != nil && f.Directory.Query.Transfer() {
+		return 30 * time.Minute
+	}
+	return taskTimeout
+}
 func exchange[T any](ctx context.Context, frame taskFrame, unavailable T, change bool, code func(*T) *string) T {
 	return exchangeWithApproval(ctx, frame, unavailable, change, code, nil)
 }
@@ -154,14 +160,14 @@ func exchangeWithApproval[T any](ctx context.Context, frame taskFrame, unavailab
 	}
 	defer conn.Close()
 	c := conn.(*net.UnixConn)
-	if !peer(c, 0) || c.SetDeadline(time.Now().Add(38*time.Second)) != nil {
+	if !peer(c, 0) || c.SetDeadline(time.Now().Add(frame.timeout()+18*time.Second)) != nil {
 		return unavailable
 	}
-	if frame.Directory != nil && frame.Directory.Query.Action == "search" {
+	if frame.Directory != nil && (frame.Directory.Query.Action == "search" || frame.Directory.Query.Transfer()) {
 		stop := context.AfterFunc(ctx, func() { conn.Close() })
 		defer stop()
 	}
-	deadline := time.Now().Add(taskTimeout)
+	deadline := time.Now().Add(frame.timeout())
 	if limit, ok := ctx.Deadline(); ok && limit.Before(deadline) {
 		deadline = limit
 	}

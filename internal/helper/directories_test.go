@@ -51,6 +51,16 @@ func TestDirectoryFrame(t *testing.T) {
 	f.Directory.Query.Confirmed = true
 	f.Deadline = now
 	check(false)
+	f.Deadline = now.Add(29 * time.Minute)
+	check(false)
+	q := &f.Directory.Query
+	q.Action, q.Filter, q.Confirmed, q.Relative = "copy", nil, false, "old"
+	q.DestinationRoot, q.DestinationRevision, q.Destination = q.Path, q.Revision, "new"
+	check(false)
+	q.DestinationProof = q.Proof
+	check(true)
+	f.Deadline = now.Add(31 * time.Minute)
+	check(false)
 }
 
 func TestSearchDisconnect(t *testing.T) {

@@ -877,6 +877,12 @@ Linux AMD64 临时目录测试 TestArchive、TestExpiredTrash、TestArchiveProte
 
 systemd-analyze verify 使用临时单元副本，将可执行路径替换为工作树构建物后通过。未启用真实服务，未实测触发、重启补跑、满盘、终端送达或真实服务停服切换恢复。部署和失败处理见[独立定时备份](deployment.md#core-012-独立定时备份)。
 
+### FILE-001 复制与跨盘移动
+
+POST /api/directories 增加 copy 和 relocate，分别复制和核验后逐项移除源。源传 path、revision、relative、identity。目标传 destinationRoot、destinationRevision 和相对此根的 destination（含最终名称）。两端须显式授权，禁止覆盖、向自身内部复制或客户端指定 proof、destinationProof。L2 预览返回 next 和两分钟单次 ticket，确认原样回传参数并加 confirmed=true、ticket。原 move 保持同根改名语义。
+
+复制及跨盘移动的每次 Helper 请求使用 30 分钟绝对期限，受上游更短期限约束。确认开始时核对票据有效期，执行期间持续核对授权。成功返回 ok。sourceRemaining 表示已核验目标、源删除失败且仍有源项，审计为 partial。发布前无法安全清理暂存、发布后证据不足或连接中断按 unknown 核对。源删除中途失败时不恢复已删除项，剩余项及目标证据不足时也返回 unknown。审计目标只记录两端路径摘要。详见[失败恢复边界](security.md#file-001-复制与跨盘移动)。
+
 ## ZFS-008 创建存储池
 
 管理员在物理磁盘页通过 `POST /api/zfs/create` 提交 change。name 为池名，groups 按顺序列出 kind 和 members，各成员只收整盘 name 和 target 指纹，合计最多 32 块，名称和指纹均不得重复。单盘 single 仅限一块，stripe 至少两块。mirror 至少两块，raidz1、raidz2、raidz3 分别至少两、三、四块。镜像或 RAIDZ 可重复添加同类型同宽度数据组。数据组之后可各附一组 log、cache、spare，日志盘独立使用，不做镜像。最终布局还需通过本机 OpenZFS 非强制检查。

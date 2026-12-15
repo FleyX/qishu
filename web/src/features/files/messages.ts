@@ -42,6 +42,15 @@ export const messages = {
     relativePath: "相对当前目录的路径",
     newFile: "新建文件",
     newDirectory: "新建目录",
+    copy: "复制",
+    relocate: "跨盘移动",
+    destinationRoot: "目标授权目录",
+    copyHint:
+      "保留属主、属组与权限。遇到 ACL 或扩展属性会停止。失败可能留下私有暂存目录，请在本机核对。",
+    moveHint: "核验目标后逐项删除源。请暂停其他写入，中断后核对两处。",
+    sourceRemaining: "目标已核验，源未完全删除。请核对两处，勿重复移动。",
+    transferUnknown:
+      "操作已中断或结果未知，请核对源、目标和审计，请主机管理员检查暂存目录，勿直接重试。",
     move: "移动或重命名",
     permissions: "修改权限",
     actions: "操作",
@@ -142,6 +151,17 @@ export const messages = {
     relativePath: "Path relative to this directory",
     newFile: "New file",
     newDirectory: "New directory",
+    copy: "Copy",
+    relocate: "Move across disks",
+    destinationRoot: "Destination grant",
+    copyHint:
+      "Keeps owner, group and mode. ACLs or extended attributes stop the copy. Check locally for private staging directories after failure.",
+    moveHint:
+      "Source entries are removed one at a time after verification. Pause other writes and check both locations after interruption.",
+    sourceRemaining:
+      "Destination verified. Some or all source entries remain. Check both locations before another move.",
+    transferUnknown:
+      "Interrupted or unknown outcome. Check both locations and the audit log. Ask the host administrator to inspect staging. Do not retry yet.",
     move: "Move or rename",
     permissions: "Change permissions",
     actions: "Actions",

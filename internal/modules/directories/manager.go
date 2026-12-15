@@ -17,17 +17,20 @@ import (
 )
 
 type Request struct {
-	Record      string        `json:"record,omitempty"`
-	Days        int           `json:"days,omitempty"`
-	Versions    int           `json:"versions,omitempty"`
-	Filter      *SearchFilter `json:"filter,omitzero"`
-	Destination string        `json:"destination,omitempty"`
-	DefaultIDs  string        `json:"defaultIDs,omitempty"`
-	Revision    string        `json:"revision,omitempty"`
-	Relative    string        `json:"relative,omitempty"`
-	Identity    string        `json:"identity,omitempty"`
-	Offset      int           `json:"offset,omitempty"`
-	Proof       string        `json:"proof,omitempty"`
+	DestinationRoot     string        `json:"destinationRoot,omitempty"`
+	DestinationRevision string        `json:"destinationRevision,omitempty"`
+	DestinationProof    string        `json:"destinationProof,omitempty"`
+	Record              string        `json:"record,omitempty"`
+	Days                int           `json:"days,omitempty"`
+	Versions            int           `json:"versions,omitempty"`
+	Filter              *SearchFilter `json:"filter,omitzero"`
+	Destination         string        `json:"destination,omitempty"`
+	DefaultIDs          string        `json:"defaultIDs,omitempty"`
+	Revision            string        `json:"revision,omitempty"`
+	Relative            string        `json:"relative,omitempty"`
+	Identity            string        `json:"identity,omitempty"`
+	Offset              int           `json:"offset,omitempty"`
+	Proof               string        `json:"proof,omitempty"`
 
 	Discard    bool   `json:"discard,omitempty"`
 	Scope      string `json:"scope,omitempty"`
@@ -89,6 +92,9 @@ func dataPath(p string) bool {
 }
 
 func (q Request) Valid() bool {
+	if !q.Transfer() && (q.DestinationRoot != "" || q.DestinationRevision != "" || q.DestinationProof != "") {
+		return false
+	}
 	if q.Filter != nil && q.Action != "search" {
 		return false
 	}
@@ -148,7 +154,7 @@ func (q Request) Valid() bool {
 }
 func (f Frame) Valid() bool {
 	q := f.Query
-	return f.Admin && key.MatchString(f.Owner) && q.Valid() && q.Action != "roots" && q.Action != "revoke" && (q.Action != "browse" && q.Action != "search" && !q.FileWrite() || q.Proof != "")
+	return (!q.Transfer() || q.DestinationProof != "") && f.Admin && key.MatchString(f.Owner) && q.Valid() && q.Action != "roots" && q.Action != "revoke" && (q.Action != "browse" && q.Action != "search" && !q.FileWrite() || q.Proof != "")
 }
 func bits(v string) uint32 { n, _ := strconv.ParseUint(v, 8, 32); return uint32(n) }
 func octal(v uint32) string {
@@ -167,6 +173,7 @@ type grant struct {
 	expires time.Time
 }
 type Manager struct {
+	unlinkSource  func(int, string, int) error
 	renameVersion func(int, string, int, string, uint) error
 	copyVersion   func(io.Writer, io.Reader) (int64, error)
 	active        *plan
@@ -180,7 +187,7 @@ type Manager struct {
 }
 
 func Native() *Manager {
-	return &Manager{renameVersion: unix.Renameat2, copyVersion: io.Copy, scanChild: child, snapshot: createSnapshot, change: unix.Fchmod, grants: map[string]grant{}, open: openTarget, resolve: identities.OrdinaryIDs}
+	return &Manager{unlinkSource: unix.Unlinkat, renameVersion: unix.Renameat2, copyVersion: io.Copy, scanChild: child, snapshot: createSnapshot, change: unix.Fchmod, grants: map[string]grant{}, open: openTarget, resolve: identities.OrdinaryIDs}
 }
 func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	if !f.Valid() || ctx.Err() != nil {
@@ -209,6 +216,9 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	f.Query.Confirmed = false
 	if q.Confirmed && (g.base.Frame != f || !time.Now().Before(g.expires)) {
 		return Result{Code: "stale"}
+	}
+	if q.Transfer() {
+		return m.transfer(ctx, f, q, g)
 	}
 	if q.archiveAction() {
 		return m.archive(ctx, f, q, g)

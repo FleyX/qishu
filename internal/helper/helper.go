@@ -244,7 +244,7 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte, poolConfirm bool) {
 	}
 	ctx, cancel := context.WithDeadline(context.Background(), frame.Deadline)
 	defer cancel()
-	c.SetDeadline(time.Now().Add(35 * time.Second))
+	c.SetDeadline(time.Now().Add(frame.timeout() + 15*time.Second))
 	var result any
 	if d := frame.Process; d != nil {
 		result = processManager.Apply(ctx, *d)
@@ -255,7 +255,7 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte, poolConfirm bool) {
 	} else if d := frame.Power; d != nil {
 		result = powerManager.Apply(ctx, *d)
 	} else if d := frame.Directory; d != nil {
-		if d.Query.Action == "search" {
+		if d.Query.Action == "search" || d.Query.Transfer() {
 			if searchDisconnected(c) {
 				return
 			}
@@ -340,7 +340,7 @@ func peer(c *net.UnixConn, uid uint32) bool {
 
 func (f taskFrame) validAt(now time.Time) bool {
 	remaining := f.Deadline.Sub(now)
-	return remaining > 0 && remaining <= taskTimeout
+	return remaining > 0 && remaining <= f.timeout()
 }
 
 // 诊断与执行证据沿用短帧，只有编辑对象允许携带脚本。

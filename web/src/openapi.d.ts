@@ -190,12 +190,14 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "search" | "newFile" | "newDirectory" | "move" | "permissions" | "archive" | "trash" | "destroy" | "restore" | "purge" | "retention" | "prune" | "emptyTrash" | "clearHistory";
+                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "search" | "newFile" | "newDirectory" | "move" | "copy" | "relocate" | "permissions" | "archive" | "trash" | "destroy" | "restore" | "purge" | "retention" | "prune" | "emptyTrash" | "clearHistory";
                         record?: string;
                         days?: number;
                         versions?: number;
                         revision?: string;
                         relative?: string;
+                        destinationRoot?: string;
+                        destinationRevision?: string;
                         destination?: string;
                         identity?: string;
                         filter?: {
@@ -235,7 +237,7 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "queued" | "ok" | "preview" | "unsafe" | "acl" | "unverified" | "stale" | "identity" | "unknown" | "partial" | "failed" | "space" | "invalid";
+                                code: "queued" | "ok" | "preview" | "unsafe" | "acl" | "unverified" | "stale" | "identity" | "unknown" | "partial" | "sourceRemaining" | "failed" | "space" | "unavailable" | "invalid";
                                 ticket?: string;
                                 source?: string;
                                 current?: {

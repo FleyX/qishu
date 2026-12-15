@@ -94,6 +94,11 @@ func TestIsolatedNestedMount(t *testing.T) {
 			t.Fatal(action, got.Code)
 		}
 	}
+	transfer := writeFrame(t, m, f, "copy", "parent", "other")
+	transfer.Query.DestinationRoot, transfer.Query.DestinationRevision, transfer.Query.DestinationProof = f.Query.Path, f.Query.Revision, f.Query.Proof
+	if r := m.Apply(t.Context(), transfer); r.Code != "unsafe" {
+		t.Fatal(r)
+	}
 	move := writeFrame(t, m, f, "move", "parent", "other")
 	if r := m.Apply(t.Context(), move); r.Code == "preview" {
 		t.Fatal(r)

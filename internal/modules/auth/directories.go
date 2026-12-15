@@ -23,7 +23,7 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	if a.Role != "admin" {
 		return out, Forbidden
 	}
-	if q.DefaultIDs != "" || q.Proof != "" || q.Discard || q.Step || q.Target != "" {
+	if q.DestinationProof != "" || q.DefaultIDs != "" || q.Proof != "" || q.Discard || q.Step || q.Target != "" {
 		return out, Invalid
 	}
 	if q.Confirmed && (q.Scope != "" || q.StrongDelete()) {
@@ -44,6 +44,12 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	native := s.policy.Mode == "native"
 	private := filepath.Clean(s.policy.DataDir)
 	s.mu.Unlock()
+	if q.Transfer() {
+		if strings.HasPrefix(q.DestinationRoot+"/", private+"/") || strings.HasPrefix(private+"/", q.DestinationRoot+"/") {
+			return out, Forbidden
+		}
+		e.target += fmt.Sprintf("/%x", sha256.Sum256([]byte(q.DestinationRoot+"/"+q.Destination)))[:17]
+	}
 	if !native {
 		return directories.Result{Code: "unavailable"}, nil
 	}
@@ -72,7 +78,7 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 		}
 	}
 	if q.FileWrite() {
-		if q.Confirmed {
+		if q.Confirmed && !q.Transfer() {
 			s.fileMu.Lock()
 			defer s.fileMu.Unlock()
 		}
@@ -99,6 +105,15 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 			}
 			return out, nil
 		}
+	} else if q.Transfer() {
+		check := func(*schema.Queries) error { current := f; return s.bindFile(ctx, &current) }
+		out, err = s.watchFiles(ctx, token, f, check)
+		if err == nil {
+			err = check(db)
+		}
+		if err != nil {
+			out = directories.Result{Code: "unknown"}
+		}
 	} else {
 		out = s.DirectoryOperation(ctx, f)
 	}
@@ -107,12 +122,17 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 		switch out.Code {
 		case "ok":
 			status = "success"
+		case "sourceRemaining":
+			status = "partial"
 		case "unknown", "partial":
 			status = out.Code
 		}
 		if s.record(context.WithoutCancel(ctx), db, e, status) != nil {
 			out.Code = "unknown"
 		}
+	}
+	if err != nil {
+		return directories.Result{}, err
 	}
 	if _, err = s.Observe(ctx, token, f.Admin); err != nil {
 		return directories.Result{}, err

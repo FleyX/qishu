@@ -119,12 +119,14 @@ paths:
               type: object
               required: [action, path]
               properties:
-                action: { type: string, enum: [inspect, create, adjust, replace, roots, grant, revoke, browse, search, newFile, newDirectory, move, permissions, archive, trash, destroy, restore, purge, retention, prune, emptyTrash, clearHistory] }
+                action: { type: string, enum: [inspect, create, adjust, replace, roots, grant, revoke, browse, search, newFile, newDirectory, move, copy, relocate, permissions, archive, trash, destroy, restore, purge, retention, prune, emptyTrash, clearHistory] }
                 record: { type: string, pattern: '^[A-Z2-7]{26}$' }
                 days: { type: integer, minimum: 1, maximum: 3650 }
                 versions: { type: integer, minimum: 1, maximum: 1000 }
                 revision: { type: string }
                 relative: { type: string }
+                destinationRoot: { type: string }
+                destinationRevision: { type: string }
                 destination: { type: string }
                 identity: { type: string }
                 filter:
@@ -164,7 +166,7 @@ paths:
                     type: object
                     required: [code]
                     properties:
-                      code: { type: string, enum: [queued, ok, preview, unsafe, acl, unverified, stale, identity, unknown, partial, failed, space, invalid] }
+                      code: { type: string, enum: [queued, ok, preview, unsafe, acl, unverified, stale, identity, unknown, partial, sourceRemaining, failed, space, unavailable, invalid] }
                       ticket: { type: string }
                       source: { type: string }
                       current: &directoryPermissions
