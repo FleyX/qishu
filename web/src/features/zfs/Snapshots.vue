@@ -180,7 +180,12 @@ async function wake() {
           t("sd_recursive")
         }}</ElButton>
       </template>
-      <div v-for="s in rows" :key="s.name" class="snapshot-row">
+      <div
+        v-for="s in rows"
+        :data-search-target="s.name"
+        :key="s.name"
+        class="snapshot-row"
+      >
         <input
           v-if="admin && data.mode === 'native' && data.available && !busy"
           type="checkbox"

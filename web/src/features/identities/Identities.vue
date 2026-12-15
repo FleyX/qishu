@@ -213,7 +213,7 @@ function fields(items: string[]) {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(g, i) in data.groups" :key="i">
+        <tr v-for="(g, i) in data.groups" :data-search-target="g.name" :key="i">
           <td>{{ g.name }}</td>
           <td>{{ g.id }}</td>
           <td>
@@ -250,7 +250,7 @@ function fields(items: string[]) {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(u, i) in data.users" :key="i">
+        <tr v-for="(u, i) in data.users" :data-search-target="u.name" :key="i">
           <td>{{ u.name }}</td>
           <td>{{ u.id }}</td>
           <td>{{ u.primary || "—" }} · {{ u.gid }}</td>

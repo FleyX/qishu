@@ -82,3 +82,7 @@ nav {
 main {
   padding: 24px;
 }
+main [data-search-target]:focus {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}

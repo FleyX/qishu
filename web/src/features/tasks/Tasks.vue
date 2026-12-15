@@ -157,7 +157,11 @@ function next(task: Task) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in rows" :key="item.name">
+          <tr
+            v-for="item in rows"
+            :data-search-target="item.name"
+            :key="item.name"
+          >
             <td>
               <RouterLink
                 v-if="

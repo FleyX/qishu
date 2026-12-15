@@ -37,7 +37,7 @@ func (r Request) Valid() bool {
 		return r.validShare()
 	}
 	if !r.Confirmed {
-		return r == (Request{Action: "preview"})
+		return r == (Request{Action: "preview"}) || r == (Request{Action: "list"})
 	}
 	_, err := hex.DecodeString(r.Ticket)
 	return err == nil && len(r.Ticket) == 64 && (r.Action == "smb" && r.ConfirmTarget == SMB || r.Action == "nfs" && r.ConfirmTarget == NFS)
@@ -89,6 +89,10 @@ func (m *Manager) Apply(ctx context.Context, owner string, q Request) Result {
 		v := m.observe(ctx)
 		if ctx.Err() != nil {
 			return Result{Code: "unavailable"}
+		}
+		// 清单读取不能签发接管票据，否则反复搜索会耗尽确认配额。
+		if q.Action == "list" {
+			return Result{Code: "ok", View: &v.View}
 		}
 		r := Result{Code: "preview", View: &v.View}
 		if v.SMB.ready() || v.NFS.ready() {

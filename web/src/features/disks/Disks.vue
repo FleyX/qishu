@@ -103,7 +103,11 @@ function capacity(n?: number) {
         {{ t("diskUnverified") }} · {{ unverified.join(", ") }}
       </p>
       <p v-if="!data.partial && !data.items.length">{{ t("diskEmpty") }}</p>
-      <details v-for="disk in rows" :key="disk.fingerprint || disk.name">
+      <details
+        v-for="disk in rows"
+        :data-search-target="disk.name"
+        :key="disk.fingerprint || disk.name"
+      >
         <summary>
           <span class="row"
             ><strong>{{ disk.name }}</strong

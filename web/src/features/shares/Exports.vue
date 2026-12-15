@@ -114,7 +114,11 @@ async function submit() {
     </ul>
     <template v-if="data.exportRevision">
       <p v-if="!data.exports?.length">{{ t("empty") }}</p>
-      <section v-for="item in data.exports" :key="item.path">
+      <section
+        v-for="item in data.exports"
+        :data-search-target="item.path"
+        :key="item.path"
+      >
         <strong>{{ item.path }}</strong>
         <ElButton
           :disabled="disabled || busy"

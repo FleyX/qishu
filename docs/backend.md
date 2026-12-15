@@ -545,6 +545,8 @@ deleteGroup 要求名称及当前 GID，组内存在主组或附加组成员时�
 
 ## SHARE-001 · 共享配置接入
 
+UX-001 全局搜索使用管理员同源 POST /api/shares 的 list 动作，只接受空目标、无票据且未确认的清单请求。沿用 CSRF、Web 前后验权与 Helper 参数校验，复用现有配置观察，成功返回 ok 和视图，不签发接管票据，不修改配置。搜索仅收录 managed 协议的共享，其他状态提示来源不可用。
+
 管理员在「共享」页面通过 `POST /api/shares` 提交 `action=preview`。同时返回 SMB 和 NFS 的归属、服务可读性、缺失程序、外部配置项和已知身份引用。配置与服务分别判断，读不到、缺权限、未安装、未配置和已接入分开显示。Helper 离线或模拟模式返回 503。页面提供手工安装及迁移说明，面板不自动安装、导入或删除外部规则。
 
 - 确认请求只允许 `action=smb` 或 `action=nfs`，同时传本次 ticket、confirmed、confirmTarget 和 password。目标分别为 `/etc/samba/smb.conf` 和 `/etc/exports.d/qishu.exports`。任一确认消费整次预览，另一个协议需重新预览。校验、重载和恢复边界见[安全规范](security.md#share-001-首次接入)。

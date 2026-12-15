@@ -134,7 +134,11 @@ async function submit() {
       common("shareCreate")
     }}</ElButton>
     <p v-if="data.shares?.length === 0">{{ t("none") }}</p>
-    <article v-for="s in data.shares" :key="s.name">
+    <article
+      v-for="s in data.shares"
+      :data-search-target="s.name"
+      :key="s.name"
+    >
       <strong>{{ s.name }}</strong> · {{ s.path }} · {{ s.comment }} ·
       {{ t(s.browseable ? "browseable" : "hidden") }}
       <p>

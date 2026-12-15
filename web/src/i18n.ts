@@ -5,6 +5,13 @@ export const i18n = createI18n({
   fallbackLocale: "zh-CN",
   messages: {
     "zh-CN": {
+      searchPool: "存储池",
+      searchAccount: "Linux 账户",
+      searchShare: "SMB NFS 共享",
+      globalSearch: "全局搜索",
+      searchHint: "输入页面、设置或资源名称，↑ ↓ 选择，回车跳转",
+      searchFailed: "无法核验会话，请重试。",
+      searchMissing: "部分或全部数据不可用：{sources}",
       directoryRequest: "共享目录权限",
       directory_inspect: "查看当前权限",
       directory_create: "新建目录",
@@ -1646,6 +1653,14 @@ export const i18n = createI18n({
       checkPolicy: "请检查数值、目标版本及确认项。",
     },
     en: {
+      searchPool: "Storage pool",
+      searchAccount: "Linux account",
+      searchShare: "SMB NFS shares",
+      globalSearch: "Global search",
+      searchHint:
+        "Find pages, settings or resources. ↑ ↓ to select, Enter to go",
+      searchFailed: "Could not verify session. Try again.",
+      searchMissing: "Partly or fully unavailable: {sources}",
       directoryRequest: "Shared directory permissions",
       directory_inspect: "Inspect permissions",
       directory_create: "Create directory",

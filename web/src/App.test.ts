@@ -41,7 +41,10 @@ it("switches theme, language and navigation without a server", async () => {
     expect(link.getAttribute("aria-label")).toBe("网络状态");
     await page.get('[title="切换主题"]').trigger("click");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
-    await page.get(".tools button").trigger("click");
+    await page
+      .findAll(".tools button")
+      .find((button) => button.text() === "English")!
+      .trigger("click");
     expect(page.get("header").text()).toContain("Overview");
   } finally {
     page.unmount();

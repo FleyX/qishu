@@ -121,7 +121,7 @@ async function save() {
       </tr>
     </thead>
     <tbody>
-      <tr v-for="row in data" :key="row.id">
+      <tr v-for="row in data" :data-search-target="row.username" :key="row.id">
         <td>{{ row.username }}</td>
         <td>{{ t(row.role) }}</td>
         <td>{{ t(row.disabled ? "disabled" : "enabled") }}</td>

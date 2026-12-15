@@ -258,3 +258,16 @@ func TestNFSChangedDuringVerification(t *testing.T) {
 		t.Fatal("lost external edits")
 	}
 }
+
+func TestInventoryDoesNotIssueGrant(t *testing.T) {
+	m := fixture(t)
+	r := m.Apply(t.Context(), owner, Request{Action: "list"})
+	if r.Code != "ok" || r.View == nil || r.Ticket != "" || len(m.grants) != 0 {
+		t.Fatal("inventory issued grant or failed")
+	}
+	for _, q := range []Request{{Action: "list", Confirmed: true}, {Action: "list", Ticket: owner}, {Action: "list", Share: &ShareChange{}}} {
+		if q.Valid() {
+			t.Fatal("unexpected list parameter")
+		}
+	}
+}

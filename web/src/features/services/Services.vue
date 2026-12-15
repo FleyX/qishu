@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from "vue";
+import { inject, ref, computed, watch, onUnmounted } from "vue";
 import {
   ElButton,
   ElInput,
@@ -98,6 +98,14 @@ watch(
   },
   { immediate: true },
 );
+const searchService = inject<() => string>("searchService", () => "");
+watch(
+  searchService,
+  (name) => {
+    if (name) filter.value = name;
+  },
+  { immediate: true },
+);
 onUnmounted(() => {
   generation++;
   clear();
@@ -179,14 +187,16 @@ onUnmounted(() => {
     <ElTable v-if="rows?.length" :data="rows" row-key="name">
       <ElTableColumn prop="name" :label="t('sv_name')" min-width="220"
         ><template #default="{ row }"
-          ><ElButton
-            v-if="admin"
-            link
-            type="primary"
-            :disabled="busy"
-            @click="load({ action: 'detail', name: row.name })"
-            >{{ row.name }}</ElButton
-          ><span v-else>{{ row.name }}</span></template
+          ><span :data-search-target="row.name"
+            ><ElButton
+              v-if="admin"
+              link
+              type="primary"
+              :disabled="busy"
+              @click="load({ action: 'detail', name: row.name })"
+              >{{ row.name }}</ElButton
+            ><span v-else>{{ row.name }}</span></span
+          ></template
         ></ElTableColumn
       >
       <ElTableColumn :label="t('sv_active')"

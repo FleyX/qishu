@@ -339,7 +339,7 @@ async function save() {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="k in keys" :key="k">
+              <tr v-for="k in keys" :data-search-target="k" :key="k">
                 <th>
                   <label :for="k">{{ t(k) }}</label>
                 </th>
@@ -362,7 +362,7 @@ async function save() {
                 </td>
               </tr>
               <template v-if="data.access"
-                ><tr v-for="k in accessKeys" :key="k">
+                ><tr v-for="k in accessKeys" :data-search-target="k" :key="k">
                   <th>
                     <label :for="k">{{ t(k) }}</label>
                   </th>

@@ -96,6 +96,7 @@ const failure = computed(() => {
       <div class="tree">
         <details
           v-for="d in data.items"
+          :data-search-target="d.name"
           :key="d.name"
           @toggle="toggle(d.name, $event)"
         >

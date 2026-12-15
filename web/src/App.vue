@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import GlobalSearch from "./features/search/GlobalSearch.vue";
 import { useEvents } from "./features/environment/events";
 import AuthForm from "./features/auth/AuthForm.vue";
 import { useSession } from "./features/auth/session";
 import { useRoute } from "vue-router";
-import { computed, ref, watchEffect, onUnmounted } from "vue";
+import { provide, computed, ref, watchEffect, onUnmounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton, ElIcon, ElConfigProvider } from "element-plus";
 import zh from "element-plus/es/locale/lang/zh-cn";
@@ -35,6 +36,8 @@ const { t, locale } = useI18n();
 const { user, failure, isPending, refetch, busy, notice, submit } =
   useSession();
 const route = useRoute();
+const searchService = ref("");
+provide("searchService", () => searchService.value);
 const disconnected = useEvents(user);
 const adminPages = [
   { name: "replication", icon: List },
@@ -259,6 +262,13 @@ watchEffect(() => {
         />
         <span>{{ t(title) }}</span>
         <div class="tools">
+          <GlobalSearch
+            v-if="user && !disconnected"
+            :key="user.username + '/' + user.role"
+            :user="user"
+            @service="searchService = $event"
+            :admin-pages="adminPages.map((p) => p.name)"
+          />
           <ElButton text @click="locale = locale === 'en' ? 'zh-CN' : 'en'">{{
             t("language")
           }}</ElButton>

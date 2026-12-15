@@ -55,7 +55,11 @@ const failure = computed(() => {
       <p v-if="data.mode === 'mock'">{{ t("mock") }}</p>
       <p v-if="!data.available" role="status">{{ t("poolMissing") }}</p>
       <p v-else-if="!data.items.length">{{ t("poolEmpty") }}</p>
-      <details v-for="pool in data.items" :key="pool.name">
+      <details
+        v-for="pool in data.items"
+        :data-search-target="pool.name"
+        :key="pool.name"
+      >
         <summary>
           <strong>{{ pool.name }}</strong> · {{ pool.state }} ·
           {{ t("poolUsage") }} {{ capacity(pool.allocated) }} /

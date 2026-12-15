@@ -215,7 +215,12 @@ async function openLink(x: Entry) {
       <p v-if="!groups.size">{{ t(favorites ? "navEmpty" : "empty") }}</p>
       <div v-for="[group, items] in groups" :key="group">
         <h3>{{ group || t("navOther") }}</h3>
-        <div v-for="item in items" :key="item.id" class="row">
+        <div
+          v-for="item in items"
+          :data-search-target="item.id"
+          :key="item.id"
+          class="row"
+        >
           <ElIcon :size="20"><component :is="icons[item.link.icon]" /></ElIcon>
           <div class="detail">
             <strong>{{ item.link.name }}</strong>

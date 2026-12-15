@@ -5656,7 +5656,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "preview" | "smb" | "nfs" | "shareCreate" | "shareUpdate" | "shareDelete" | "exportCreate" | "exportUpdate" | "exportDelete" | "smbHistory" | "nfsHistory" | "smbRestore" | "nfsRestore";
+                        action: "list" | "preview" | "smb" | "nfs" | "shareCreate" | "shareUpdate" | "shareDelete" | "exportCreate" | "exportUpdate" | "exportDelete" | "smbHistory" | "nfsHistory" | "smbRestore" | "nfsRestore";
                         version?: string;
                         share?: {
                             revision: string;
