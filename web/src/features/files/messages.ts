@@ -1,5 +1,28 @@
 export const messages = {
   "zh-CN": {
+    space: "空间或配额不足，当前文件未替换。请核对容量后重试。",
+    archive: "回收站与历史版本",
+    trash: "移入回收站",
+    destroy: "永久删除",
+    restore: "恢复",
+    purge: "永久清除副本",
+    retention: "调整保留策略",
+    prune: "清理过期副本",
+    emptyTrash: "清空回收站",
+    clearHistory: "清空历史版本",
+    bin: "回收站",
+    history: "历史版本",
+    days: "回收站保留天数（1–3650）",
+    versions: "每个路径的版本数（1–1000）",
+    capacity:
+      "共 {count} 项，回收站 {trashBytes} 字节，历史版本 {historyBytes} 字节（逻辑大小）",
+    policy:
+      "回收站保留 {days} 天，每个路径保留最近 {versions} 版。手动清理过期副本时生效。",
+    irreversible: "永久删除无法撤销，目录内的内容也会删除。请核对完整路径。",
+    selected: "将永久清除 {count} 个副本。",
+    restoreHint:
+      "回收站恢复到原路径，重名时停止。恢复历史版本将先保存当前文件再替换内容。",
+    trashHint: "移入同盘回收站。无法安全回收时停止。",
     search: "在当前目录搜索",
     closeSearch: "关闭搜索",
     contains: "文件名包含",
@@ -74,6 +97,31 @@ export const messages = {
     done: "已保存授权变更",
   },
   en: {
+    space:
+      "Not enough space or quota. The current file was kept. Check capacity before retrying.",
+    archive: "Trash and versions",
+    trash: "Move to trash",
+    destroy: "Delete permanently",
+    restore: "Restore",
+    purge: "Delete copy permanently",
+    retention: "Change retention",
+    prune: "Remove expired copies",
+    emptyTrash: "Empty trash",
+    clearHistory: "Clear version history",
+    bin: "Trash",
+    history: "Version",
+    days: "Days in trash (1–3650)",
+    versions: "Versions per path (1–1000)",
+    capacity:
+      "{count} items · Trash {trashBytes} bytes · History {historyBytes} bytes (logical size)",
+    policy:
+      "Keep trash for {days} days and the latest {versions} versions per path. Run expiry cleanup manually to apply.",
+    irreversible:
+      "Permanent deletion includes directory contents and cannot be undone. Verify the full path.",
+    selected: "This will permanently remove {count} copies.",
+    restoreHint:
+      "Trash restores to the original path and stops on conflicts. Restoring a version saves the current file before replacing its content.",
+    trashHint: "Move to trash on this filesystem. Stop if unsafe.",
     search: "Search this directory",
     closeSearch: "Close search",
     contains: "Name contains",

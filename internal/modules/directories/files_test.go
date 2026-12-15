@@ -89,6 +89,11 @@ func TestIsolatedNestedMount(t *testing.T) {
 	if r := m.Apply(t.Context(), search); r.Code != "ok" || len(r.Entries) != 1 || r.Entries[0].Name != "parent" {
 		t.Fatal(r)
 	}
+	for _, action := range []string{"trash", "destroy"} {
+		if got := m.Apply(t.Context(), writeFrame(t, m, f, action, "parent", "")); got.Code != "unsafe" {
+			t.Fatal(action, got.Code)
+		}
+	}
 	move := writeFrame(t, m, f, "move", "parent", "other")
 	if r := m.Apply(t.Context(), move); r.Code == "preview" {
 		t.Fatal(r)

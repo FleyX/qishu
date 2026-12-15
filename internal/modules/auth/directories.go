@@ -26,7 +26,7 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	if q.DefaultIDs != "" || q.Proof != "" || q.Discard || q.Step || q.Target != "" {
 		return out, Invalid
 	}
-	if q.Confirmed && q.Scope != "" {
+	if q.Confirmed && (q.Scope != "" || q.StrongDelete()) {
 		if password == "" || confirm != q.FullPath() {
 			return out, Confirmation
 		}
@@ -67,7 +67,9 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 		if checked != a {
 			return out, Unauthorized
 		}
-		e.action = "directory_recursive"
+		if q.Scope != "" {
+			e.action = "directory_recursive"
+		}
 	}
 	if q.FileWrite() {
 		if q.Confirmed {
@@ -89,7 +91,7 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	if _, err = s.Observe(ctx, token, f.Admin); err != nil {
 		return out, err
 	}
-	if q.Target != "" {
+	if q.Scope != "" && q.Target != "" {
 		out = s.startPermissions(ctx, token, f, e)
 		if out.Code == "queued" {
 			if _, err = s.Observe(ctx, token, true); err != nil {

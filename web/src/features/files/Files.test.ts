@@ -204,3 +204,88 @@ it("requires fresh wake consent, aborts search and clears results on denial", as
     vi.unstubAllGlobals();
   }
 });
+
+it.each(["zh-CN", "en"] as const)(
+  "binds permanent removal to the selected archive copy in %s",
+  async (locale) => {
+    const old = i18n.global.locale.value;
+    i18n.global.locale.value = locale;
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path === "/api/csrf")
+        return Response.json({ data: { csrf: "token" } });
+      const q = JSON.parse(String(init.body));
+      calls.push(q);
+      const data =
+        q.action === "roots"
+          ? { code: "ok", roots: [{ path: "/data/docs", revision: "r" }] }
+          : q.action === "archive"
+            ? {
+                code: "ok",
+                archive: {
+                  days: 30,
+                  versions: 20,
+                  trashBytes: 42,
+                  historyBytes: 0,
+                  count: 1,
+                  selected: 0,
+                  records: [
+                    {
+                      id: "copy",
+                      relative: "saved",
+                      size: 42,
+                      created: 1000,
+                      history: false,
+                    },
+                  ],
+                },
+              }
+            : q.confirmed
+              ? { code: "ok" }
+              : { code: "preview", ticket: "once", archive: { selected: 1 } };
+      return Response.json({ data });
+    });
+    const view = mount(Files, {
+      props: { admin: true },
+      global: {
+        plugins: [i18n],
+        stubs: { ElDialog: { template: "<div><slot/></div>" } },
+      },
+    });
+    try {
+      await flushPromises();
+      await view.findAll(".root button")[1]!.trigger("click");
+      await flushPromises();
+      expect(view.text()).toContain(locale === "en" ? "42 bytes" : "42 字节");
+      expect(view.text()).toContain("saved");
+      await view
+        .get("section section .root button:last-child")
+        .trigger("click");
+      await view.get("form").trigger("submit");
+      await flushPromises();
+      expect(calls.at(-1)).toEqual({
+        action: "purge",
+        path: "/data/docs",
+        revision: "r",
+        relative: "saved",
+        record: "copy",
+      });
+      await view.get("form input").setValue("/data/docs/saved");
+      await view.get("form input[type=password]").setValue("synthetic");
+      await view.get("form").trigger("submit");
+      await flushPromises();
+      expect(calls.at(-1)).toMatchObject({
+        confirmed: true,
+        ticket: "once",
+        record: "copy",
+        confirm: "/data/docs/saved",
+        password: "synthetic",
+      });
+      expect(view.text()).not.toContain("saved");
+    } finally {
+      view.unmount();
+      i18n.global.locale.value = old;
+      vi.unstubAllGlobals();
+    }
+  },
+);

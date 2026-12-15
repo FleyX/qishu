@@ -61,6 +61,23 @@ func TestFileGrants(t *testing.T) {
 	if _, err := call(forged); err != Invalid {
 		t.Fatal(err)
 	}
+	archive := directories.Request{Action: "archive", Path: q.Path, Revision: browse.Revision}
+	destroy := directories.Request{Action: "destroy", Path: q.Path, Revision: browse.Revision, Identity: proof, Relative: "note", Confirmed: true, Ticket: q.Ticket}
+	if _, err := call(destroy); err != Confirmation {
+		t.Fatal(err)
+	}
+	if _, err := s.Directories(ctx, token, "loopback", "synthetic", q.Path, destroy); err != Confirmation {
+		t.Fatal(err)
+	}
+	s.DirectoryOperation = func(_ context.Context, f directories.Frame) directories.Result {
+		if !f.Valid() || f.Query.Target != destroy.FullPath() || f.Query.Proof != proof {
+			t.Fatal(f)
+		}
+		return directories.Result{Code: "ok"}
+	}
+	if got, err := s.Directories(ctx, token, "loopback", "synthetic", destroy.FullPath(), destroy); err != nil || got.Code != "ok" {
+		t.Fatal(got, err)
+	}
 	step := directories.Frame{Admin: true, Owner: proof, Query: directories.Request{Action: "permissions", Path: q.Path, Relative: "folder", Revision: browse.Revision, Proof: proof, Identity: proof, Mode: "0750", Scope: "all", FileMode: "0640", Step: true, Confirmed: true, Target: q.Path + "/folder", Ticket: q.Ticket}}
 	s.DirectoryOperation = func(_ context.Context, f directories.Frame) directories.Result {
 		if !f.Valid() || f != step {
@@ -87,6 +104,18 @@ func TestFileGrants(t *testing.T) {
 	s.DirectoryOperation = func(context.Context, directories.Frame) directories.Result {
 		t.Fatal("revoked")
 		return directories.Result{}
+	}
+	if _, err := call(archive); err != Forbidden {
+		t.Fatal(err)
+	}
+	restore := archive
+	restore.Action = "restore"
+	restore.Record = strings.Repeat("A", 26)
+	restore.Relative = "note"
+	restore.Confirmed = true
+	restore.Ticket = q.Ticket
+	if _, err := call(restore); err != Forbidden {
+		t.Fatal(err)
 	}
 	create.Confirmed, create.Ticket = true, q.Ticket
 	if _, err := call(create); err != Forbidden {

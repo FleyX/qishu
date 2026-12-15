@@ -190,7 +190,10 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "search" | "newFile" | "newDirectory" | "move" | "permissions";
+                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "search" | "newFile" | "newDirectory" | "move" | "permissions" | "archive" | "trash" | "destroy" | "restore" | "purge" | "retention" | "prune" | "emptyTrash" | "clearHistory";
+                        record?: string;
+                        days?: number;
+                        versions?: number;
                         revision?: string;
                         relative?: string;
                         destination?: string;
@@ -232,7 +235,7 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "queued" | "ok" | "preview" | "unsafe" | "acl" | "unverified" | "stale" | "identity" | "unknown" | "partial" | "failed" | "invalid";
+                                code: "queued" | "ok" | "preview" | "unsafe" | "acl" | "unverified" | "stale" | "identity" | "unknown" | "partial" | "failed" | "space" | "invalid";
                                 ticket?: string;
                                 source?: string;
                                 current?: {
@@ -246,6 +249,22 @@ export interface paths {
                                     mode: string;
                                 };
                                 identity?: string;
+                                archive?: {
+                                    days: number;
+                                    versions: number;
+                                    trashBytes: number;
+                                    historyBytes: number;
+                                    count: number;
+                                    selected: number;
+                                    records: {
+                                        id: string;
+                                        relative: string;
+                                        history: boolean;
+                                        created: number;
+                                        size: number;
+                                        digest: string;
+                                    }[];
+                                };
                                 roots?: {
                                     path: string;
                                     revision: string;

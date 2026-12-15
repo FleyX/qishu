@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"io"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -16,6 +17,9 @@ import (
 )
 
 type Request struct {
+	Record      string        `json:"record,omitempty"`
+	Days        int           `json:"days,omitempty"`
+	Versions    int           `json:"versions,omitempty"`
 	Filter      *SearchFilter `json:"filter,omitzero"`
 	Destination string        `json:"destination,omitempty"`
 	DefaultIDs  string        `json:"defaultIDs,omitempty"`
@@ -52,11 +56,12 @@ type Permissions struct {
 	Mode string `json:"mode"`
 }
 type Result struct {
-	Identity string  `json:"identity,omitempty"`
-	Proof    string  `json:"proof,omitempty"`
-	Roots    []Root  `json:"roots,omitempty"`
-	Entries  []Entry `json:"entries,omitempty"`
-	More     bool    `json:"more,omitempty"`
+	Archive  *Archive `json:"archive,omitempty"`
+	Identity string   `json:"identity,omitempty"`
+	Proof    string   `json:"proof,omitempty"`
+	Roots    []Root   `json:"roots,omitempty"`
+	Entries  []Entry  `json:"entries,omitempty"`
+	More     bool     `json:"more,omitempty"`
 
 	Summary   *Summary     `json:"summary,omitempty"`
 	Operation string       `json:"operation,omitempty"`
@@ -99,7 +104,7 @@ func (q Request) Valid() bool {
 	if q.FileWrite() {
 		return q.validWrite()
 	}
-	if q.Destination != "" || q.DefaultIDs != "" {
+	if q.Record != "" || q.Days != 0 || q.Versions != 0 || q.Destination != "" || q.DefaultIDs != "" {
 		return false
 	}
 	if q.Action == "grant" || q.Action == "browse" || q.Action == "search" || q.Action == "revoke" {
@@ -162,10 +167,12 @@ type grant struct {
 	expires time.Time
 }
 type Manager struct {
-	active    *plan
-	scanChild func(int, string) (int, bool, stat, string)
-	snapshot  func(context.Context, string) bool
-	change    func(int, uint32) error
+	renameVersion func(int, string, int, string, uint) error
+	copyVersion   func(io.Writer, io.Reader) (int64, error)
+	active        *plan
+	scanChild     func(int, string) (int, bool, stat, string)
+	snapshot      func(context.Context, string) bool
+	change        func(int, uint32) error
 	// 调用方持有 Helper 设备槽，挂载操作和目录操作互斥。
 	grants  map[string]grant
 	open    func(context.Context, Request) (int, node, string)
@@ -173,7 +180,7 @@ type Manager struct {
 }
 
 func Native() *Manager {
-	return &Manager{scanChild: child, snapshot: createSnapshot, change: unix.Fchmod, grants: map[string]grant{}, open: openTarget, resolve: identities.OrdinaryIDs}
+	return &Manager{renameVersion: unix.Renameat2, copyVersion: io.Copy, scanChild: child, snapshot: createSnapshot, change: unix.Fchmod, grants: map[string]grant{}, open: openTarget, resolve: identities.OrdinaryIDs}
 }
 func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	if !f.Valid() || ctx.Err() != nil {
@@ -202,6 +209,9 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 	f.Query.Confirmed = false
 	if q.Confirmed && (g.base.Frame != f || !time.Now().Before(g.expires)) {
 		return Result{Code: "stale"}
+	}
+	if q.archiveAction() {
+		return m.archive(ctx, f, q, g)
 	}
 	if q.FileWrite() && q.Action != "permissions" {
 		return m.arrange(ctx, f, q, g)

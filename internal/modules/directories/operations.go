@@ -18,6 +18,9 @@ func (q Request) FullPath() string {
 	return q.Path + "/" + q.Relative
 }
 func (q Request) FileWrite() bool {
+	if q.archiveAction() {
+		return true
+	}
 	switch q.Action {
 	case "newFile", "newDirectory", "move", "permissions":
 		return true
@@ -25,10 +28,13 @@ func (q Request) FileWrite() bool {
 	return false
 }
 func (q Request) validWrite() bool {
-	if len(q.Revision) != 26 || !key.MatchString(q.Identity) || !dataPath(q.FullPath()) || !fileNameOK(q.Relative) || !fileNameOK(q.Destination) || q.Proof != "" && !key.MatchString(q.Proof) || q.Confirmed != (q.Ticket != "") || q.Confirmed && len(q.Ticket) != 26 {
+	if len(q.Revision) != 26 || (!q.archiveAction() && !key.MatchString(q.Identity)) || !dataPath(q.FullPath()) || !fileNameOK(q.Relative) || !fileNameOK(q.Destination) || q.Proof != "" && !key.MatchString(q.Proof) || q.Confirmed != (q.Ticket != "") || q.Confirmed && len(q.Ticket) != 26 {
 		return false
 	}
 	b := Request{Action: q.Action, Path: q.Path, Relative: q.Relative, Identity: q.Identity, Revision: q.Revision, Proof: q.Proof, Ticket: q.Ticket, Confirmed: q.Confirmed}
+	if q.archiveAction() {
+		return q.validArchive(b)
+	}
 	if q.Action == "permissions" {
 		b.User, b.Group, b.Mode = q.User, q.Group, q.Mode
 		if q.Scope == "all" {

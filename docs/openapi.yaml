@@ -119,7 +119,10 @@ paths:
               type: object
               required: [action, path]
               properties:
-                action: { type: string, enum: [inspect, create, adjust, replace, roots, grant, revoke, browse, search, newFile, newDirectory, move, permissions] }
+                action: { type: string, enum: [inspect, create, adjust, replace, roots, grant, revoke, browse, search, newFile, newDirectory, move, permissions, archive, trash, destroy, restore, purge, retention, prune, emptyTrash, clearHistory] }
+                record: { type: string, pattern: '^[A-Z2-7]{26}$' }
+                days: { type: integer, minimum: 1, maximum: 3650 }
+                versions: { type: integer, minimum: 1, maximum: 1000 }
                 revision: { type: string }
                 relative: { type: string }
                 destination: { type: string }
@@ -161,7 +164,7 @@ paths:
                     type: object
                     required: [code]
                     properties:
-                      code: { type: string, enum: [queued, ok, preview, unsafe, acl, unverified, stale, identity, unknown, partial, failed, invalid] }
+                      code: { type: string, enum: [queued, ok, preview, unsafe, acl, unverified, stale, identity, unknown, partial, failed, space, invalid] }
                       ticket: { type: string }
                       source: { type: string }
                       current: &directoryPermissions
@@ -173,6 +176,28 @@ paths:
                           mode: { type: string }
                       next: *directoryPermissions
                       identity: { type: string }
+                      archive:
+                        type: object
+                        required: [days, versions, trashBytes, historyBytes, count, selected, records]
+                        properties:
+                          days: { type: integer }
+                          versions: { type: integer }
+                          trashBytes: { type: integer }
+                          historyBytes: { type: integer }
+                          count: { type: integer }
+                          selected: { type: integer }
+                          records:
+                            type: array
+                            items:
+                              type: object
+                              required: [id, relative, history, created, size, digest]
+                              properties:
+                                id: { type: string }
+                                relative: { type: string }
+                                history: { type: boolean }
+                                created: { type: integer }
+                                size: { type: integer }
+                                digest: { type: string }
                       roots:
                         type: array
                         items:

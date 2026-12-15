@@ -837,6 +837,17 @@ GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员�
 
 整合基线 089ff1a，Linux AMD64 临时目录和合成 HTTP 请求回归。TestFileRecursiveProtectedNames 核对含 U+FFFD 的文件和目录在 FILE-001 下跳过、在 USER-002 下沿用原规则。TestFilePermissionParentAndLink 和 TestFileRecursiveReplacementAfterChange 核对可写父目录拒绝、受保护子树跳过、写后新增硬链接或替换对象返回 unknown，并核实已生效部分及替换物权限。TestAuthentication 和 TestAccountAuthorizationAndAudit 核对新建请求缺少会话、跨源、缺少 Origin、旧 CSRF、只读账户及无目录授权时拒绝。未覆盖外部进程在系统调用间瞬时修改后还原的情况。
 
+### FILE-001 回收站与历史版本
+
+沿用 POST /api/directories、path 和 revision。archive 按 offset（5 的倍数）读取，archive.records 由新到旧，created 为毫秒时间，trashBytes 和 historyBytes 为副本登记时的逻辑字节数，不代表释放空间。其余动作先预览再提交单次 ticket 与 confirmed。授权撤销后旧请求失效。
+
+- trash 和 destroy 使用浏览返回的 identity 与非空 relative。restore 和 purge 使用原 relative 与 record（记录 id，26 位大写 Base32 字符）。回收站恢复要求原父目录可写且原名空闲。历史恢复要求原位置仍有可核实的普通文件，预览至确认之间目标变化须重新预览。
+- retention 同时设置 days（1 至 3650，默认 30）与 versions（1 至 1000，默认 20）。prune 以每 24 小时为一天，回收时间达到期限或同一原相对路径的版本排名超过上限才入选。emptyTrash 和 clearHistory 各清空一类。清理手动触发，预览返回 archive.selected，范围漂移拒绝提交。
+- destroy、purge、prune、emptyTrash、clearHistory 提交时另传当前管理员 password 和完整绝对路径 confirm。批量操作输入授权根。space 表示暂存时空间或配额不足，当前文件保持原样。unknown 需本机核对，切勿直接重试。
+- Helper 内部 Manager.ReplaceWithHistory(ctx, q, src) 用于上传覆盖、文本保存和历史恢复。调用方持有设备槽，核实管理员、授权、写入确认并传入 Path、Revision、Proof、Relative、Identity 和能在中断时返回错误的完整内容流。返回 ok 才算完成。没有新增通用写入 HTTP 接口。
+
+Linux AMD64 临时目录测试 TestArchive、TestExpiredTrash、TestArchiveProtected、TestHistory、TestHistoryReplacement 覆盖目录回收、占名拒绝、永久删除确认缺失、过期清理、ACL、链接、未知对象、旧内容恢复及权限保留、历史复制中途注入 ENOSPC、提交前替换和副本替换。TestFileGrants 核对复验、撤权及旧版本拒绝。基线 a3ec471，TestHistoryIntegrity、TestArchiveInvalidMarks 和 TestRecordCommitGuards 覆盖短复制、等长损坏、同 inode 并发改写、目录改名替换、缺字段、null、越界时间、无效编号、父目录不符及过期拒绝。以 QISHU_TEST_MOUNT_NS=1 在 unshare -Urnm --map-auto 隔离环境运行 TestIsolatedNestedMount，含同设备嵌套绑定挂载的目录回收和永久删除均返回 unsafe。真实满盘、停电及上传和文本编辑联调待验。
+
 ## CORE-012 手动加密备份
 
 面板管理员在面板设置展开「加密面板备份」。首次生成恢复私钥后另存到离线介质，重新选择导出的文件并输入当前面板密码。浏览器解开随机样本、主机验证结果后才启用公钥。核对公钥再创建副本，按需勾选监控历史。下载后将密文另存到独立介质。丢失私钥就无法解密对应副本。脱敏配置导出和加密备份用途不同，后者包含秘密，只供同机恢复。参见[安全边界](security.md#core-012-备份密钥与文件检查)。

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from "vue";
+import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton, ElInput, ElDialog, ElCheckbox } from "element-plus";
 import "element-plus/theme-chalk/el-dialog.css";
@@ -35,9 +35,51 @@ const operation = ref<Query>(),
   password = ref(""),
   confirmPath = ref(""),
   notice = ref("");
+const recovery = ref<Result["archive"]>(),
+  archiveQuery = ref<Query>();
+const chosenCopy = computed(() =>
+  recovery.value?.records.find((item) => item.id === operation.value?.record),
+);
+const permanent = computed(() =>
+  ["purge", "destroy", "prune", "emptyTrash", "clearHistory"].includes(
+    operation.value?.action ?? "",
+  ),
+);
+function archive(q: Query | Root, offset = 0) {
+  trail.value = [];
+  listing.value = undefined;
+  recovery.value = undefined;
+  archiveQuery.value = {
+    action: "archive",
+    path: q.path,
+    revision: q.revision,
+    offset,
+  };
+  return run(archiveQuery.value);
+}
+function manage(
+  action: Query["action"],
+  item?: NonNullable<Result["archive"]>["records"][number],
+) {
+  const q = archiveQuery.value;
+  if (!q || !recovery.value) return;
+  operation.value = {
+    action,
+    path: q.path,
+    revision: q.revision,
+    relative: item?.relative,
+    record: item?.id,
+  };
+  if (action === "retention") {
+    operation.value.days = recovery.value.days;
+    operation.value.versions = recovery.value.versions;
+  }
+  error.value = notice.value = "";
+}
 function start(
   q: Query,
-  action: "move" | "permissions" | "newFile" | "newDirectory",
+  action:
+    "trash" | "destroy" | "move" | "permissions" | "newFile" | "newDirectory",
   entry?: Entry,
 ) {
   const relative = [q.relative, entry?.name].filter(Boolean).join("/");
@@ -54,7 +96,8 @@ function start(
     operation.value.mode = (parseInt(mode ?? "0", 8) & 0o2777)
       .toString(8)
       .padStart(4, "0");
-  } else operation.value.destination = action === "move" ? relative : "";
+  } else if (action !== "trash" && action !== "destroy")
+    operation.value.destination = action === "move" ? relative : "";
   error.value = notice.value = "";
   done.value = false;
 }
@@ -64,6 +107,8 @@ function apply() {
   if (recursive.value) {
     q.scope = "all";
     q.fileMode = fileBits.value;
+  }
+  if (recursive.value || permanent.value) {
     if (preview.value) {
       q.confirm = confirmPath.value;
       q.password = password.value;
@@ -89,6 +134,7 @@ function reset() {
   notice.value = "";
   busy.value = false;
   close();
+  recovery.value = archiveQuery.value = undefined;
   roots.value = listing.value = undefined;
   trail.value = [];
   error.value = "";
@@ -126,6 +172,7 @@ async function run(q: Query) {
       (r.code === "queued" || r.code === "ok")
     ) {
       close();
+      recovery.value = archiveQuery.value = undefined;
       trail.value = [];
       listing.value = undefined;
       notice.value = r.code === "queued" ? common("dir_queued") : t("applied");
@@ -133,21 +180,26 @@ async function run(q: Query) {
     }
     if (r.code !== "ok") {
       error.value =
-        r.code === "identity"
-          ? "identityError"
-          : r.code === "partial"
-            ? "partial"
-            : operation.value &&
-                ["unsafe", "unverified", "acl"].includes(r.code)
-              ? "readonly"
-              : r.code === "unknown"
-                ? "unknown"
-                : "failed";
+        r.code === "space"
+          ? "space"
+          : r.code === "identity"
+            ? "identityError"
+            : r.code === "partial"
+              ? "partial"
+              : operation.value &&
+                  ["unsafe", "unverified", "acl"].includes(r.code)
+                ? "readonly"
+                : r.code === "unknown"
+                  ? "unknown"
+                  : "failed";
       preview.value = undefined;
       return;
     }
     if (q.action === "roots") roots.value = r.roots ?? [];
-    else if (q.action === "browse") listing.value = r;
+    else if (q.action === "archive") {
+      if (r.archive) recovery.value = r.archive;
+      else error.value = "invalid_response";
+    } else if (q.action === "browse") listing.value = r;
     else {
       close();
       busy.value = false;
@@ -208,6 +260,7 @@ function browse(stack: Query[]) {
   const q = stack.at(-1);
   if (!q) return;
   listing.value = undefined;
+  recovery.value = archiveQuery.value = undefined;
   trail.value = stack;
   void run(q);
 }
@@ -260,6 +313,9 @@ onBeforeUnmount(reset);
         "
         >{{ t("browse") }}</ElButton
       >
+      <ElButton :disabled="busy" @click="archive(root)">{{
+        t("archive")
+      }}</ElButton>
       <ElButton :disabled="busy" @click="edit(root)">{{ t("edit") }}</ElButton>
       <ElButton
         :disabled="busy"
@@ -269,6 +325,55 @@ onBeforeUnmount(reset);
         >{{ t("revoke") }}</ElButton
       >
     </div>
+    <section v-if="archiveQuery && recovery">
+      <header>
+        <h3>{{ archiveQuery.path }} · {{ t("archive") }}</h3>
+        <ElButton
+          v-if="archiveQuery.offset"
+          :disabled="busy"
+          @click="archive(archiveQuery, archiveQuery.offset - 5)"
+          >{{ t("prev") }}</ElButton
+        >
+        <ElButton
+          v-if="(archiveQuery.offset ?? 0) + 5 < recovery.count"
+          :disabled="busy"
+          @click="archive(archiveQuery, (archiveQuery.offset ?? 0) + 5)"
+          >{{ t("next") }}</ElButton
+        >
+      </header>
+      <p>{{ t("capacity", recovery) }}</p>
+      <p>{{ t("policy", recovery) }}</p>
+      <ElButton
+        v-for="action in [
+          'retention',
+          'prune',
+          'emptyTrash',
+          'clearHistory',
+        ] as const"
+        :key="action"
+        :disabled="busy"
+        @click="manage(action)"
+        >{{ t(action) }}</ElButton
+      >
+      <p v-if="!recovery.records.length">{{ t("empty") }}</p>
+      <div v-for="item in recovery.records" :key="item.id" class="root">
+        <div>
+          {{ t(item.history ? "history" : "bin") }} ·
+          <bdi>{{ item.relative }}</bdi> · {{ item.size }} B ·
+          {{ new Date(item.created).toLocaleString(locale) }}
+        </div>
+        <ElButton :disabled="busy" @click="manage('restore', item)">{{
+          t("restore")
+        }}</ElButton>
+        <ElButton
+          type="danger"
+          plain
+          :disabled="busy"
+          @click="manage('purge', item)"
+          >{{ t("purge") }}</ElButton
+        >
+      </div>
+    </section>
     <template v-for="q in trail.slice(-1)" :key="q.path">
       <header>
         <h3>{{ [q.path, q.relative].filter(Boolean).join("/") }}</h3>
@@ -359,7 +464,12 @@ onBeforeUnmount(reset);
             <td>
               <template v-if="entry.identity"
                 ><ElButton
-                  v-for="action in ['move', 'permissions'] as const"
+                  v-for="action in [
+                    'move',
+                    'permissions',
+                    'trash',
+                    'destroy',
+                  ] as const"
                   :key="action"
                   link
                   type="primary"
@@ -386,6 +496,11 @@ onBeforeUnmount(reset);
       <form v-if="operation" @submit.prevent="apply">
         <p class="target">
           {{ [operation.path, operation.relative].filter(Boolean).join("/") }}
+        </p>
+        <p v-if="chosenCopy">
+          {{ t(chosenCopy.history ? "history" : "bin") }} ·
+          {{ new Date(chosenCopy.created).toLocaleString(locale) }} ·
+          {{ chosenCopy.size }} B
         </p>
         <template v-if="operation.action === 'permissions'">
           <label
@@ -415,6 +530,36 @@ onBeforeUnmount(reset);
               :disabled="busy || !!preview"
           /></label>
         </template>
+        <template v-else-if="operation.action === 'retention'">
+          <label
+            >{{ t("days")
+            }}<input
+              v-model.number="operation.days"
+              type="number"
+              required
+              min="1"
+              max="3650"
+              :disabled="busy || !!preview"
+          /></label>
+          <label
+            >{{ t("versions")
+            }}<input
+              v-model.number="operation.versions"
+              type="number"
+              required
+              min="1"
+              max="1000"
+              :disabled="busy || !!preview"
+          /></label>
+        </template>
+        <p v-else-if="permanent" role="alert">
+          {{ t("irreversible") }}
+          <span v-if="preview?.archive && operation.action !== 'destroy'">{{
+            t("selected", { count: preview.archive.selected })
+          }}</span>
+        </p>
+        <p v-else-if="operation.action === 'restore'">{{ t("restoreHint") }}</p>
+        <p v-else-if="operation.action === 'trash'">{{ t("trashHint") }}</p>
         <label v-else
           >{{ t(operation.action === "move" ? "destination" : "name")
           }}<ElInput
@@ -426,8 +571,8 @@ onBeforeUnmount(reset);
           {{ preview.source }} · {{ t("ids") }} {{ preview.next.uid }} /
           {{ preview.next.gid }} · {{ t("bits") }} {{ preview.next.mode }}
         </p>
-        <template v-if="recursive && preview">
-          <p>
+        <template v-if="(recursive || permanent) && preview">
+          <p v-if="recursive">
             {{
               t("scope", {
                 changed: preview.summary?.changed,
@@ -453,9 +598,12 @@ onBeforeUnmount(reset);
         <ElButton :disabled="busy" @click="close">{{
           common("cancel")
         }}</ElButton>
-        <ElButton native-type="submit" type="primary" :loading="busy">{{
-          t(preview ? "commit" : "review")
-        }}</ElButton>
+        <ElButton
+          native-type="submit"
+          :type="permanent ? 'danger' : 'primary'"
+          :loading="busy"
+          >{{ t(preview ? "commit" : "review") }}</ElButton
+        >
       </form>
     </ElDialog>
     <ElDialog
@@ -528,6 +676,13 @@ h3,
 .target {
   flex: 1;
   overflow-wrap: anywhere;
+}
+input[type="number"] {
+  color: var(--el-text-color-primary);
+  background: var(--el-fill-color-blank);
+  border: 1px solid var(--el-border-color);
+  padding: 6px;
+  margin-inline-start: 8px;
 }
 label {
   display: block;
