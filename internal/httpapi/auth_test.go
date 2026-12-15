@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"qishu/internal/modules/services"
 	"strings"
 	"testing"
 	"time"
@@ -253,6 +254,43 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	if strings.Contains(log, "private-data") || strings.Contains(log, "abcdefghijklmnopqrstuvwxyz") || !strings.Contains(log, `"result":"partial"`) || !strings.Contains(log, `"result":"pending"`) {
 		t.Fatal("directory audit")
+	}
+	call("services", `{"action":"list","admin":true}`, 400, "invalid_request")
+	call("services", `{"action":"start","name":"../bad.service"}`, 400, "invalid_request")
+	for _, badOrigin := range []bool{false, true} {
+		r := httptest.NewRequest(http.MethodPost, host+"/api/services", strings.NewReader(`{"action":"list"}`))
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.AddCookie(&http.Cookie{Name: "__Host-qishu", Value: token})
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", host)
+		if badOrigin {
+			r.Header.Set("Origin", "https://outside.invalid")
+			r.Header.Set("X-CSRF-Token", csrf)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Fatalf("service origin or csrf: %d", w.Code)
+		}
+	}
+	s.ServiceOperation = func(_ context.Context, f services.Frame) services.Result {
+		if !f.Valid() {
+			t.Fatal(f)
+		}
+		return services.Result{Code: "ok"}
+	}
+	serviceChange := `{"action":"stop","name":"ssh.service","confirmed":true,"ticket":"AAAAAAAAAAAAAAAAAAAAAAAAAA"`
+	call("services", serviceChange+"}", 400, "confirmation_required")
+	call("services", serviceChange+`,"confirmTarget":"ssh.service","password":"synthetic-secret"}`, 200, `"code":"ok"`)
+	originalOperation := s.ServiceOperation
+	for _, code := range []string{"unsafe", "changed"} {
+		s.ServiceOperation = func(context.Context, services.Frame) services.Result { return services.Result{Code: code} }
+		call("services", `{"action":"stop","name":"sample.service"}`, 409, `"code":"`+code+`"`)
+	}
+	s.ServiceOperation = originalOperation
+	auditServices := call("audit", "", 200, "service_stop")
+	if !strings.Contains(auditServices, "pending") || strings.Contains(auditServices, "AAAAAAAAAAAAAAAAAAAAAAAAAA") {
+		t.Fatal("service audit")
 	}
 	call("identities", `{"action":"list"}`, 503, "unavailable")
 	call("identities", `{"action":"list","admin":true}`, 400, "invalid_request")
@@ -568,6 +606,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/volumes", `{"action":"create","name":"tank/v","mib":1}`, 403, "forbidden")
 	call("zfs/volumes", `{"action":"grow","name":"tank/v","mib":1,"confirmed":true,"ticket":"`+strings.Repeat("a", 64)+`"}`, 403, "forbidden")
 	call("zfs/delete", deletion, 403, "forbidden")
+	call("services", `{"action":"list"}`, 200, `"code":"ok"`)
+	call("services", `{"action":"detail","name":"ssh.service"}`, 403, "forbidden")
+	call("services", serviceChange+"}", 403, "forbidden")
 	call("identities", `{"action":"list"}`, 503, "unavailable")
 	call("identities", `{"action":"resetPassword","linuxPassword":"synthetic-private","name":"alex","id":1001}`, 403, "forbidden")
 	call("directories", directory, 403, "forbidden")
@@ -647,6 +688,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	call("accounts", string(body), 200, "ok")
 	token, csrf = guestToken, guestCSRF
+	call("services", `{"action":"list"}`, 401, "unauthorized")
 	call("identities", `{"action":"list"}`, 401, "unauthorized")
 	call("shares", `{"action":"preview"}`, 401, "unauthorized")
 	call("remotes", `{"action":"list"}`, 401, "unauthorized")

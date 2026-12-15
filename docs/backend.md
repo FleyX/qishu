@@ -646,3 +646,21 @@ Go 合成测试覆盖跨协议预览失效、授权与脱敏审计。1280 × 720
 bytes、errors、dropped 和 rates 均按接收、发送排列，速率为 B/s。前台页面每 5 秒轮询，进程内按接口共享采样基线。不足 1 秒的交错请求仅在身份相同、计数完整且相对最近读数未回退时复用已有速率，不推进差分起点。只比较相隔 1 至 15 秒且编号、名称、MAC 相符的计数。首次读取、回退、缺少计数或超出间隔时省略速率。缺失字段表示不可用，空数组表示无记录。接口清单失败返回 503，路由、地址、链路速率与 DNS 可独立缺失。
 
 仅面板管理员可 GET /api/network/listeners，返回 TCP、UDP 的协议、本地端点和可取得的进程信息。Helper 离线或读取失败返回 503。两接口均不接受查询参数，mock 无采集器时返回 503。
+
+## SYS-001 系统服务
+
+登录后同源 POST /api/services。list 合并 systemctl list-unit-files 和 list-units 的系统级 service。未加载的已安装项在两份清单都完整时标为 inactive / unloaded，未独立加载的别名保留 unknown。任一读取失败返回 partial 并保留未知值，全部失败返回 503。只读用户只能取得名称、运行状态、子状态及开机配置，不返回命令行、路径、日志或依赖。
+
+管理员用 detail 和完整 name 获取依赖、限制、可用动作及 critical。start、stop、restart、reload、enable、disable、reset-failed 先提交 action 和 name 取得 ticket，再提交相同目标、动作、ticket 和 confirmed=true。critical 另需 confirmTarget 和 password。权限不足返回 403，目标不可安全操作返回 409 unsafe，票据失效或确认依据变化返回 409 changed。预览后即使服务名称相同，状态、配置或影响变化也要重新预览。
+
+每次只执行一项，单次 systemctl 最多 12 秒、标准输出上限 2 MiB，另受 Helper 帧期限及大小限制。提交后的 ok 表示命令成功且复查符合预期。启动及重启验证新执行 ID，重载核对原执行 ID 和 ReloadResult，停止及清除失败核对 inactive，均核对开机状态未变。开机变更另查运行状态和执行 ID 未变。failed 表示失败且未观察到状态变化，partial 表示核对不全或仅部分生效，unknown 表示无法确认。超时后 systemd 作业可能仍在执行，刷新核对两类状态、主机日志和安全审计，禁止自动重试。未引入后台任务、订阅或下载。
+
+### SYS-001 隔离验证
+
+基线 a2eea380，使用一次性 Debian 13、systemd 257.13、内核 6.12.121 云内核和无网卡 QEMU 来宾。普通 qishu 测试入口经 Unix 套接字调用仓库服务单元运行的独立 root Helper。清单 141 项，含未加载的合成服务。启用后仍 inactive，启动后 active，禁用后仍 active，重载、重启、停止分别核验成功。另一合成服务退出失败后清除标记仍 inactive。七项重放均拒绝。禁止停止 Helper 及启动 Requires 指向面板的服务，原生核实 Helper 仍 active、冲突服务 inactive。另在来宾直接调用同一管理模块，预览启动后外部 enable，确认返回 changed，服务仍 inactive。关机后销毁来宾。
+
+HTTP 合成测试覆盖来源、CSRF、角色、过期会话、强确认与审计。组件测试覆盖中英文、主题类、强确认禁用和降权清除。未把浏览器、真实 Web 会话和来宾串成一次验收，未实测真实关键服务中断、整机重启、操作中断或并发 root 改写。
+
+初版 make check 通过，含 126 项前端测试。Chromium 1280 × 720 使用构建产物和合成 HTTP、事件流，中文和英文各检查浅色与深色。Enter 打开详情及停止预览，未填目标时确认禁用，Escape 取消，没有发送确认。模拟断流后清除详情和写入口，检查部分清单、空结果和读取失败。
+
+首轮返工基线 e3b3d419。合成测试覆盖服务专用 409 错误、未加载别名、任务归属、可写目录、硬链接、符号链接、重复安装段及间接启用链接。make check 通过，含 128 项前端测试。本轮未重跑来宾和浏览器验收，前述实测仅对应初版。

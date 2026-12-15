@@ -21,6 +21,7 @@ import (
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/network"
 	"qishu/internal/modules/remotes"
+	"qishu/internal/modules/services"
 	"qishu/internal/modules/shares"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
@@ -271,6 +272,30 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				return
 			}
 			respond(w, 200, map[string]any{"data": out})
+			return
+		case r.URL.Path == "/api/services":
+			var q struct {
+				services.Request
+				Password string `json:"password"`
+				Confirm  string `json:"confirmTarget"`
+			}
+			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 8192) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.Services(ctx, token, source, q.Password, q.Confirm, q.Request)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			switch out.Code {
+			case "unavailable":
+				failure(w, 503, "unavailable")
+			case "unsafe", "changed":
+				failure(w, 409, out.Code)
+			default:
+				respond(w, 200, map[string]any{"data": out})
+			}
 			return
 		case r.URL.Path == "/api/identities":
 			var q struct {
@@ -872,6 +897,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/zfs/replace", handler)
 	r.Post("/api/zfs/properties", handler)
 	r.Post("/api/directories", handler)
+	r.Post("/api/services", handler)
 	r.Post("/api/identities", handler)
 	r.Post("/api/shares", handler)
 	r.Post("/api/remotes", handler)

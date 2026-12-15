@@ -51,6 +51,10 @@ const router = createRouter({
       props: { groups: kind === "groups" },
       component: () => import("./features/identities/Identities.vue"),
     })),
+    {
+      path: "/services",
+      component: () => import("./features/services/Services.vue"),
+    },
     { path: "/disks", component: () => import("./features/disks/Disks.vue") },
     { path: "/tasks", component: () => import("./features/tasks/Tasks.vue") },
     {

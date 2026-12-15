@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"qishu/internal/modules/services"
 	"regexp"
 	"sync"
 	"time"
@@ -31,6 +32,7 @@ var (
 
 type Service struct {
 	DirectoryOperation func(context.Context, directories.Frame) directories.Result
+	ServiceOperation   func(context.Context, services.Frame) services.Result
 	IdentityOperation  func(context.Context, identities.Frame) identities.Result
 	snapshotTickets    map[string]snapshotGrant
 	snapshotActions    map[string]snapshotAction

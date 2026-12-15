@@ -50,6 +50,7 @@ func Serve(ctx context.Context, c config.Config) error {
 		if c.Mode == "native" {
 			service.TaskArchive.Read = helper.Evidence
 			service.Protection = helper.Protection
+			service.ServiceOperation = helper.Services
 			service.IdentityOperation = helper.Identities
 			service.DirectoryOperation = helper.Directories
 			service.TaskArchive.ReplicaFailures = helper.ReplicaFailures

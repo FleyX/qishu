@@ -9,6 +9,7 @@ import { ElButton, ElIcon, ElConfigProvider } from "element-plus";
 import zh from "element-plus/es/locale/lang/zh-cn";
 import en from "element-plus/es/locale/lang/en";
 import {
+  Tools,
   Bell,
   Lock,
   Upload,
@@ -75,13 +76,15 @@ const title = computed(() =>
                           ? "linuxUsers"
                           : route.path === "/linux/groups"
                             ? "linuxGroups"
-                            : route.path === "/disks"
-                              ? "disks"
-                              : route.path === "/tasks"
-                                ? "tasks"
-                                : route.path === "/protection"
-                                  ? "protection"
-                                  : (page.value?.name ?? "home"),
+                            : route.path === "/services"
+                              ? "services"
+                              : route.path === "/disks"
+                                ? "disks"
+                                : route.path === "/tasks"
+                                  ? "tasks"
+                                  : route.path === "/protection"
+                                    ? "protection"
+                                    : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -130,6 +133,13 @@ watchEffect(() => {
             :aria-label="t('navigation')"
             ><ElIcon :size="18"><Grid /></ElIcon
             ><span v-if="!collapsed">{{ t("navigation") }}</span></RouterLink
+          >
+          <RouterLink
+            to="/services"
+            :title="t('services')"
+            :aria-label="t('services')"
+            ><ElIcon :size="18"><Tools /></ElIcon
+            ><span v-if="!collapsed">{{ t("services") }}</span></RouterLink
           >
           <RouterLink to="/disks" :title="t('disks')" :aria-label="t('disks')"
             ><ElIcon :size="18"><Coin /></ElIcon
@@ -306,6 +316,7 @@ watchEffect(() => {
                 '/replication',
                 '/linux/users',
                 '/linux/groups',
+                '/services',
                 '/disks',
                 '/zfs/datasets',
                 '/zfs/snapshots',

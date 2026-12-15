@@ -10,6 +10,7 @@ import (
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/remotes"
+	"qishu/internal/modules/services"
 	"qishu/internal/modules/shares"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
@@ -110,6 +111,7 @@ func Directories(ctx context.Context, f directories.Frame) directories.Result {
 type taskFrame struct {
 	Share       *shareFrame         `json:"share,omitempty"`
 	Directory   *directories.Frame  `json:"directory,omitempty"`
+	Service     *services.Frame     `json:"service,omitempty"`
 	Identity    *identities.Frame   `json:"identity,omitempty"`
 	Remote      *remoteFrame        `json:"remote,omitempty"`
 	Replacement *replacementFrame   `json:"replacement,omitempty"`
@@ -172,4 +174,8 @@ func CreateSnapshot(ctx context.Context, q zfs.SnapshotFrame) zfs.SnapshotResult
 
 func Restore(ctx context.Context, q zfs.RestoreFrame) zfs.RestoreResult {
 	return exchange(ctx, taskFrame{Restore: &q}, zfs.RestoreResult{Code: "unavailable"}, q.Confirmed, func(r *zfs.RestoreResult) *string { return &r.Code })
+}
+
+func Services(ctx context.Context, f services.Frame) services.Result {
+	return exchange(ctx, taskFrame{Service: &f}, services.Result{Code: "unavailable"}, f.Query.Confirmed, func(r *services.Result) *string { return &r.Code })
 }

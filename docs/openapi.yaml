@@ -99,6 +99,73 @@ paths:
                           stop: { type: string }
                           path: { type: string }
         default: *error
+  /api/services:
+    post:
+      description: SYS-001 系统服务清单、详情、预览和单次确认。仅清单允许只读用户。L3 另需完整名称和当前密码。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              additionalProperties: false
+              properties:
+                action: { type: string, enum: [list, detail, start, stop, restart, reload, enable, disable, reset-failed] }
+                name: { type: string }
+                ticket: { type: string }
+                confirmed: { type: boolean }
+                confirmTarget: { type: string }
+                password: { type: string, format: password, writeOnly: true }
+      responses:
+        '200':
+          description: 当前状态或核验结果，unknown 不可自动重试
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [ok, partial, failed, unknown] }
+                      ticket: { type: string }
+                      units:
+                        type: array
+                        items: &serviceUnit
+                          type: object
+                          required: [name, active, sub, boot]
+                          properties:
+                            name: { type: string }
+                            active: { type: string }
+                            sub: { type: string }
+                            boot: { type: string }
+                      detail:
+                        allOf:
+                          - *serviceUnit
+                          - type: object
+                            required: [dependencies, actions, reason, critical]
+                            properties:
+                              dependencies: { type: array, items: { type: string } }
+                              actions: { type: array, items: { type: string, enum: [start, stop, restart, reload, enable, disable, reset-failed] } }
+                              reason: { type: string }
+                              critical: { type: boolean }
+        '409':
+          description: 目标不可安全操作或确认依据已变化
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [unsafe, changed] }
+        default: *error
   /api/identities:
     post:
       description: USER-001、USER-003 本地身份与 Samba 账户清单、变更预览与提交
