@@ -122,4 +122,4 @@ MON-005、MON-006 已有[历史监控](development.md#历史监控)、临时库�
 - [ ] ZFS-008 P2 [池创建](backend.md#zfs-008-创建存储池)、[导入导出](backend.md#zfs-008-存储池导入导出)、[逐盘初始化](backend.md#zfs-008-逐盘初始化)和[销毁保护](backend.md#zfs-008-销毁存储池)（销毁已验隔离单盘双服务，三种导入与安全导出已验隔离单盘，建池与初始化已验隔离虚拟盘和合成界面，[建池与导入导出核准握手](backend.md#建池与导入导出握手联验)已验来宾双服务，核准顺序修复后已复验单盘导入导出，真实休眠及部分写入中断待验）
 - [ ] ZFS-009 P2 [新增顶层 VDEV 与镜像扩容](backend.md#zfs-009-数据-vdev-扩容)及[逐盘换大盘与 RAIDZ 扩宽](backend.md#逐盘换大盘与-raidz-扩宽)已验隔离来宾和合成界面，物理休眠及写入中断待验。[原生加密密钥](backend.md#zfs-009-原生加密)已验隔离来宾双服务、继承范围、审计、解密备份和合成界面键盘预览，跨重启锁定待验。[池特性兼容性检查与升级](backend.md#池特性验证)已验隔离来宾双服务及合成界面，物理休眠和中断待验。
 - [ ] CORE-012 P1 [脱敏配置导出](backend.md#core-012-脱敏配置导出)、[手动加密备份](backend.md#core-012-手动加密备份)、[独立定时备份](deployment.md#core-012-独立定时备份)、[本机停服恢复](deployment.md#core-012-本机停服恢复)及[本机停服清除](deployment.md#core-012-本机停服清除)（[恢复](database.md#core-012-恢复验证)和[清除](database.md#core-012-清除验证)已做合成回归，systemd 实机和原生业务联验待验）
-- [ ] CORE-013 P2 ARM64 实机验证及 Ubuntu 兼容测试
+- [ ] CORE-013 P2 [九项增强的多平台回归与复验步骤](platform-validation.md)（Debian 13 AMD64 自动化回归、ARM64 仿真及两版 Ubuntu AMD64 容器测试已有记录，ARM64 实机及原生联验待完成）
