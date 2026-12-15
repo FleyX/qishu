@@ -21,6 +21,7 @@ import (
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/monitor"
+	"qishu/internal/modules/network"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
 )
@@ -33,7 +34,7 @@ func TestAuthentication(t *testing.T) {
 	defer db.Close()
 	c := config.Config{Mode: "native", IdleSeconds: 7200, LifetimeSeconds: 604800, FailureLimit: 1}
 	s := auth.New(db, c)
-	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock"), tasks.New("mock"), disks.New("mock"), zfs.New("mock"), zfs.NewDatasets("mock", nil), zfs.NewMonitor("mock", nil, nil)))
+	h := Access(c, New(nil, s, environment.New("mock"), monitor.New("mock"), tasks.New("mock"), disks.New("mock"), zfs.New("mock"), zfs.NewDatasets("mock", nil), zfs.NewMonitor("mock", nil, nil), network.Reader{}))
 	const host = "https://127.0.0.1"
 	var cookie *http.Cookie
 	var csrf string
@@ -95,6 +96,10 @@ func TestAuthentication(t *testing.T) {
 	call("POST", "session", login, 403, "forbidden")
 	origin = host
 	call("POST", "session", login, 200, "")
+	origin = "https://example.invalid"
+	call("GET", "network/listeners", "", 403, "forbidden")
+	origin = host
+	call("GET", "network", "", 503, "unavailable")
 	call("POST", "password", change, 403, "forbidden")
 	call("GET", "csrf", "", 200, "")
 	origin = ""
@@ -144,12 +149,23 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	defer live.StartHistory(dir)()
 	readTimers := tasks.New("mock")
 	readDisks := disks.New("mock")
+	var token, csrf string
+	revokeNetwork := false
+	netRead := network.Reader{Status: func(context.Context) (network.Status, error) {
+		return network.Status{Interfaces: []network.Interface{{Name: "eth0", Index: 1}}}, nil
+	}, Listeners: func(context.Context) ([]network.Listener, error) {
+		if revokeNetwork {
+			if err := s.Logout(ctx, token); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return []network.Listener{{Protocol: "tcp", Local: "*:80", Processes: "privateProcess"}}, nil
+	}}
 	readMonitor := zfs.NewMonitor("mock", nil, nil)
 	readPools := zfs.New("mock")
 	readDatasets := zfs.NewDatasets("mock", nil)
-	h := Access(c, New(nil, s, environment.New("mock"), live, func(ctx context.Context) (tasks.Inventory, error) { return readTimers(ctx) }, func(ctx context.Context, admin bool) (disks.Inventory, error) { return readDisks(ctx, admin) }, func(ctx context.Context) (zfs.Inventory, error) { return readPools(ctx) }, func(ctx context.Context, admin bool) (zfs.Datasets, error) { return readDatasets(ctx, admin) }, func(ctx context.Context) zfs.Monitoring { return readMonitor(ctx) }))
+	h := Access(c, New(nil, s, environment.New("mock"), live, func(ctx context.Context) (tasks.Inventory, error) { return readTimers(ctx) }, func(ctx context.Context, admin bool) (disks.Inventory, error) { return readDisks(ctx, admin) }, func(ctx context.Context) (zfs.Inventory, error) { return readPools(ctx) }, func(ctx context.Context, admin bool) (zfs.Datasets, error) { return readDatasets(ctx, admin) }, func(ctx context.Context) zfs.Monitoring { return readMonitor(ctx) }, netRead))
 	const host = "https://127.0.0.1"
-	var token, csrf string
 	call := func(path, body string, status int, code string) string {
 		t.Helper()
 		method := "GET"
@@ -188,6 +204,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 		}
 		csrf = out.Data.CSRF
 	}
+	call("network/listeners", "", 401, "unauthorized")
 	call("zfs/monitor", "", 401, "unauthorized")
 	call("monitor/history?from=0&to=1000", "", 401, "unauthorized")
 	call("monitor", "", 401, "unauthorized")
@@ -199,6 +216,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	login("owner", "synthetic-secret")
 	call("disks", "", 200, "fingerprint")
 	call("zfs/pools", "", 200, "demo")
+	call("network/listeners", "", 200, "privateProcess")
+	call("network/listeners?pid=1", "", 400, "invalid_request")
+	call("network", "{}", 405, "method_not_allowed")
 	call("zfs/monitor", "", 200, "unavailable")
 	call("events?topic=zfsMonitor", "", 400, "invalid_request")
 	call("zfs/monitor?pool=test", "", 400, "invalid_request")
@@ -409,6 +429,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("monitor/history?from=0&to=31536000001", "", 400, "invalid_request")
 	call("monitor/history?from=1&to=0", "", 400, "invalid_request")
 	call("monitor", "", 200, "disks")
+	call("network", "", 200, "eth0")
+	call("network/listeners", "", 403, "forbidden")
 	call("monitor", `{"previous":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120},"policy":{"retentionDays":365,"historyDisabled":false,"activeSeconds":5,"idleSeconds":60}}`, 403, "forbidden")
 	call("monitor", "", 200, `"activeSeconds":10`)
 	for _, key := range []string{"helper", "dependency", "installed"} {
@@ -659,6 +681,11 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	if strings.Contains(call("zfs/datasets", "", 401, "unauthorized"), "demo") {
 		t.Fatal("revoked during dataset read")
+	}
+	login("owner", "synthetic-secret")
+	revokeNetwork = true
+	if strings.Contains(call("network/listeners", "", 401, "unauthorized"), "privateProcess") {
+		t.Fatal("listener disclosure")
 	}
 	login("owner", "synthetic-secret")
 	readMonitor = func(ctx context.Context) zfs.Monitoring {

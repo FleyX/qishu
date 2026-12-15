@@ -57,29 +57,31 @@ const title = computed(() =>
         ? "login"
         : route.path === "/password"
           ? "change"
-          : route.path === "/navigation"
-            ? "navigation"
-            : route.path === "/notifications"
-              ? "notifications"
-              : route.path === "/zfs/pools"
-                ? "pools"
-                : route.path === "/zfs/schedules"
-                  ? "schedules"
-                  : route.path === "/zfs/snapshots"
-                    ? "snapshots"
-                    : route.path === "/zfs/datasets"
-                      ? "datasets"
-                      : route.path === "/linux/users"
-                        ? "linuxUsers"
-                        : route.path === "/linux/groups"
-                          ? "linuxGroups"
-                          : route.path === "/disks"
-                            ? "disks"
-                            : route.path === "/tasks"
-                              ? "tasks"
-                              : route.path === "/protection"
-                                ? "protection"
-                                : (page.value?.name ?? "home"),
+          : route.path === "/network"
+            ? "networkStatus"
+            : route.path === "/navigation"
+              ? "navigation"
+              : route.path === "/notifications"
+                ? "notifications"
+                : route.path === "/zfs/pools"
+                  ? "pools"
+                  : route.path === "/zfs/schedules"
+                    ? "schedules"
+                    : route.path === "/zfs/snapshots"
+                      ? "snapshots"
+                      : route.path === "/zfs/datasets"
+                        ? "datasets"
+                        : route.path === "/linux/users"
+                          ? "linuxUsers"
+                          : route.path === "/linux/groups"
+                            ? "linuxGroups"
+                            : route.path === "/disks"
+                              ? "disks"
+                              : route.path === "/tasks"
+                                ? "tasks"
+                                : route.path === "/protection"
+                                  ? "protection"
+                                  : (page.value?.name ?? "home"),
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
 const themes = ["system", "light", "dark"] as const;
@@ -197,6 +199,13 @@ watchEffect(() => {
             ><ElIcon :size="18"><Timer /></ElIcon
             ><span v-if="!collapsed">{{ t("tasks") }}</span></RouterLink
           >
+          <RouterLink
+            to="/network"
+            :title="t('networkStatus')"
+            :aria-label="t('networkStatus')"
+            ><ElIcon :size="18"><Connection /></ElIcon
+            ><span v-if="!collapsed">{{ t("networkStatus") }}</span></RouterLink
+          >
           <template v-if="user.role === 'admin'">
             <RouterLink
               v-for="item in adminPages"
@@ -290,6 +299,7 @@ watchEffect(() => {
           <RouterView
             v-else-if="
               [
+                '/network',
                 '/protection',
                 '/shares',
                 '/cloud',

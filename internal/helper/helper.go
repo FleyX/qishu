@@ -124,6 +124,10 @@ func (e endpoint) handle(c *net.UnixConn) {
 		return
 	}
 	switch kind {
+	case "listeners":
+		if e.owner == 0 && e.currentWeb() {
+			serveListeners(c)
+		}
 	case "diagnose":
 		io.WriteString(c, success)
 	case "poolEvents":
@@ -314,6 +318,8 @@ func readFrame(r io.Reader) (string, []byte, error) {
 		return "", nil, errors.New("请求帧过长")
 	}
 	switch {
+	case string(body) == listenersFrame:
+		return "listeners", body, nil
 	case string(body) == eventsFrame:
 		return "poolEvents", body, nil
 	case string(body) == request:

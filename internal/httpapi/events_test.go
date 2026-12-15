@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bufio"
+	"qishu/internal/modules/network"
 
 	"io"
 	"net/http"
@@ -43,7 +44,7 @@ func TestStreamReauth(t *testing.T) {
 		t.Fatal(err)
 	}
 	scanner := environment.New("mock")
-	server := httptest.NewServer(Access(c, New(nil, s, scanner, nil, nil, nil, nil, nil, nil)))
+	server := httptest.NewServer(Access(c, New(nil, s, scanner, nil, nil, nil, nil, nil, nil, network.Reader{})))
 	defer server.Close()
 	client := server.Client()
 	client.Timeout = 4 * time.Second

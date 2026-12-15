@@ -58,6 +58,10 @@ const router = createRouter({
       component: () => import("./features/auth/Notifications.vue"),
     },
     {
+      path: "/network",
+      component: () => import("./features/network/Network.vue"),
+    },
+    {
       path: "/diagnostics",
       name: "diagnostics",
       component: () => import("./features/environment/Environment.vue"),

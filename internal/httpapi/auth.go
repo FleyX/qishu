@@ -19,6 +19,7 @@ import (
 	"qishu/internal/modules/environment"
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/monitor"
+	"qishu/internal/modules/network"
 	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/shares"
 	"qishu/internal/modules/tasks"
@@ -73,7 +74,7 @@ func authError(w http.ResponseWriter, err error) {
 	}
 }
 
-func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader, poolsRead zfs.Reader, datasetsRead zfs.DatasetReader, monitorRead zfs.MonitorReader) {
+func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader, poolsRead zfs.Reader, datasetsRead zfs.DatasetReader, monitorRead zfs.MonitorReader, netRead network.Reader) {
 	snapshotsRead := zfs.NewSnapshots(poolsRead)
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -679,6 +680,32 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					}
 					_, err = s.Observe(ctx, token, false)
 				}
+			case "/api/network", "/api/network/listeners":
+				admin := r.URL.Path == "/api/network/listeners"
+				if _, err = s.Observe(ctx, token, admin); err != nil {
+					break
+				}
+				if origins := r.Header.Values("Origin"); len(origins) > 0 && (len(origins) != 1 || origins[0] != r.URL.Scheme+"://"+r.Host) {
+					err = auth.Forbidden
+					break
+				}
+				if r.URL.RawQuery != "" {
+					err = auth.Invalid
+					break
+				}
+				var readErr error
+				if admin && netRead.Listeners != nil {
+					data, readErr = netRead.Listeners(ctx)
+				} else if !admin && netRead.Status != nil {
+					data, readErr = netRead.Status(ctx)
+				} else {
+					failure(w, 503, "unavailable")
+					return
+				}
+				if _, err = s.Observe(ctx, token, admin); err == nil && readErr != nil {
+					failure(w, 503, "unavailable")
+					return
+				}
 			case "/api/monitor":
 				if _, err = s.Observe(ctx, token, false); err == nil {
 					if live == nil {
@@ -863,6 +890,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/tasks/logs", handler)
 	r.Post("/api/tasks/editor", handler)
 	r.Get("/api/monitor/history", handler)
+	r.Get("/api/network", handler)
+	r.Get("/api/network/listeners", handler)
 	r.Get("/api/monitor", handler)
 	r.Post("/api/monitor", handler)
 	r.Get("/api/environment", handler)

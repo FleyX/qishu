@@ -1454,6 +1454,69 @@ paths:
         '403': *error
         '429': *error
         default: *error
+  /api/network:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 网络状态。缺失字段不可用，流量按接收、发送排列。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [interfaces]
+                    properties:
+                      dns: &networkStrings { type: array, items: { type: string } }
+                      ipv4: *networkStrings
+                      ipv6: *networkStrings
+                      interfaces:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, index]
+                          properties:
+                            index: { type: integer }
+                            name: { type: string }
+                            state: { type: string }
+                            mac: { type: string }
+                            mtu: { type: integer }
+                            speedMbps: { type: integer }
+                            kind: { type: string }
+                            master: { type: string }
+                            parent: { type: string }
+                            vlan: { type: integer }
+                            addresses: *networkStrings
+                            bytes: &networkPair { type: array, minItems: 2, maxItems: 2, items: { type: integer } }
+                            errors: *networkPair
+                            dropped: *networkPair
+                            rates: { type: array, minItems: 2, maxItems: 2, items: { type: number } }
+        default: *error
+  /api/network/listeners:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 仅面板管理员查询本机监听
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [protocol, local]
+                      properties:
+                        protocol: { type: string }
+                        local: { type: string }
+                        processes: { type: string }
+        default: *error
   /api/monitor:
     post:
       security: *session

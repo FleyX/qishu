@@ -145,6 +145,7 @@ func TestFrameRouting(t *testing.T) {
 	evidence := "task demo.timer " + strings.Repeat("a", 32) + "\n"
 	editor := `{"request":{"action":"preview"}}`
 	for _, tt := range []struct{ body, kind string }{
+		{listenersFrame, "listeners"}, {listenersFrame + listenersFrame, ""}, {"network listeners 1\n", ""},
 		{eventsFrame, "poolEvents"}, {eventsFrame + eventsFrame, ""}, {"zfs events tank\n", ""}, {request, "diagnose"}, {"task demo.timer \n", "task"}, {evidence, "task"},
 		{editor, "editor"}, {editor + strings.Repeat(" ", frameLimit-len(editor)), "editor"},
 		{editor + strings.Repeat(" ", frameLimit-len(editor)+1), ""},

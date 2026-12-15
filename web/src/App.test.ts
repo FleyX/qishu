@@ -27,6 +27,7 @@ it("switches theme, language and navigation without a server", async () => {
   });
   await router.push("/");
   const page = mount(App, {
+    attachTo: document.body,
     global: { plugins: [router, i18n, VueQueryPlugin] },
   });
   try {
@@ -34,6 +35,10 @@ it("switches theme, language and navigation without a server", async () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     await page.get('[aria-label="收起导航"]').trigger("click");
     expect(page.get(".shell").classes()).toContain("collapsed");
+    const link = page.get<HTMLAnchorElement>('a[href="/network"]').element;
+    link.focus();
+    expect(document.activeElement).toBe(link);
+    expect(link.getAttribute("aria-label")).toBe("网络状态");
     await page.get('[title="切换主题"]').trigger("click");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     await page.get(".tools button").trigger("click");

@@ -2,13 +2,14 @@ package httpapi
 
 import (
 	"net/http/httptest"
+	"qishu/internal/modules/network"
 	"strings"
 	"testing"
 	"testing/fstest"
 )
 
 func TestRoutes(t *testing.T) {
-	handler := New(fstest.MapFS{"index.html": {Data: []byte("app")}}, nil, nil, nil, nil, nil, nil, nil, nil)
+	handler := New(fstest.MapFS{"index.html": {Data: []byte("app")}}, nil, nil, nil, nil, nil, nil, nil, nil, network.Reader{})
 	for _, tc := range []struct {
 		method, url string
 		status      int
