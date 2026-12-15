@@ -719,6 +719,10 @@ paths:
                   required: [name, groups, allowWake]
                   properties:
                     name: { type: string }
+                    mode: { type: string, enum: [inspect, check, add, convert, extend] }
+                    poolID: { type: string }
+                    vdev: { type: string }
+                    check: { type: string }
                     groups:
                       type: array
                       items:
@@ -739,7 +743,7 @@ paths:
                     confirmed: { type: boolean }
       responses:
         '200':
-          description: 建池预览和执行结果
+          description: 建池、扩容预览、执行及只读核对
           content:
             application/json:
               schema:
@@ -750,7 +754,32 @@ paths:
                     type: object
                     required: [code]
                     properties:
-                      code: { type: string, enum: [preview, complete, unknown, blocked, changed, unavailable] }
+                      code: { type: string, enum: [preview, complete, unknown, blocked, changed, unavailable, inspected, unsupported, small, running, failed, mounted, shared, tasks, busy] }
+                      poolID: { type: string }
+                      size: { type: integer }
+                      check: { type: string }
+                      layout:
+                        type: array
+                        items:
+                          type: object
+                          required: [kind, id, members, leaves]
+                          properties:
+                            kind: { type: string, enum: [single, mirror, raidz1, raidz2, raidz3] }
+                            id: { type: string }
+                            members: { type: array, items: { type: string } }
+                            leaves: { type: array, items: { type: string } }
+                      progress:
+                        type: object
+                        required: [kind, state, revision]
+                        properties:
+                          kind: { type: string }
+                          state: { type: string }
+                          revision: { type: string }
+                          started: { type: integer }
+                          ended: { type: integer }
+                          examined: { type: integer }
+                          total: { type: integer }
+                          errors: { type: integer }
                       ticket: { type: string }
                       capacity: { type: integer }
                       tolerance: { type: integer }

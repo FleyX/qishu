@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { poolDisks } from "./poolDisks";
 import "element-plus/theme-chalk/el-input.css";
 import "element-plus/theme-chalk/el-select.css";
 import "element-plus/theme-chalk/el-option.css";
@@ -31,18 +32,7 @@ const kinds = [
   "cache",
   "spare",
 ];
-const disks = computed(() =>
-  props.items.filter(
-    (d) =>
-      d.identity === "known" &&
-      d.fingerprint &&
-      d.state === "online" &&
-      d.nodes.length === 1 &&
-      d.nodes[0].kind === "disk" &&
-      d.nodes[0].mounts?.length === 0 &&
-      !d.nodes[0].targets.length,
-  ),
-);
+const disks = computed(() => poolDisks(props.items));
 const name = ref(""),
   groups = ref<{ kind: Group["kind"]; ids: string[] }[]>([
     { kind: "single", ids: [] },

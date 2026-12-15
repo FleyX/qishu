@@ -1068,6 +1068,11 @@ export interface paths {
                         password?: string;
                         change: {
                             name: string;
+                            /** @enum {string} */
+                            mode?: "inspect" | "check" | "add" | "convert" | "extend";
+                            poolID?: string;
+                            vdev?: string;
+                            check?: string;
                             groups: {
                                 /** @enum {string} */
                                 kind: "single" | "stripe" | "mirror" | "raidz1" | "raidz2" | "raidz3" | "log" | "cache" | "spare";
@@ -1084,7 +1089,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description 建池预览和执行结果 */
+                /** @description 建池、扩容预览、执行及只读核对 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1093,7 +1098,27 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "preview" | "complete" | "unknown" | "blocked" | "changed" | "unavailable";
+                                code: "preview" | "complete" | "unknown" | "blocked" | "changed" | "unavailable" | "inspected" | "unsupported" | "small" | "running" | "failed" | "mounted" | "shared" | "tasks" | "busy";
+                                poolID?: string;
+                                size?: number;
+                                check?: string;
+                                layout?: {
+                                    /** @enum {string} */
+                                    kind: "single" | "mirror" | "raidz1" | "raidz2" | "raidz3";
+                                    id: string;
+                                    members: string[];
+                                    leaves: string[];
+                                }[];
+                                progress?: {
+                                    kind: string;
+                                    state: string;
+                                    revision: string;
+                                    started?: number;
+                                    ended?: number;
+                                    examined?: number;
+                                    total?: number;
+                                    errors?: number;
+                                };
                                 ticket?: string;
                                 capacity?: number;
                                 tolerance?: number;

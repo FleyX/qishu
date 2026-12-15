@@ -78,3 +78,32 @@ func TestPoolApprovalAfterInspection(t *testing.T) {
 		})
 	}
 }
+
+func TestExpansionConfirmation(t *testing.T) {
+	s, _ := fixture(t)
+	token := signedIn(t, s, "test")
+	ctx := t.Context()
+	id := strings.Repeat("1", 64)
+	check := id + ".0.100." + id
+	q := zfs.PoolCreation{Mode: "convert", Name: "tank", PoolID: "12", Vdev: "20", Check: check, AllowWake: true, Confirmed: true, Ticket: id, Groups: []zfs.PoolGroup{{Kind: "single", Members: []zfs.PoolDisk{{Name: "sda", Target: id}}}}}
+	for _, tc := range []struct {
+		name, password string
+		want           error
+	}{{"tan", "synthetic", Confirmation}, {"tank", "wrong", Denied}, {"tank", "synthetic", nil}} {
+		r, e := s.CreatePool(ctx, token, "ip", PoolCreationRequest{Change: q, ConfirmName: tc.name, Password: tc.password})
+		if e != tc.want || e == nil && r.Code != "unavailable" {
+			t.Fatal(r, e)
+		}
+	}
+	db := schema.New(s.db)
+	if err := s.record(ctx, db, event{"test", "expansionEvidence", "tank 12"}, check); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.ExpansionEvidence(ctx, "tank 12"); err != nil || got != check {
+		t.Fatal(err)
+	}
+	rows, err := s.Audit(ctx, token, 0)
+	if err != nil || len(rows) == 0 || rows[0].Result != "recorded" {
+		t.Fatal(err, rows)
+	}
+}

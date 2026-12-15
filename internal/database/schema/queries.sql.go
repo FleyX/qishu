@@ -442,6 +442,18 @@ func (q *Queries) EnableChannel(ctx context.Context, arg EnableChannelParams) er
 	return err
 }
 
+const expansionEvidence = `-- name: ExpansionEvidence :one
+SELECT result FROM audit_events WHERE action = 'expansionEvidence' AND target = ?
+ORDER BY id DESC LIMIT 1
+`
+
+func (q *Queries) ExpansionEvidence(ctx context.Context, target string) (string, error) {
+	row := q.db.QueryRowContext(ctx, expansionEvidence, target)
+	var result string
+	err := row.Scan(&result)
+	return result, err
+}
+
 const expireRuns = `-- name: ExpireRuns :exec
 DELETE FROM task_runs WHERE max(started,ended)<?1
 `
@@ -630,7 +642,7 @@ func (q *Queries) ListAccounts(ctx context.Context) ([]ListAccountsRow, error) {
 
 const listAudit = `-- name: ListAudit :many
 SELECT id, actor, action, target,
-       CAST(CASE WHEN action = 'replacementEvidence' THEN 'recorded' ELSE result END AS TEXT) AS result,
+       CAST(CASE WHEN action IN ('replacementEvidence', 'expansionEvidence') THEN 'recorded' ELSE result END AS TEXT) AS result,
        created_at
 FROM audit_events WHERE id < ? ORDER BY id DESC LIMIT 50
 `

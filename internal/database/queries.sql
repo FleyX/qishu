@@ -62,7 +62,7 @@ INSERT INTO audit_events(actor, action, target, result, created_at) VALUES (?, ?
 
 -- name: ListAudit :many
 SELECT id, actor, action, target,
-       CAST(CASE WHEN action = 'replacementEvidence' THEN 'recorded' ELSE result END AS TEXT) AS result,
+       CAST(CASE WHEN action IN ('replacementEvidence', 'expansionEvidence') THEN 'recorded' ELSE result END AS TEXT) AS result,
        created_at
 FROM audit_events WHERE id < ? ORDER BY id DESC LIMIT 50;
 
@@ -311,3 +311,7 @@ DELETE FROM file_roots WHERE path=?;
 SELECT CAST(min(created_at + lifetime_ns, last_seen + idle_ns) AS INTEGER) AS expires_at
 FROM sessions JOIN accounts ON accounts.id = sessions.account_id
 WHERE digest = ? AND accounts.id = ? AND disabled = 0 AND role = 'admin';
+
+-- name: ExpansionEvidence :one
+SELECT result FROM audit_events WHERE action = 'expansionEvidence' AND target = ?
+ORDER BY id DESC LIMIT 1;

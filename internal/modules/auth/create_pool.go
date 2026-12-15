@@ -37,6 +37,16 @@ func (s *Service) CreatePool(ctx context.Context, token, source string, m PoolCr
 	e.target = q.Intent()
 	if q.Confirmed {
 		e.action = "createPool"
+	}
+	if q.Mode != "" {
+		e.action = "previewExpansion"
+		if q.Confirmed {
+			e.action = "expandPool"
+		} else if q.Mode == "check" || q.Mode == "inspect" {
+			e.action = "inspectExpansion"
+		}
+	}
+	if q.Confirmed {
 		if m.ConfirmName != q.Name || m.Password == "" {
 			return out, Confirmation
 		}
@@ -63,7 +73,26 @@ func (s *Service) CreatePool(ctx context.Context, token, source string, m PoolCr
 	if _, err = s.Observe(ctx, token, true); err != nil {
 		return out, err
 	}
-	out = helper.CreatePool(ctx, q, digest("poolCreation:"+token), s.poolApproval(token, a.ID))
+	approve := s.poolApproval(token, a.ID)
+	if q.Mode == "check" {
+		evidence, err := db.ExpansionEvidence(ctx, q.Name+" "+q.PoolID)
+		if err != nil || evidence != q.Check {
+			return out, Invalid
+		}
+	}
+	if q.Mode != "" && q.Confirmed {
+		// 原连接挑战只会在 Helper 复核预期摘要后到达。先留存核对依据，最后查询会话期限。
+		approve = func(ctx context.Context) time.Time {
+			if s.record(ctx, db, event{a.Username, "expansionEvidence", q.Name + " " + q.PoolID}, q.Check) != nil {
+				return time.Time{}
+			}
+			return s.poolApproval(token, a.ID)(ctx)
+		}
+	}
+	out = helper.CreatePool(ctx, q, digest("poolCreation:"+token), approve)
+	if q.Mode == "inspect" && out.Code == "inspected" {
+		out.Check, _ = db.ExpansionEvidence(ctx, q.Name+" "+out.PoolID)
+	}
 	if s.record(context.WithoutCancel(ctx), db, e, out.Code) != nil {
 		return zfs.CreationReport{Code: "unknown"}, nil
 	}

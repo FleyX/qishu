@@ -1375,6 +1375,42 @@ export const i18n = createI18n({
       initRisk:
         "整盘初始化将清除分区表和文件系统签名，可能导致数据永久丢失，不能保证安全擦除。预览和执行都可能唤醒磁盘。",
       initName: "输入整盘名称 {name} 确认",
+      poolName: "池名",
+      expandSize: "池总容量 {size}",
+      expandPrevious: "上方为写入前的记录，请只读核对当前状态。",
+      expandRisk_add:
+        "新盘会写入分区和标签。新增数据组长期参与分配，面板不支持移除。",
+      expandRisk_convert:
+        "新盘会写入分区和标签。在重建完成之前，原盘故障仍可能导致整池丢失。",
+      expandRisk_extend:
+        "新盘会写入分区和标签。重建期间仍依赖原镜像，其他数据组的容错不变。",
+      expandPool: "扩展 ZFS 数据 VDEV",
+      expansionEvidence: "扩容核对依据",
+      inspectExpansion: "只读核对扩容",
+      previewExpansion: "预览扩容",
+      expandRules:
+        "读取、预览、确认和核对可能唤醒磁盘。仅限未挂载的健康整盘池和空白盘。新增同型同宽顶层组增加容量，任一组丢失都可能毁池。镜像重建完成后仅提高该组冗余，不增加预计容量。拓扑写入不可自动撤销，请先备份。",
+      expandRead: "允许唤醒并读取拓扑",
+      expandAction: "变更类型与目标组",
+      expand_add: "增加顶层 VDEV",
+      expand_convert: "单盘转镜像",
+      expand_extend: "镜像增加成员",
+      expandImpact:
+        "预计新增可用容量 {size}，完成后该组可容忍 {count} 盘故障。",
+      expandConfirm: "确认不可逆拓扑变更",
+      expandCheck: "允许唤醒并只读核对上次变更",
+      expandProgress: "重建检查量",
+      expand_inspected: "已读取池，按 GUID 选择目标。",
+      expand_preview: "请核对原拓扑、目标和新盘。确认两分钟内有效。",
+      expand_complete: "已核对目标拓扑和实际池容量。",
+      expand_unknown: "结果未知。请重新读取池并只读核对，勿重试写入。",
+      expand_running: "正在重建。稍后只读核对。",
+      expand_failed: "重建取消或存在错误，请在本机检查，勿重试。",
+      expand_unsupported:
+        "仅支持常规整盘数据组。新增组须同型同宽，仅单盘或镜像可附加成员。",
+      expand_small: "无法确认新盘足够大，请检查成员容量。",
+      expand_blocked:
+        "无法安全扩容。请检查只读属性、系统盘、磁盘占用、签名、依赖及本机支持。",
       createPool: "创建 ZFS 存储池",
       poolCreationRequest: "建池请求",
       previewPoolCreation: "预览建池",
@@ -3337,6 +3373,47 @@ export const i18n = createI18n({
       initRisk:
         "Whole-disk initialization removes partition tables and filesystem signatures. Data may be permanently lost. Secure erasure is not guaranteed. Preview and execution may wake disks.",
       initName: "Enter the whole disk name {name} to confirm",
+      poolName: "Pool name",
+      expandSize: "Raw pool size {size}",
+      expandPrevious:
+        "The layout above predates the write. Check the current state.",
+      expandRisk_add:
+        "New disks will be partitioned and labeled. The new group receives allocations and cannot be removed here.",
+      expandRisk_convert:
+        "The new disk will be partitioned and labeled. Losing the original disk during resilvering can still destroy the pool.",
+      expandRisk_extend:
+        "The new disk will be partitioned and labeled. Resilvering relies on the original mirror. Other groups gain no redundancy.",
+      expandPool: "Expand ZFS data VDEVs",
+      expansionEvidence: "Expansion evidence",
+      inspectExpansion: "Inspect expansion",
+      previewExpansion: "Preview expansion",
+      expandRules:
+        "Reading, previewing, confirming and checking may wake disks. Requires an unmounted healthy whole-disk pool and blank disks. A matching top-level group adds capacity. Losing any group can destroy the pool. Mirroring improves only that group’s redundancy after resilvering, with no expected capacity gain. No automatic rollback. Back up first.",
+      expandRead: "Allow wake and read topology",
+      expandAction: "Operation and target group",
+      expand_add: "Add top-level VDEV",
+      expand_convert: "Convert disk to mirror",
+      expand_extend: "Add mirror member",
+      expandImpact:
+        "Estimated usable gain {size}. This group can tolerate {count} disk failures after completion.",
+      expandConfirm: "Confirm irreversible topology change",
+      expandCheck: "Allow wake and check last change (read-only)",
+      expandProgress: "Resilver examined",
+      expand_inspected: "Pool loaded. Select the target by GUID.",
+      expand_preview:
+        "Verify the original layout, target and new disks. Confirmation expires in two minutes.",
+      expand_complete: "Target layout and actual pool size verified.",
+      expand_unknown:
+        "Outcome unknown. Read the pool and check the result without retrying the write.",
+      expand_running: "Resilver in progress. Check again later.",
+      expand_failed:
+        "Resilver canceled or errors detected. Inspect locally. Do not retry.",
+      expand_unsupported:
+        "Only regular whole-disk data groups are supported. Match type and width for additions. Attach only to a disk or mirror.",
+      expand_small:
+        "Cannot confirm sufficient disk size. Check member capacities.",
+      expand_blocked:
+        "Expansion blocked. Check read-only mode, system disks, usage, signatures, dependencies and native support.",
       createPool: "Create ZFS pool",
       poolCreationRequest: "Pool creation request",
       previewPoolCreation: "Preview pool creation",

@@ -12,6 +12,12 @@ type Events =
 const { t, locale, te } = useI18n();
 function resultText(row: Events[number]) {
   if (
+    ["previewExpansion", "expandPool", "inspectExpansion"].includes(row.action)
+  ) {
+    for (const prefix of ["expand_", "transfer_"])
+      if (te(prefix + row.result)) return t(prefix + row.result);
+  }
+  if (
     ["scanPools", "transferPool", "previewTransfer"].includes(row.action) &&
     te("transfer_" + row.result)
   )

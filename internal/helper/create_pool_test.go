@@ -141,3 +141,45 @@ func TestPoolConfirmationDuringInspection(t *testing.T) {
 		})
 	}
 }
+
+func TestExpansionTicketScope(t *testing.T) {
+	for _, field := range []string{"check", "mode", "pool", "group", "disk", "session", "valid"} {
+		t.Run(field, func(t *testing.T) {
+			writes := 0
+			run := func(ctx context.Context, q zfs.PoolCreation) zfs.CreationReport {
+				if q.Confirmed {
+					writes++
+					if q.Ticket != "revision" || q.Check != "expected" {
+						t.Fatal("proof")
+					}
+					return zfs.CreationReport{Code: "complete"}
+				}
+				return zfs.CreationReport{Code: "preview", Ticket: "revision", Check: "expected"}
+			}
+			f := poolCreationFrame{Owner: "session", Change: zfs.PoolCreation{Name: "tank", Mode: "convert", PoolID: "1", Vdev: "2", Groups: []zfs.PoolGroup{{Kind: "single", Members: []zfs.PoolDisk{{Name: "sda", Target: "first"}}}}}}
+			r := f.apply(t.Context(), run)
+			f.Change.Confirmed = true
+			f.Change.Ticket = r.Ticket
+			f.Change.Check = r.Check
+			other := f
+			switch field {
+			case "check":
+				other.Change.Check = "different"
+			case "mode":
+				other.Change.Mode = "extend"
+			case "pool":
+				other.Change.PoolID = "3"
+			case "group":
+				other.Change.Vdev = "4"
+			case "disk":
+				other.Change.Groups = []zfs.PoolGroup{{Kind: "single", Members: []zfs.PoolDisk{{Name: "sda", Target: "second"}}}}
+			case "session":
+				other.Owner = "other"
+			}
+			result := other.apply(t.Context(), run)
+			if (field == "valid") != (result.Code == "complete") || f.apply(t.Context(), run).Code != "changed" || writes > 1 {
+				t.Fatal(result, writes)
+			}
+		})
+	}
+}

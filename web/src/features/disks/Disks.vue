@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ExpandPool from "./ExpandPool.vue";
 import CreatePool from "./CreatePool.vue";
 import Initialize from "./Initialize.vue";
 import Check from "./Check.vue";
@@ -97,6 +98,12 @@ function capacity(n?: number) {
     <p v-if="error" role="alert">{{ t(failure) }}</p>
     <template v-else-if="data">
       <CreatePool
+        v-if="admin && data.mode === 'native' && !data.partial"
+        :items="data.items"
+        :capacity="capacity"
+        @refresh="refetch()"
+      />
+      <ExpandPool
         v-if="admin && data.mode === 'native' && !data.partial"
         :items="data.items"
         :capacity="capacity"

@@ -19,6 +19,10 @@ type PoolGroup struct {
 	Members []PoolDisk `json:"members"`
 }
 type PoolCreation struct {
+	Mode      string      `json:"mode,omitempty"`
+	PoolID    string      `json:"poolID,omitempty"`
+	Vdev      string      `json:"vdev,omitempty"`
+	Check     string      `json:"check,omitempty"`
 	Name      string      `json:"name"`
 	Groups    []PoolGroup `json:"groups"`
 	AllowWake bool        `json:"allowWake"`
@@ -26,16 +30,45 @@ type PoolCreation struct {
 	Ticket    string      `json:"ticket"`
 }
 type CreationReport struct {
-	Code      string `json:"code"`
-	Ticket    string `json:"ticket,omitempty"`
-	Capacity  uint64 `json:"capacity,omitempty"`
-	Tolerance int    `json:"tolerance"`
+	PoolID    string           `json:"poolID,omitempty"`
+	Layout    []ExpansionGroup `json:"layout,omitempty"`
+	Size      uint64           `json:"size,omitempty"`
+	Check     string           `json:"check,omitempty"`
+	Progress  *Scan            `json:"progress,omitempty"`
+	Code      string           `json:"code"`
+	Ticket    string           `json:"ticket,omitempty"`
+	Capacity  uint64           `json:"capacity,omitempty"`
+	Tolerance int              `json:"tolerance"`
 }
 
 var reservedPool = regexp.MustCompile("^(mirror|raidz|draid|spare|log|cache|special|dedup|c[0-9])")
 var minimum = map[string]int{"single": 1, "stripe": 2, "mirror": 2, "raidz1": 2, "raidz2": 3, "raidz3": 4, "log": 1, "cache": 1, "spare": 1}
 
 func (q PoolCreation) Valid() bool {
+	if q.Mode == "inspect" || q.Mode == "check" {
+		return q.AllowWake && !q.Confirmed && q.Ticket == "" && len(q.Groups) == 0 && poolName.MatchString(q.Name) && len(q.Name) <= 63 && q.Vdev == "" && (q.Mode == "inspect" && q.PoolID == "" && q.Check == "" || q.Mode == "check" && guid(q.PoolID) && validCheck(q.Check))
+	}
+	if q.Mode == "" && (q.Check != "" || q.PoolID != "" || q.Vdev != "") {
+		return false
+	}
+	if q.Mode != "" {
+		if q.Confirmed && !validCheck(q.Check) || !q.Confirmed && q.Check != "" || !guid(q.PoolID) || len(q.Groups) != 1 {
+			return false
+		}
+		k := q.Groups[0].Kind
+		switch q.Mode {
+		case "add":
+			if q.Vdev != "" || k != "single" && k != "mirror" && k != "raidz1" && k != "raidz2" && k != "raidz3" {
+				return false
+			}
+		case "convert", "extend":
+			if !guid(q.Vdev) || k != "single" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
 	if !q.AllowWake || !poolName.MatchString(q.Name) || len(q.Name) > 63 || reservedPool.MatchString(q.Name) || len(q.Groups) == 0 || q.Confirmed != version.MatchString(q.Ticket) || !q.Confirmed && q.Ticket != "" {
 		return false
 	}
@@ -70,6 +103,9 @@ func (q PoolCreation) Valid() bool {
 
 func (q PoolCreation) Intent() string {
 	s := q.Name
+	if q.Mode != "" {
+		s += " " + q.Mode + " " + q.PoolID + " " + q.Vdev
+	}
 	for _, g := range q.Groups {
 		s += " " + g.Kind
 		for _, m := range g.Members {
@@ -121,30 +157,12 @@ func CreatePool(ctx context.Context, q PoolCreation, approve func(context.Contex
 	if !q.Valid() || ctx.Err() != nil {
 		return blocked
 	}
-	raw, e := invoke(ctx, poolTool, "status", "-j", "-p", "-P")
-	var doc struct{ Pools map[string]record }
-	if e != nil || json.Unmarshal(raw, &doc) != nil || doc.Pools == nil {
+	if q.Mode != "" {
+		return expand(ctx, q, approve)
+	}
+	c, topologyID, ok := q.candidates(ctx, true)
+	if !ok {
 		return blocked
-	}
-	if _, ok := doc.Pools[q.Name]; ok {
-		return blocked
-	}
-	topologyID := initializationTopology(raw)
-	owner := func(name string) string {
-		if !noOtherOwner(raw, topology{}, name, resolver(ctx, disks.New("native"), os.Readlink)) {
-			return ""
-		}
-		return topologyID
-	}
-	c := map[string]poolCandidate{}
-	for _, g := range q.Groups {
-		for _, m := range g.Members {
-			d, id := disks.PoolCandidate(ctx, disks.Initialization{Name: m.Name, Target: m.Target, AllowWake: q.AllowWake}, owner)
-			if id == "" {
-				return blocked
-			}
-			c[m.Name] = poolCandidate{d, disks.ReplacementPath(d), id}
-		}
 	}
 	args, r := q.plan(c)
 	if args == nil {
@@ -281,4 +299,33 @@ func poolWriteAllowed(ctx context.Context, c map[string]poolCandidate, approve f
 		return false
 	}
 	return true
+}
+
+func (q PoolCreation) candidates(ctx context.Context, creating bool) (map[string]poolCandidate, string, bool) {
+	raw, e := invoke(ctx, poolTool, "status", "-j", "-p", "-P")
+	var doc struct{ Pools map[string]record }
+	if e != nil || json.Unmarshal(raw, &doc) != nil || doc.Pools == nil {
+		return nil, "", false
+	}
+	if _, ok := doc.Pools[q.Name]; ok && creating {
+		return nil, "", false
+	}
+	topologyID := initializationTopology(raw)
+	owner := func(name string) string {
+		if !noOtherOwner(raw, topology{}, name, resolver(ctx, disks.New("native"), os.Readlink)) {
+			return ""
+		}
+		return topologyID
+	}
+	c := map[string]poolCandidate{}
+	for _, g := range q.Groups {
+		for _, m := range g.Members {
+			d, id := disks.PoolCandidate(ctx, disks.Initialization{Name: m.Name, Target: m.Target, AllowWake: q.AllowWake}, owner)
+			if id == "" {
+				return nil, "", false
+			}
+			c[m.Name] = poolCandidate{d, disks.ReplacementPath(d), id}
+		}
+	}
+	return c, topologyID, topologyID != ""
 }

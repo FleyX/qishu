@@ -65,6 +65,7 @@ func (f poolCreationFrame) apply(ctx context.Context, run func(context.Context, 
 		rand.Read(key[:])
 		q.Ticket = hex.EncodeToString(key[:])
 		q.Confirmed = true
+		q.Check = r.Check
 
 		poolCreations[q.Ticket] = poolCreationTicket{f.Owner, q, r.Ticket, now.Add(2 * time.Minute)}
 		r.Ticket = q.Ticket

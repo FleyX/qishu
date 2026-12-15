@@ -347,7 +347,7 @@ func PoolMember(ctx context.Context, name string) (string, string, func() bool) 
 					if path := stablePath(disk); path != "" {
 						part := path + "-part1"
 						if identity := memberPartition(disk, part); identity != "" {
-							return part, fingerprint(proof + "|" + identity), func() bool {
+							return part, fingerprint(proof + "|" + disk.Sequence + "|" + identity), func() bool {
 								return SamePoolDisk(disk, path) && memberPartition(disk, part) == identity
 							}
 						}
