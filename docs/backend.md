@@ -789,3 +789,18 @@ POST /api/packages 的 install 动作仅接受 names 中一个功能标识 zfs�
 ## UX-002 仪表盘布局
 
 两种角色均可 GET /api/dashboard 读取本人 username 和有序 items，不延长空闲期限。POST 同路径沿用同源、CSRF 和会话检查。username 仅用于拒绝切换账户前的草稿，目标 ID 始终来自当前会话。items 为空数组表示恢复默认，否则必须各含一个 monitor、tasks 和 favorites，width 为 half 或 full，visibility 为 shown 或 hidden。隐藏项保留顺序和宽度。布局、成功审计与会话续期同事务提交，拒绝或回滚时旧布局保留。多个会话以最后提交为准，响应丢失后重新读取核对，不自动重试写入。
+
+## CORE-012 脱敏配置导出
+
+面板管理员在「面板设置 → 脱敏配置导出」下载 qishu-settings-v1.json。GET /api/settings/export 使用当前会话，在同一事务中校验管理员、读取监控策略并记录 settings_export 审计。成功仅表示服务端生成副本，不能证明浏览器已保存。未登录返回 401，只读用户返回 403。读取或审计失败不返回部分配置。响应禁止缓存，文件内容为 data 对象，version 固定为 1。
+
+- policy 取 Web 运行中的策略，包含会话空闲秒数 idleSeconds、最长秒数 lifetimeSeconds、登录失败上限 failureLimit 和配置版本保留数 historyLimit。尚未生效的文件改动和页面草稿不参与。
+- sampling 取已提交的监控策略，未配置时沿用监控默认值。包含活跃与空闲采样间隔 activeSeconds、idleSeconds（秒），历史保留天数 retentionDays 和是否停用历史 historyDisabled。
+
+按固定字段生成明文 JSON。前端校验版本、字段和取值，空响应、未知字段和异常均不下载。仅供跨机检查和手工迁移，在目标面板逐项核对后通过对应设置应用。不得直接覆盖启动配置。遵循 [ADR-0010](adr/0010-panel-backup.md) 和 [ADR-0011](adr/0011-offline-recovery-key.md)，副本不能用于完整恢复。不读取证书私钥或系统资源，不导出账户、认证秘密、网络地址、路径、通知渠道、个人偏好、配置历史正文、任务或审计记录。
+
+### 导出隔离验收
+
+基线 835cf05。临时 SQLite、配置目录及真实 HTTP 处理器使用合成账户密码、会话、Webhook 令牌和 https.pem 私钥标记，修改两组策略后比对完整 JSON，八个字段与设置值一致且无额外内容，未登录和只读访问均被拒。组件测试验证空响应、额外令牌字段和拒绝响应不触发下载。make check 通过（155 项前端测试）。
+
+1280 × 720 无头 Chromium 加载生产构建并拦截接口，合成中英文、深浅主题、管理员与只读用户八组通过。核对空历史、Tab 与 Shift+Tab 聚焦、Enter 下载、加载状态、文件名与 JSON 全文、空格再次请求遇 403 未新增下载。只读访问无入口且不读取设置。浏览器与后端分层验证，未联机验证跨机手工迁移、加密备份、恢复或清除。

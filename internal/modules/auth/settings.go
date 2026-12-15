@@ -156,3 +156,42 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, snapshot config.Setti
 		return nil
 	})
 }
+
+// 独立列出允许迁移的字段，避免源配置扩展时自动带出敏感信息。
+type SettingsExport struct {
+	Version int `json:"version"`
+	Policy  struct {
+		IdleSeconds     int `json:"idleSeconds"`
+		LifetimeSeconds int `json:"lifetimeSeconds"`
+		FailureLimit    int `json:"failureLimit"`
+		HistoryLimit    int `json:"historyLimit"`
+	} `json:"policy"`
+	Sampling struct {
+		Days     int64 `json:"retentionDays"`
+		Disabled bool  `json:"historyDisabled"`
+		Active   int64 `json:"activeSeconds"`
+		Idle     int64 `json:"idleSeconds"`
+	} `json:"sampling"`
+}
+
+func (s *Service) ExportSettings(ctx context.Context, token string) (out SettingsExport, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err = s.adminTx(ctx, token, event{"?", "settings_export", "policy"}, false, func(q *schema.Queries) error {
+		p, err := sampling(ctx, q)
+		if err != nil {
+			return err
+		}
+		out.Version = 1
+		out.Policy.IdleSeconds = s.policy.IdleSeconds
+		out.Policy.LifetimeSeconds = s.policy.LifetimeSeconds
+		out.Policy.FailureLimit = s.policy.FailureLimit
+		out.Policy.HistoryLimit = s.policy.HistoryLimit
+		out.Sampling.Days = p.Days
+		out.Sampling.Disabled = p.Disabled
+		out.Sampling.Active = p.Active
+		out.Sampling.Idle = p.Idle
+		return nil
+	})
+	return
+}

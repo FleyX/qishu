@@ -2321,6 +2321,29 @@ paths:
         '409': *error
         '429': *error
         '503': *error
+  /api/settings/export:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 管理员脱敏配置导出，仅含生效中的面板与监控策略
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [version, policy, sampling]
+                    properties:
+                      version: { type: integer, enum: [1] }
+                      policy: *policy
+                      sampling: *sampling
+        '401': *error
+        '403': *error
+        '503': *error
   /api/settings/confirm:
     post:
       security: *session

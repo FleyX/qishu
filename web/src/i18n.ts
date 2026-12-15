@@ -1615,6 +1615,10 @@ export const i18n = createI18n({
       dark: "深色",
       theme: "切换主题",
       settings: "面板设置",
+      settings_export: "脱敏配置导出",
+      downloadSettings: "下载脱敏配置",
+      exportScope:
+        "仅包含生效中的登录限流、会话期限、版本保留数、监控采样间隔和历史保留策略。JSON 文件供跨机手动迁移和检查，不含账户、凭据、地址或草稿，不能用于完整恢复。",
       restoreSettings: "恢复设置",
       settingsHistory: "更新策略历史",
       listen: "监听 IP 与端口",
@@ -3429,6 +3433,10 @@ export const i18n = createI18n({
       dark: "Dark",
       theme: "Switch theme",
       settings: "Panel settings",
+      settings_export: "Redacted configuration export",
+      downloadSettings: "Download redacted configuration",
+      exportScope:
+        "Includes only active login limits, session timeouts, version retention, monitoring intervals and history retention. Use the JSON file for inspection and manual migration to another host. It excludes accounts, credentials, addresses and drafts and cannot restore the panel.",
       restoreSettings: "Restore settings",
       settingsHistory: "Update policy history",
       listen: "Listen IP and port",

@@ -278,3 +278,58 @@ it.each(["127.0.0.1:8380", "[::]:8380"])(
     }
   },
 );
+
+it("rejects incomplete, unexpected and forbidden export responses without downloading", async () => {
+  const policy = {
+    idleSeconds: 60,
+    lifetimeSeconds: 600,
+    failureLimit: 5,
+    historyLimit: 20,
+  };
+  const sampling = {
+    activeSeconds: 10,
+    idleSeconds: 120,
+    retentionDays: 30,
+    historyDisabled: true,
+  };
+  const ok = (data: unknown) => Response.json({ data });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      ok({ revision: "a", writable: false, policy, history: [] }),
+    )
+    .mockResolvedValueOnce(ok(null))
+    .mockResolvedValueOnce(
+      ok({ version: 1, policy, sampling: { ...sampling, token: "synthetic" } }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ error: { code: "forbidden" } }, { status: 403 }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  const createObjectURL = vi.fn();
+  vi.stubGlobal(
+    "URL",
+    Object.assign(class extends URL {}, { createObjectURL }),
+  );
+  const page = mount(Settings, { global: { plugins: [VueQueryPlugin, i18n] } });
+  try {
+    await flushPromises();
+    const button = page
+      .findAll("button")
+      .find((b) => b.text() === i18n.global.t("downloadSettings"))!;
+    for (const code of [
+      "invalid_response",
+      "invalid_response",
+      "forbidden",
+    ] as const) {
+      await button.trigger("click");
+      await flushPromises();
+      expect(page.text()).toContain(i18n.global.t(code));
+      expect(createObjectURL).not.toHaveBeenCalled();
+    }
+    expect(fetch.mock.calls[1][0]).toBe("/api/settings/export");
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});

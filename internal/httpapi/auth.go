@@ -840,6 +840,8 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					}
 					data, err = live.Read(ctx)
 				}
+			case "/api/settings/export":
+				data, err = s.ExportSettings(ctx, token)
 			case "/api/settings":
 				data, err = s.Settings(ctx, token)
 			case "/api/alerts":
@@ -1042,6 +1044,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/channels", handler)
 	r.Get("/api/audit", handler)
 	r.Get("/api/settings", handler)
+	r.Get("/api/settings/export", handler)
 	r.Post("/api/settings", handler)
 	r.Post("/api/settings/confirm", handler)
 	r.Get("/api/csrf", handler)

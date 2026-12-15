@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"qishu/internal/modules/processes"
 	"qishu/internal/modules/services"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -225,6 +226,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("environment", "", 401, "unauthorized")
 	call("audit", "", 401, "unauthorized")
 	call("settings", "", 401, "unauthorized")
+	call("settings/export", "", 401, "unauthorized")
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	login("owner", "synthetic-secret")
 	call("power", `{"action":"scheduleReboot"}`, 400, "invalid_request")
@@ -600,6 +602,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("channels", "", 403, "forbidden")
 	call("channels", `{"action":"test","id":1,"confirmed":true}`, 403, "forbidden")
 	call("settings", "", 403, "forbidden")
+	call("settings/export", "", 403, "forbidden")
 	call("settings", `{}`, 403, "forbidden")
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	call("session", "", 200, "reader")
@@ -631,6 +634,17 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("deliveries", "", 200, "inbox")
 	call("channels", `{"action":"create","kind":"webhook","endpoint":"https://127.0.0.1/"}`, 400, "invalid_request")
 	created := call("channels", `{"action":"create","kind":"webhook","endpoint":"https://example.invalid/private","secret":"private-token"}`, 200, `"id":1`)
+	if err := os.WriteFile(filepath.Join(dir, "https.pem"), []byte("-----BEGIN EC PRIVATE KEY-----\nsynthetic-key\n-----END EC PRIVATE KEY-----"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// 比较整个响应，避免新增字段绕过秘密字符串检查。
+	const expectedExport = `{"data":{"version":1,"policy":{"idleSeconds":60,"lifetimeSeconds":600,"failureLimit":5,"historyLimit":20},"sampling":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120}}}`
+	var gotExport, wantExport any
+	payload := call("settings/export", "", 200, "sampling")
+	if json.Unmarshal([]byte(payload), &gotExport) != nil || json.Unmarshal([]byte(expectedExport), &wantExport) != nil || !reflect.DeepEqual(gotExport, wantExport) {
+		t.Fatal("unexpected export fields or values")
+	}
+
 	call("channels", `{"action":"test","id":1}`, 400, "confirmation_required")
 	call("channels", `{"action":"enable","id":1,"confirmed":true}`, 200, "success")
 	if strings.Contains(created+call("channels", "", 200, `"enabled":true`)+call("audit", "", 200, "channel_enable"), "private") {

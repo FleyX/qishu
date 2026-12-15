@@ -205,6 +205,58 @@ function reason(e: unknown) {
     ? "checkPolicy"
     : code;
 }
+type ExportData =
+  paths["/api/settings/export"]["get"]["responses"][200]["content"]["application/json"]["data"];
+const exporting = ref(false);
+const exportError = ref("");
+const controller = new AbortController();
+onUnmounted(() => controller.abort());
+
+function within(value: number, min: number, max: number) {
+  return Number.isInteger(value) && value >= min && value <= max;
+}
+
+async function downloadSettings() {
+  if (exporting.value) return;
+  exporting.value = true;
+  exportError.value = "";
+  try {
+    const file = await request<ExportData>("settings/export", {
+      signal: controller.signal,
+    });
+    if (controller.signal.aborted) return;
+    const sampling = file?.sampling;
+    if (
+      file?.version !== 1 ||
+      Object.keys(file).length !== 3 ||
+      !valid(file.policy) ||
+      Object.keys(file.policy).length !== 4 ||
+      !within(sampling?.activeSeconds, 5, 30) ||
+      !within(sampling.idleSeconds, 60, 600) ||
+      !within(sampling.retentionDays, 1, 365) ||
+      typeof sampling.historyDisabled !== "boolean" ||
+      Object.keys(sampling).length !== 4
+    )
+      throw new Error();
+    const link = document.createElement("a");
+    link.download = "qishu-settings-v1.json";
+    link.href = URL.createObjectURL(
+      new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }),
+    );
+    try {
+      link.click();
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
+  } catch (e) {
+    exportError.value = reason(e);
+    if (["forbidden", "unauthorized"].includes(exportError.value))
+      await client.invalidateQueries({ queryKey: ["session"] });
+  } finally {
+    exporting.value = false;
+  }
+}
+
 async function save() {
   if (
     !base.value ||
@@ -435,6 +487,15 @@ async function save() {
             t("discardPolicy")
           }}</ElButton>
         </form>
+        <h3>{{ t("settings_export") }}</h3>
+        <p>{{ t("exportScope") }}</p>
+        <ElButton
+          :loading="exporting"
+          :disabled="busy || isFetching"
+          @click="downloadSettings"
+          >{{ t("downloadSettings") }}</ElButton
+        >
+        <p v-if="exportError" role="alert">{{ t(exportError) }}</p>
         <h3>{{ t("policyHistory") }}</h3>
         <p v-if="!data.history.length">{{ t("empty") }}</p>
         <table v-else>
