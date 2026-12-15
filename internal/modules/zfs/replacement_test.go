@@ -42,6 +42,13 @@ func TestReplacementEligibility(t *testing.T) {
 		}
 	}
 	check(true)
+	for _, raw := range blockedReflows {
+		p.Expansion = []byte(raw)
+		q.Revision = scan(p).Revision
+		check(false)
+	}
+	p.Expansion = nil
+	q.Revision = scan(p).Revision
 	for _, change := range []func(*record){
 		func(n *record) { n.ID = peer.ID }, func(n *record) { n.VdevGUID = root.VdevGUID }, func(n *record) { n.VdevGUID = group.VdevGUID },
 		func(n *record) { n.Whole = []byte("0") }, func(n *record) { n.Name += "-part1" }, func(n *record) { n.Path = "" }, func(n *record) { n.Class = "special" },

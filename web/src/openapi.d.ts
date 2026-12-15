@@ -1158,7 +1158,7 @@ export interface paths {
                             /** @enum {string} */
                             compatibility?: "off" | "legacy";
                             /** @enum {string} */
-                            mode?: "inspect" | "check" | "add" | "convert" | "extend";
+                            mode?: "inspect" | "check" | "add" | "convert" | "extend" | "replace" | "widen";
                             poolID?: string;
                             vdev?: string;
                             check?: string;
@@ -1187,7 +1187,8 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "preview" | "complete" | "unknown" | "blocked" | "changed" | "unavailable" | "inspected" | "unsupported" | "small" | "running" | "failed" | "mounted" | "shared" | "tasks" | "busy";
+                                code: "preview" | "complete" | "unknown" | "blocked" | "changed" | "unavailable" | "inspected" | "unsupported" | "small" | "feature" | "autoexpand" | "running" | "failed" | "mounted" | "shared" | "tasks" | "busy";
+                                replacing?: string;
                                 poolID?: string;
                                 size?: number;
                                 check?: string;

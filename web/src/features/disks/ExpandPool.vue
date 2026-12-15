@@ -33,11 +33,23 @@ const disks = computed(() => poolDisks(props.items));
 const selected = ref<string[]>([]),
   target = ref("");
 const controller = new AbortController();
+const replacing = computed(() => target.value.startsWith("replace-"));
+const guid = computed(() => target.value.replace(/^replace-/, ""));
 const group = computed(() =>
-  report.value?.layout?.find((g) => g.id === target.value),
+  report.value?.layout?.find((g) =>
+    replacing.value ? g.leaves.includes(guid.value) : g.id === guid.value,
+  ),
 );
 const mode = computed(() =>
-  !target.value ? "add" : group.value?.kind === "single" ? "convert" : "extend",
+  !target.value
+    ? "add"
+    : replacing.value
+      ? "replace"
+      : group.value?.kind.startsWith("raidz")
+        ? "widen"
+        : group.value?.kind === "single"
+          ? "convert"
+          : "extend",
 );
 const draft = computed<Group>(() => ({
   kind: group.value ? "single" : (report.value?.layout?.[0]?.kind ?? "single"),
@@ -80,7 +92,7 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
         mode: action === "preview" ? mode.value : action,
         groups: action === "preview" ? [draft.value] : [],
         poolID: action === "inspect" ? undefined : old?.poolID,
-        vdev: action === "preview" ? target.value : undefined,
+        vdev: action === "preview" ? guid.value : undefined,
         check: action === "check" ? check.value : undefined,
       };
   const body: Body = {
@@ -186,6 +198,18 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
           {{ t("vdev_" + g.kind) }} · {{ g.id }} · {{ g.members.join(", ") }}
         </li>
       </ul>
+      <p v-if="report.replacing">
+        {{ t("expandReplacing", { id: report.replacing }) }}
+      </p>
+      <p
+        v-if="
+          report.progress?.kind === 'RAIDZ' && report.progress.state !== 'NONE'
+        "
+      >
+        {{ t("expandReflow") }} · {{ t("scan_" + report.progress.state) }} ·
+        {{ capacity(report.progress.examined) }} /
+        {{ capacity(report.progress.total) }}
+      </p>
       <p v-if="report.progress?.kind === 'RESILVER'">
         {{ t("expandProgress") }} · {{ t("scan_" + report.progress.state) }} ·
         {{ capacity(report.progress.examined) }} /
@@ -196,7 +220,13 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
           >{{ t("expand_" + preview.mode) }} ·
           {{ preview.vdev || t("vdev_" + preview.groups[0].kind) }}</strong
         >
-        <p>
+        <p v-if="preview.mode === 'replace'">
+          {{ group?.members[group.leaves.indexOf(guid)] }}
+        </p>
+        <p v-if="preview.mode === 'replace' || preview.mode === 'widen'">
+          {{ t("expandParity", { count: report.tolerance }) }}
+        </p>
+        <p v-else>
           {{
             t("expandImpact", {
               size: capacity(report.capacity ?? 0),
@@ -243,20 +273,31 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
                 @change="selected = []"
               >
                 <ElOption value="" :label="t('expand_add')" />
-                <ElOption
-                  v-for="g in report.layout?.filter((g) =>
-                    ['single', 'mirror'].includes(g.kind),
-                  )"
-                  :key="g.id"
-                  :value="g.id"
-                  :label="
-                    t(
-                      g.kind === 'single' ? 'expand_convert' : 'expand_extend',
-                    ) +
-                    ' · ' +
-                    g.id
-                  "
-                /> </ElSelect
+                <template v-for="g in report.layout" :key="g.id">
+                  <ElOption
+                    :value="g.id"
+                    :label="
+                      t(
+                        g.kind === 'single'
+                          ? 'expand_convert'
+                          : g.kind === 'mirror'
+                            ? 'expand_extend'
+                            : 'expand_widen',
+                      ) +
+                      ' · ' +
+                      g.kind +
+                      ' · ' +
+                      g.id
+                    "
+                  />
+                  <ElOption
+                    v-for="(leaf, i) in g.leaves"
+                    :key="'replace-' + leaf"
+                    :value="'replace-' + leaf"
+                    :label="
+                      t('expand_replace') + ' · ' + g.members[i] + ' · ' + leaf
+                    "
+                  /> </template></ElSelect
             ></label>
             <p>
               {{ t("expand_" + mode) }} · {{ t("vdev_" + draft.kind) }} ×

@@ -776,7 +776,7 @@ paths:
                   properties:
                     name: { type: string }
                     compatibility: { type: string, enum: [off, legacy] }
-                    mode: { type: string, enum: [inspect, check, add, convert, extend] }
+                    mode: { type: string, enum: [inspect, check, add, convert, extend, replace, widen] }
                     poolID: { type: string }
                     vdev: { type: string }
                     check: { type: string }
@@ -811,7 +811,8 @@ paths:
                     type: object
                     required: [code]
                     properties:
-                      code: { type: string, enum: [preview, complete, unknown, blocked, changed, unavailable, inspected, unsupported, small, running, failed, mounted, shared, tasks, busy] }
+                      code: { type: string, enum: [preview, complete, unknown, blocked, changed, unavailable, inspected, unsupported, small, feature, autoexpand, running, failed, mounted, shared, tasks, busy] }
+                      replacing: { type: string }
                       poolID: { type: string }
                       size: { type: integer }
                       check: { type: string }

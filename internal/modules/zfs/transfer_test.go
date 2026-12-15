@@ -58,12 +58,15 @@ func TestTransferDependencies(t *testing.T) {
 }
 
 func TestTransferFinalApproval(t *testing.T) {
-	for _, scenario := range []string{"revoked", "tasks", "shared", "dependencyDigest", "topology", "expired", "member", "poolGUID", "disconnect", "ok"} {
+	for _, scenario := range []string{"revoked", "tasks", "shared", "dependencyDigest", "topology", "expired", "member", "poolGUID", "reflow", "disconnect", "ok"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			var steps []string
-			admin, connected, member, pool := true, true, true, true
+			admin, connected, member := true, true, true
+			target := TransferPool{ID: "7", Readonly: "off"}
+			tree := topology{pool: record{GUID: target.ID, State: "ONLINE", Config: "5"}}
+			identity := tree.identity()
 			deps, code := "original", ""
 			allowed := transferAllowed(ctx, func(context.Context) func() bool {
 				steps = append(steps, "approve")
@@ -71,7 +74,12 @@ func TestTransferFinalApproval(t *testing.T) {
 					return nil
 				}
 				member = scenario != "member"
-				pool = scenario != "poolGUID"
+				switch scenario {
+				case "poolGUID":
+					tree.pool.GUID = "8"
+				case "reflow":
+					tree.pool.Expansion = []byte(blockedReflows[0])
+				}
 				return func() bool { return connected }
 			}, "revision", "original", func() (transferProof, string) {
 				steps = append(steps, "scan")
@@ -100,7 +108,7 @@ func TestTransferFinalApproval(t *testing.T) {
 				return deps, code
 			}, func() bool {
 				steps = append(steps, "pool")
-				return pool
+				return tree.idleTarget(target, identity)
 			})
 			want := "scan dependencies approve member pool"
 			switch scenario {

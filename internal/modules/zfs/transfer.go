@@ -159,7 +159,7 @@ func transferScan(ctx context.Context) ([]TransferPool, string) {
 
 // 只读导入不提供 txg。只在原生扫描记录完全缺席、只读属性已核对时允许移出。
 func transferIdle(v record, readonly string) bool {
-	return scan(v).Idle() || readonly == "on" && v.Config == "" && v.Stats == nil
+	return scan(v).Idle() || readonly == "on" && v.Config == "" && v.Stats == nil && reflow(v).Idle()
 }
 
 type transferProof struct {
@@ -168,6 +168,11 @@ type transferProof struct {
 	members                  []func() bool
 	paths, labels, instances []string
 	revision                 string
+}
+
+func (t topology) idleTarget(p TransferPool, identity string) bool {
+	return t.pool.GUID == p.ID && t.identity() == identity && simpleData(t.pool) &&
+		t.pool.State == "ONLINE" && transferIdle(t.pool, p.Readonly)
 }
 
 func inspectTransfer(ctx context.Context, p TransferPool, inventory string) (transferProof, string) {
@@ -190,7 +195,7 @@ func inspectTransfer(ctx context.Context, p TransferPool, inventory string) (tra
 			return proof, "changed"
 		}
 		proof.topology = t.identity()
-		extra = fingerprint([]any{proof.topology, t.pool.Config, t.pool.Stats})
+		extra = fingerprint([]any{proof.topology, t.pool.Config, t.pool.Stats, reflow(t.pool).Revision})
 	}
 	resolve := resolver(ctx, disks.New("native"), os.Readlink)
 	devices := map[string]bool{}
@@ -357,10 +362,10 @@ func TransferPoolState(ctx context.Context, q Transfer, approve func(context.Con
 		}
 		return inspectTransfer(ctx, target, inventory)
 	}, dependencies, func() bool {
-		// 名称操作须再次排除同名替换，销毁与升级还要核对目标的全部成员。
-		if destroying || upgrade {
+		// 所有已导入池都须在核准后再排除同名替换和新启动的重排。
+		if active {
 			t, e := readTopology(ctx, p.Name)
-			if e != nil || t.pool.GUID != p.ID || t.identity() != before.topology || !simpleData(t.pool) || t.pool.State != "ONLINE" || !transferIdle(t.pool, p.Readonly) {
+			if e != nil || !t.idleTarget(p, before.topology) {
 				return false
 			}
 		}

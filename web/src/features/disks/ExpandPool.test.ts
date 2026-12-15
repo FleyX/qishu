@@ -5,7 +5,7 @@ import { it, expect, vi } from "vitest";
 import { i18n } from "../../i18n";
 import ExpandPool from "./ExpandPool.vue";
 
-it.each(["add", "convert", "extend"])(
+it.each(["add", "convert", "extend", "replace", "widen"])(
   "checks %s after lost response without replay",
   async (mode) => {
     const target = "a".repeat(64);
@@ -15,9 +15,16 @@ it.each(["add", "convert", "extend"])(
       size: 200,
       layout: [
         {
-          kind: mode === "extend" ? "mirror" : "single",
+          leaves: mode === "widen" || mode === "extend" ? ["21", "22"] : ["21"],
+          kind:
+            mode === "widen"
+              ? "raidz1"
+              : mode === "extend"
+                ? "mirror"
+                : "single",
           id: "20",
-          members: ["old"],
+          members:
+            mode === "widen" || mode === "extend" ? ["old", "peer"] : ["old"],
         },
       ],
     };
@@ -70,7 +77,11 @@ it.each(["add", "convert", "extend"])(
       await page.get("input").setValue("tank");
       await click();
       const selects = page.findAllComponents(ElSelect);
-      if (mode !== "add") selects[0].vm.$emit("update:modelValue", "20");
+      if (mode !== "add")
+        selects[0].vm.$emit(
+          "update:modelValue",
+          mode === "replace" ? "replace-21" : "20",
+        );
       selects[1].vm.$emit("update:modelValue", [target]);
       await flushPromises();
       await click();
@@ -79,6 +90,14 @@ it.each(["add", "convert", "extend"])(
         poolID: "12",
         allowWake: true,
       });
+      if (mode === "replace" || mode === "widen") {
+        expect(calls[1].change).toMatchObject({
+          vdev: mode === "replace" ? "21" : "20",
+          groups: [{ kind: "single", members: [{ target, name: "sda" }] }],
+        });
+        expect(page.text()).toContain("冗余不变");
+        expect(page.text()).not.toContain("预计新增可用容量");
+      }
       expect(page.text()).toContain(target);
       const [name, password] = page.findAll("input");
       await password.setValue("synthetic");

@@ -12,6 +12,9 @@ import (
 )
 
 type Scan struct {
+	reflowIndex   string
+	reflowBlocked bool
+
 	GUID     string  `json:"-"`
 	Revision string  `json:"revision"`
 	Kind     string  `json:"kind"`
@@ -24,7 +27,7 @@ type Scan struct {
 }
 
 func (s Scan) Idle() bool {
-	return s.Revision != "" && (s.State == "NONE" || s.State == "FINISHED" || s.State == "CANCELED")
+	return !s.reflowBlocked && s.Revision != "" && (s.State == "NONE" || s.State == "FINISHED" || s.State == "CANCELED")
 }
 
 func scan(v record) *Scan {
@@ -81,6 +84,12 @@ func scan(v record) *Scan {
 		evidence := string(v.Stats)
 		if s.State == "SCANNING" || s.State == "PAUSED" {
 			evidence = fmt.Sprintf("%s|%s|%d", s.Kind, s.State, s.Started)
+		}
+		// 保留普通扫描进度供只读核对，同时让依赖空闲的写入和旧确认感知独立重排。
+		if v.Expansion != nil {
+			flow := reflow(v)
+			s.reflowBlocked = !flow.Idle()
+			evidence += "|" + flow.Revision
 		}
 		s.Revision = fmt.Sprintf("%x", sha256.Sum256([]byte(v.Name+"|"+v.GUID+"|"+v.Config+"|"+v.State+"|"+evidence)))
 	}

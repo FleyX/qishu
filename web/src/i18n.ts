@@ -1422,6 +1422,18 @@ export const i18n = createI18n({
         "读取、预览、确认和核对可能唤醒磁盘。仅限未挂载的健康整盘池和空白盘。新增同型同宽顶层组增加容量，任一组丢失都可能毁池。镜像重建完成后仅提高该组冗余，不增加预计容量。拓扑写入不可自动撤销，请先备份。",
       expandRead: "允许唤醒并读取拓扑",
       expandAction: "变更类型与目标组",
+      expand_replace: "逐盘换大盘",
+      expand_widen: "RAIDZ 扩宽",
+      expandReplacing: "正在替换原成员 {id}，上方按新盘列出目标位置。",
+      expandReflow: "RAIDZ 已重排",
+      expandParity: "完成后冗余不变，该组可容忍 {count} 盘故障。",
+      expand_autoexpand: "池未开启 autoexpand 或无法核实。面板不会更改该属性。",
+      expand_feature:
+        "系统不支持 RAIDZ 扩宽或池未启用 raidz_expansion。不会自动升级。",
+      expandRisk_replace:
+        "新盘须大于原整盘，将写入分区和标签。保留原盘，每次核对重建完成再换下一盘。组容量受最小成员限制，本次可能不增长。",
+      expandRisk_widen:
+        "将写入新盘并重排数据，不可缩回。容量预计增加约一块组内最小盘，旧数据保留原校验比例，实际增量以核对为准。",
       expand_add: "增加顶层 VDEV",
       expand_convert: "单盘转镜像",
       expand_extend: "镜像增加成员",
@@ -1434,10 +1446,10 @@ export const i18n = createI18n({
       expand_preview: "请核对原拓扑、目标和新盘。确认两分钟内有效。",
       expand_complete: "已核对目标拓扑和实际池容量。",
       expand_unknown: "结果未知。请重新读取池并只读核对，勿重试写入。",
-      expand_running: "正在重建。稍后只读核对。",
-      expand_failed: "重建取消或存在错误，请在本机检查，勿重试。",
+      expand_running: "正在重建或重排。稍后只读核对。",
+      expand_failed: "重建或重排取消或存在错误，请在本机检查，勿重试。",
       expand_unsupported:
-        "仅支持常规整盘数据组。新增组须同型同宽，仅单盘或镜像可附加成员。",
+        "仅支持常规整盘数据组。新增组须同型同宽，请核对目标组类型和成员身份。",
       expand_small: "无法确认新盘足够大，请检查成员容量。",
       expand_blocked:
         "无法安全扩容。请检查只读属性、系统盘、磁盘占用、签名、依赖及本机支持。",
@@ -3470,6 +3482,21 @@ export const i18n = createI18n({
         "Reading, previewing, confirming and checking may wake disks. Requires an unmounted healthy whole-disk pool and blank disks. A matching top-level group adds capacity. Losing any group can destroy the pool. Mirroring improves only that group’s redundancy after resilvering, with no expected capacity gain. No automatic rollback. Back up first.",
       expandRead: "Allow wake and read topology",
       expandAction: "Operation and target group",
+      expand_replace: "Replace with a larger disk",
+      expand_widen: "Widen RAIDZ",
+      expandReplacing:
+        "Replacing member {id}. The layout shows the new disk in its target position.",
+      expandReflow: "RAIDZ bytes reflowed",
+      expandParity:
+        "Redundancy stays unchanged. This group can tolerate {count} disk failures after completion.",
+      expand_autoexpand:
+        "Pool autoexpand is off or could not be verified. It will not be changed.",
+      expand_feature:
+        "RAIDZ expansion is unsupported or the pool lacks raidz_expansion. No automatic upgrade.",
+      expandRisk_replace:
+        "The new disk must be larger and will be partitioned and labeled. Keep the old disk. Verify each resilver before continuing. The smallest member limits capacity, so this step may add no space.",
+      expandRisk_widen:
+        "Writes the new disk and redistributes data irreversibly. Expect roughly one smallest member of additional capacity. Existing data retains its parity ratio. Verify the actual gain.",
       expand_add: "Add top-level VDEV",
       expand_convert: "Convert disk to mirror",
       expand_extend: "Add mirror member",
@@ -3484,11 +3511,12 @@ export const i18n = createI18n({
       expand_complete: "Target layout and actual pool size verified.",
       expand_unknown:
         "Outcome unknown. Read the pool and check the result without retrying the write.",
-      expand_running: "Resilver in progress. Check again later.",
+      expand_running:
+        "Resilver or RAIDZ expansion in progress. Check again later.",
       expand_failed:
-        "Resilver canceled or errors detected. Inspect locally. Do not retry.",
+        "Resilver or expansion canceled, or errors detected. Inspect locally. Do not retry.",
       expand_unsupported:
-        "Only regular whole-disk data groups are supported. Match type and width for additions. Attach only to a disk or mirror.",
+        "Only regular whole-disk data groups are supported. Match type and width for additions. Verify the target group type and member identity.",
       expand_small:
         "Cannot confirm sufficient disk size. Check member capacities.",
       expand_blocked:

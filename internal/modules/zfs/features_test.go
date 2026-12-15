@@ -71,7 +71,7 @@ func TestFeatureIntent(t *testing.T) {
 }
 
 func TestExpansionRejectsCompatibility(t *testing.T) {
-	for _, mode := range []string{"inspect", "check", "add", "convert", "extend"} {
+	for _, mode := range []string{"inspect", "check", "add", "convert", "extend", "replace", "widen"} {
 		q := PoolCreation{Name: "tank", AllowWake: true, Mode: mode, PoolID: "12"}
 		switch mode {
 		case "inspect":

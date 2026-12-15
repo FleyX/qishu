@@ -31,6 +31,7 @@ type PoolCreation struct {
 	Ticket        string      `json:"ticket"`
 }
 type CreationReport struct {
+	Replacing string           `json:"replacing,omitempty"`
 	PoolID    string           `json:"poolID,omitempty"`
 	Layout    []ExpansionGroup `json:"layout,omitempty"`
 	Size      uint64           `json:"size,omitempty"`
@@ -65,7 +66,7 @@ func (q PoolCreation) Valid() bool {
 			if q.Vdev != "" || k != "single" && k != "mirror" && k != "raidz1" && k != "raidz2" && k != "raidz3" {
 				return false
 			}
-		case "convert", "extend":
+		case "convert", "extend", "replace", "widen":
 			if !guid(q.Vdev) || k != "single" {
 				return false
 			}

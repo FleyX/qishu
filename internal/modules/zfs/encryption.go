@@ -115,7 +115,7 @@ func (q KeyChange) boundName() string {
 func (q KeyChange) stillCurrent(ctx context.Context, b keyProof) bool {
 	p := b.pool
 	t, e := readTopology(ctx, p.Name)
-	if e != nil || t.pool.GUID != p.ID || t.identity() != b.topology || !propertiesForTransfer(ctx, &p) || p.Readonly != "off" || p.Cache != b.pool.Cache {
+	if e != nil || !t.idleTarget(p, b.topology) || !propertiesForTransfer(ctx, &p) || p.Readonly != "off" || p.Cache != b.pool.Cache {
 		return false
 	}
 	raw, e := deleteCommand(ctx, zfsTool, "", "list", "-Hp", "-t", "filesystem", "-o", keyFields, q.boundName())
