@@ -119,11 +119,21 @@ paths:
               type: object
               required: [action, path]
               properties:
-                action: { type: string, enum: [inspect, create, adjust, replace, roots, grant, revoke, browse, newFile, newDirectory, move, permissions] }
+                action: { type: string, enum: [inspect, create, adjust, replace, roots, grant, revoke, browse, search, newFile, newDirectory, move, permissions] }
                 revision: { type: string }
                 relative: { type: string }
                 destination: { type: string }
                 identity: { type: string }
+                filter:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    name: { type: string }
+                    kind: { type: string, enum: [file, directory, link, special] }
+                    minSize: { type: integer, minimum: 0 }
+                    maxSize: { type: integer, minimum: 0 }
+                    from: { type: integer }
+                    until: { type: integer }
                 offset: { type: integer }
                 scope: { type: string, enum: [directories, files, all] }
                 fileMode: { type: string }

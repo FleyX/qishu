@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"qishu/internal/modules/directories"
 )
@@ -108,5 +109,63 @@ func TestFileGrants(t *testing.T) {
 	}
 	if _, err := call(create); err != Forbidden {
 		t.Fatal(err)
+	}
+}
+
+func TestSearchRevocationStopsWork(t *testing.T) {
+	for _, reason := range []string{"revoke", "logout"} {
+		t.Run(reason, func(t *testing.T) {
+			s, _ := fixture(t)
+			s.policy.Mode = "native"
+			s.policy.DataDir = "/data/panel"
+			token := signedIn(t, s, "test")
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			call := func(q directories.Request) (directories.Result, error) {
+				return s.Directories(ctx, token, "loopback", "", "", q)
+			}
+			proof := strings.Repeat("a", 64)
+			s.DirectoryOperation = func(context.Context, directories.Frame) directories.Result {
+				return directories.Result{Code: "ok", Proof: proof, Next: &directories.Permissions{UID: 1001, GID: 1002}}
+			}
+			q := directories.Request{Action: "grant", Path: "/data/docs", User: "owner", Group: "team", Mode: "0750", FileMode: "0640", Confirmed: true, Ticket: strings.Repeat("x", 26)}
+			if _, err := call(q); err != nil {
+				t.Fatal(err)
+			}
+			roots, err := call(directories.Request{Action: "roots"})
+			if err != nil || len(roots.Roots) != 1 {
+				t.Fatal(roots, err)
+			}
+			revision := roots.Roots[0].Revision
+			search := directories.Request{Action: "search", Path: q.Path, Identity: proof, Revision: revision, Filter: &directories.SearchFilter{}, Confirmed: true}
+			want := Forbidden
+			if reason == "logout" {
+				want = Unauthorized
+			}
+			stopped := make(chan struct{})
+			s.DirectoryOperation = func(work context.Context, f directories.Frame) directories.Result {
+				if f.Query.Proof != proof || !f.Valid() {
+					t.Error("invalid frame")
+				}
+				if reason == "logout" {
+					if err := s.Logout(ctx, token); err != nil {
+						t.Error(err)
+					}
+				} else if _, err := call(directories.Request{Action: "revoke", Path: q.Path, Revision: revision, Confirmed: true}); err != nil {
+					t.Error(err)
+				}
+				<-work.Done()
+				close(stopped)
+				return directories.Result{Code: "ok", Entries: []directories.Entry{{Name: "secret"}}}
+			}
+			if got, err := call(search); err != want || len(got.Entries) != 0 {
+				t.Fatal(got, err)
+			}
+			select {
+			case <-stopped:
+			case <-ctx.Done():
+				t.Fatal("search still active")
+			}
+		})
 	}
 }

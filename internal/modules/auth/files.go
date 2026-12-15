@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"time"
 
 	"qishu/internal/database/schema"
 	"qishu/internal/modules/directories"
@@ -46,7 +47,7 @@ func (s *Service) files(ctx context.Context, token string, f directories.Frame, 
 		if err != nil || row.Revision != q.Revision || q.Revision == "" {
 			return Forbidden
 		}
-		if q.Action == "browse" {
+		if q.Action == "browse" || q.Action == "search" {
 			if row.Proof == "" || f.Query.Proof != "" && row.Proof != f.Query.Proof {
 				return Forbidden
 			}
@@ -65,12 +66,20 @@ func (s *Service) files(ctx context.Context, token string, f directories.Frame, 
 		if s.DirectoryOperation == nil {
 			return directories.Result{Code: "unavailable"}, nil
 		}
-		out = s.DirectoryOperation(ctx, f)
+		if q.Action == "search" {
+			var err error
+			out, err = s.searchFiles(ctx, token, f, check)
+			if err != nil {
+				return directories.Result{}, err
+			}
+		} else {
+			out = s.DirectoryOperation(ctx, f)
+		}
 		proof, out.Proof = out.Proof, ""
 		if _, err := s.Observe(ctx, token, true); err != nil {
 			return directories.Result{}, err
 		}
-		if q.Action == "browse" {
+		if q.Action == "browse" || q.Action == "search" {
 			if err := check(schema.New(s.db)); err != nil {
 				return directories.Result{}, err
 			}
@@ -150,4 +159,29 @@ func (s *Service) permissionStep(ctx context.Context, token string, f directorie
 		return directories.Result{}
 	}
 	return s.DirectoryOperation(ctx, f)
+}
+
+// 长搜索期间只读复核，不延长会话，也不持有阻塞撤权的写锁。
+func (s *Service) searchFiles(ctx context.Context, token string, f directories.Frame, check func(*schema.Queries) error) (directories.Result, error) {
+	work, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan directories.Result, 1)
+	go func() { done <- s.DirectoryOperation(work, f) }()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return directories.Result{}, ctx.Err()
+		case r := <-done:
+			return r, nil
+		case <-ticker.C:
+			if _, err := s.Observe(ctx, token, true); err != nil {
+				return directories.Result{}, err
+			}
+			if err := check(schema.New(s.db)); err != nil {
+				return directories.Result{}, err
+			}
+		}
+	}
 }

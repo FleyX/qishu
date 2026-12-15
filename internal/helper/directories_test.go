@@ -1,7 +1,9 @@
 package helper
 
 import (
+	"context"
 	"encoding/json/v2"
+	"net"
 	"qishu/internal/modules/directories"
 	"qishu/internal/modules/tasks"
 	"strings"
@@ -42,6 +44,42 @@ func TestDirectoryFrame(t *testing.T) {
 	f.Request = &tasks.Request{}
 	check(false)
 	f.Request = nil
+	f.Directory.Query = directories.Request{Action: "search", Path: "/data", Revision: strings.Repeat("x", 26), Identity: f.Directory.Owner, Proof: f.Directory.Owner, Filter: &directories.SearchFilter{}, Confirmed: true}
+	check(true)
+	f.Directory.Query.Confirmed = false
+	check(false)
+	f.Directory.Query.Confirmed = true
 	f.Deadline = now
 	check(false)
+}
+
+func TestSearchDisconnect(t *testing.T) {
+	addr := &net.UnixAddr{Name: t.TempDir() + "/search", Net: "unix"}
+	l, err := net.ListenUnix("unix", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	client, err := net.DialUnix("unix", nil, addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	server, err := l.AcceptUnix()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	if client.CloseWrite() != nil || searchDisconnected(server) {
+		t.Fatal("half close")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go watchSearch(ctx, server, cancel)
+	client.Close()
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("search still running")
+	}
 }

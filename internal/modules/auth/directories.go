@@ -53,7 +53,7 @@ func (s *Service) Directories(ctx context.Context, token, source, password, conf
 	if strings.HasPrefix(q.Path+"/", private+"/") || strings.HasPrefix(private+"/", q.Path+"/") {
 		return out, Forbidden
 	}
-	if q.Action == "grant" || q.Action == "browse" {
+	if q.Action == "grant" || q.Action == "browse" || q.Action == "search" {
 		return s.files(ctx, token, f, e)
 	}
 	if s.DirectoryOperation == nil {

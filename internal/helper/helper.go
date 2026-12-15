@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"golang.org/x/sys/unix"
 	"io"
 	"net"
 	"os"
@@ -252,6 +253,12 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte) {
 	} else if d := frame.Power; d != nil {
 		result = powerManager.Apply(ctx, *d)
 	} else if d := frame.Directory; d != nil {
+		if d.Query.Action == "search" {
+			if searchDisconnected(c) {
+				return
+			}
+			go watchSearch(ctx, c, cancel)
+		}
 		result = runDevice(ctx, diskSlot, func() directories.Result { return directoryManager.Apply(ctx, *d) }, directories.Result{Code: "unavailable"}, directories.Result{Code: "unknown"})
 	} else if d := frame.Identity; d != nil {
 		result = identityManager.Apply(ctx, *d)
@@ -369,5 +376,36 @@ func readFrame(r io.Reader) (string, []byte, error) {
 		return "editor", body, nil
 	default:
 		return "", nil, errors.New("未知请求帧")
+	}
+}
+
+// 请求结束时客户端已半关闭写端。只有完全断开或套接字异常才停止搜索。
+func searchDisconnected(c *net.UnixConn) bool {
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return true
+	}
+	closed := true
+	err = raw.Control(func(fd uintptr) {
+		p := []unix.PollFd{{Fd: int32(fd)}}
+		n, e := unix.Poll(p, 0)
+		closed = n != 0 || e != nil
+	})
+	return err != nil || closed
+}
+
+func watchSearch(ctx context.Context, c *net.UnixConn, cancel context.CancelFunc) {
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if searchDisconnected(c) {
+				cancel()
+				return
+			}
+		}
 	}
 }

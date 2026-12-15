@@ -294,6 +294,10 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("directories", `{"action":"roots","path":""}`, 200, `"code":"ok"`)
 	call("directories", `{"action":"browse","path":"/srv/data","revision":"abcdefghijklmnopqrstuvwxyz","proof":"fake"}`, 400, "invalid_request")
 	call("directories", `{"action":"browse","path":"/srv/data","revision":"abcdefghijklmnopqrstuvwxyz"}`, 403, "forbidden")
+	search := `{"action":"search","path":"/srv/data","revision":"abcdefghijklmnopqrstuvwxyz","identity":"` + strings.Repeat("a", 64) + `","`
+	call("directories", search+`filter":{}}`, 400, "invalid_request")
+	call("directories", search+`confirmed":true,"filter":{"minSize":1,"maxSize":0}}`, 400, "invalid_request")
+	call("directories", search+`confirmed":true,"filter":{}}`, 403, "forbidden")
 	call("directories", directory, 503, "unavailable")
 	s.DirectoryOperation = func(_ context.Context, f directories.Frame) directories.Result {
 		if !f.Valid() || !f.Query.Confirmed {

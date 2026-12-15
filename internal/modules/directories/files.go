@@ -47,6 +47,10 @@ func (q Request) validFiles() bool {
 	case "revoke":
 		base.Confirmed = true
 		return base == q && q.Revision != ""
+	case "search":
+		base.Relative, base.Identity, base.Proof, base.Filter, base.Confirmed = q.Relative, q.Identity, q.Proof, q.Filter, true
+		return base == q && q.Revision != "" && key.MatchString(q.Identity) && (q.Proof == "" || key.MatchString(q.Proof)) &&
+			(q.Relative == "" || fileNameOK(q.Relative) && dataPath(q.Path+"/"+q.Relative)) && q.Filter.valid()
 	case "browse":
 		base.Relative, base.Identity, base.Offset, base.Proof = q.Relative, q.Identity, q.Offset, q.Proof
 		if base != q || q.Revision == "" || q.Offset < 0 || q.Offset%100 != 0 || q.Offset > 10000000 || q.Proof != "" && !key.MatchString(q.Proof) {
@@ -95,7 +99,7 @@ func (m *Manager) openBrowse(ctx context.Context, q Request) (*os.File, unix.Sta
 	if e != nil {
 		return nil, s
 	}
-	if unix.Fstat(dir, &s) != nil || q.Relative != "" && childIdentity(q, rel, s) != q.Identity {
+	if unix.Fstat(dir, &s) != nil || (q.Relative != "" || q.Action == "search") && childIdentity(q, q.Relative, s) != q.Identity {
 		unix.Close(dir)
 		return nil, s
 	}
@@ -134,34 +138,12 @@ func (m *Manager) browse(ctx context.Context, q Request) Result {
 		if !fileNameOK(name) || !dataPath(q.Path+"/"+relative) {
 			continue
 		}
-		// O_PATH 只取链接自身属性，禁止跨挂载，连挂载根的属性也不返回。
-		fd, e := unix.Openat2(int(dir.Fd()), name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_NOFOLLOW | unix.O_CLOEXEC, Resolve: confined})
+		item, e := q.entry(int(dir.Fd()), name, relative)
 		if e == unix.EXDEV {
 			continue
 		}
 		if e != nil {
 			return stale
-		}
-		var s unix.Stat_t
-		e = unix.Fstat(fd, &s)
-		unix.Close(fd)
-		if e != nil {
-			return stale
-		}
-		item := Entry{Name: name, Size: s.Size, Modified: s.Mtim.Sec*1000 + s.Mtim.Nsec/1000000, Permissions: Permissions{int(s.Uid), int(s.Gid), octal(s.Mode & 07777)}}
-		switch s.Mode & unix.S_IFMT {
-		case unix.S_IFDIR:
-			item.Kind = "directory"
-			item.Identity = childIdentity(q, relative, s)
-		case unix.S_IFLNK:
-			item.Kind = "link"
-		case unix.S_IFREG:
-			item.Kind = "file"
-			if s.Nlink == 1 {
-				item.Identity = childIdentity(q, relative, s)
-			}
-		default:
-			item.Kind = "special"
 		}
 		r.Entries = append(r.Entries, item)
 	}
@@ -174,4 +156,38 @@ func (m *Manager) browse(ctx context.Context, q Request) Result {
 		return stale
 	}
 	return r
+}
+
+func (q Request) entry(parent int, name, relative string) (Entry, error) {
+	// O_PATH 只取链接自身属性，禁止跨挂载，连挂载根的属性也不返回。
+	fd, e := unix.Openat2(parent, name, &unix.OpenHow{Flags: unix.O_PATH | unix.O_NOFOLLOW | unix.O_CLOEXEC, Resolve: confined})
+	if e != nil {
+		return Entry{}, e
+	}
+	var s unix.Stat_t
+	e = unix.Fstat(fd, &s)
+	unix.Close(fd)
+	if e != nil {
+		return Entry{}, e
+	}
+	item := Entry{Name: name, Size: s.Size, Modified: s.Mtim.Sec*1000 + s.Mtim.Nsec/1000000, Permissions: Permissions{int(s.Uid), int(s.Gid), octal(s.Mode & 07777)}}
+	switch s.Mode & unix.S_IFMT {
+	case unix.S_IFDIR:
+		item.Kind = "directory"
+		item.Identity = childIdentity(q, relative, s)
+	case unix.S_IFLNK:
+		item.Kind = "link"
+	case unix.S_IFREG:
+		item.Kind = "file"
+		if s.Nlink == 1 {
+			item.Identity = childIdentity(q, relative, s)
+		}
+	default:
+		item.Kind = "special"
+	}
+	// 搜索复核也要辨认链接和特殊对象，响应前统一去掉内部身份。
+	if q.Action == "search" && item.Identity == "" {
+		item.Identity = childIdentity(q, relative, s)
+	}
+	return item, nil
 }

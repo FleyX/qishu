@@ -130,6 +130,10 @@ func TestACL(t *testing.T) {
 		if got := m.Apply(t.Context(), browse); got.Code != "ok" {
 			t.Fatal(got)
 		}
+		search := searchFrame(t, m, browse)
+		if r := m.Apply(t.Context(), search); r.Code != "ok" {
+			t.Fatal(r)
+		}
 		b := make([]byte, len(data))
 		if _, e := unix.Getxattr(p, name, b); e != nil || string(b) != string(data) {
 			t.Fatal("ACL changed")

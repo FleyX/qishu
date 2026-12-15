@@ -8,6 +8,7 @@ import "element-plus/theme-chalk/el-input.css";
 import { request, ApiError } from "../../api";
 import { write, message } from "../auth/session";
 import type { paths } from "../../openapi";
+import FileSearch from "./FileSearch.vue";
 import { messages } from "./messages";
 type Endpoint = paths["/api/directories"]["post"];
 type Query = Endpoint["requestBody"]["content"]["application/json"];
@@ -293,6 +294,17 @@ onBeforeUnmount(reset);
           >{{ t(action) }}</ElButton
         >
       </div>
+      <FileSearch
+        v-if="listing?.identity && !operation && !draft"
+        :directory="q"
+        :identity="listing.identity"
+        @lost="
+          (reason) => {
+            reset();
+            error = reason;
+          }
+        "
+      />
       <p v-if="listing?.current">
         {{ t("current") }} · {{ t("ids") }} {{ listing.current.uid }} /
         {{ listing.current.gid }} · {{ t("bits") }} {{ listing.current.mode }}

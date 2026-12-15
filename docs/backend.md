@@ -828,6 +828,8 @@ GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员�
 - roots 传空 path，返回 roots 数组（无授权时省略）。每项包含 path、随机 revision、普通本地 Linux user 和 group、目录 mode 与文件 fileMode。使用三位或四位八进制，目录可带 setgid，文件最高 0777。
 - grant 传路径和全部默认值，修改或重新授权另传当前 revision。核对 preview 的 source、current 和 next 后带原参数、ticket 和 confirmed=true 提交。修改时对现路径重新授权。revoke 传 path、revision 和 confirmed=true，撤销不访问目标。两者成功返回 ok。旧版本拒绝，响应丢失后重读列表和审计。
 - browse 传 path 和 revision。进入子目录另传相对根的 relative 与列表返回的目录 identity。offset 从零开始，按原生顺序每次前进 100（上限 10000000）。more 为真时有下一页，过滤后本页可为空。current 为当前目录的 UID、GID、权限，entries 为子项，大小按字节，修改时间为 Unix 毫秒。只在 ok 时解释空结果。跨页不保证一致快照，stale 时重新从根打开，目标替换、重挂或重启后先核对真实目录再重新授权。
+- search 传 path、revision、当前目录 relative（根可省略）、browse 返回的当前目录 identity、confirmed=true 和 filter。每次搜索都须明确同意可能唤醒磁盘。filter 可为空对象。name 按单个文件名做不区分大小写的子串匹配，最长 255 字节。kind 可选 file、directory、link、special。minSize、maxSize 为原生大小字节数，from、until 为修改时间 Unix 毫秒，均为可选闭区间端点。各条件取交集，目录不匹配也会继续查找后代。
+- search 仅在 ok 时读取 entries，name 为相对搜索起点的路径，不返回可用于操作的 identity。原生顺序深度优先，最多 100 项且路径合计不超过 96 KiB，more 表示结果截断，请缩小范围。最多进入 128 层子目录，沿用 Helper 的 20 秒期限。超过深度、读取失败、目标变化或超时均不返回部分匹配。中断 HTTP 请求取消搜索。
 - browse 还返回当前目录 identity。普通单链接文件也返回 identity。此标识只供复核对象，无法代替授权。
 - newFile、newDirectory、move、permissions 均传授权根 path、revision、相对路径 relative 和对应 identity。先预览，再携带原参数、ticket 与 confirmed=true 确认。变更后从根重新浏览。unsafe、acl、unverified 均不允许写入，identity 表示请核对本地身份或重新授权，partial 或 unknown 时先核对实际状态和审计，禁止自动重试。
 - 新建时 relative 指向父目录，destination 是单个名称。默认身份与权限由 Web 从授权记录填入。move 的 relative 指向源，destination 是同一授权根内含新名称的相对路径，目标必须不存在。同目录改名也使用 move。

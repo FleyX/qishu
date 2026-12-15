@@ -125,3 +125,82 @@ it("binds creation to the listed parent, grant revision and single preview", asy
     vi.unstubAllGlobals();
   }
 });
+
+it("requires fresh wake consent, aborts search and clears results on denial", async () => {
+  let signal: AbortSignal | undefined;
+  let finish!: (r: Response) => void;
+  const queries: unknown[] = [];
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path === "/api/csrf") return Response.json({ data: { csrf: "token" } });
+    const q = JSON.parse(String(init.body));
+    if (q.action === "roots")
+      return Response.json({
+        data: {
+          code: "ok",
+          roots: [{ path: "/data/docs", revision: "version" }],
+        },
+      });
+    if (q.action === "browse")
+      return Response.json({ data: { code: "ok", identity: "parent" } });
+    queries.push(q);
+    signal = init.signal!;
+    if (queries.length === 1)
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    if (queries.length === 2)
+      return Response.json({
+        data: {
+          code: "ok",
+          entries: [{ name: "sub/note", kind: "file", size: 1, modified: 0 }],
+        },
+      });
+    return Response.json({ error: { code: "forbidden" } }, { status: 403 });
+  });
+  const view = mount(Files, {
+    props: { admin: true },
+    global: { plugins: [i18n] },
+  });
+  try {
+    await flushPromises();
+    await view.get(".root button").trigger("click");
+    await flushPromises();
+    await view.get("button[aria-expanded]").trigger("click");
+    const form = view.get(".search");
+    await form.get("input[type=text]").setValue("note");
+    await form.trigger("submit");
+    expect(queries).toHaveLength(0);
+    async function submit() {
+      await form.get("input[type=checkbox]").setValue(true);
+      await form.trigger("submit");
+      await flushPromises();
+    }
+    await submit();
+    expect(queries[0]).toEqual({
+      action: "search",
+      path: "/data/docs",
+      revision: "version",
+      identity: "parent",
+      confirmed: true,
+      filter: { name: "note" },
+    });
+    expect(form.find("[role=status]").exists()).toBe(true);
+    await form.get("button[type=button]").trigger("click");
+    expect(signal?.aborted).toBe(true);
+    finish(
+      Response.json({ data: { code: "ok", entries: [{ name: "late" }] } }),
+    );
+    await flushPromises();
+    expect(view.text()).not.toContain("late");
+    await submit();
+    expect(view.text()).toContain("sub/note");
+    await form.trigger("submit");
+    expect(queries).toHaveLength(2);
+    await submit();
+    expect(view.text()).not.toContain("/data/docs");
+    expect(view.text()).not.toContain("sub/note");
+  } finally {
+    view.unmount();
+    vi.unstubAllGlobals();
+  }
+});

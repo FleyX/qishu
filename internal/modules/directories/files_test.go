@@ -85,6 +85,10 @@ func TestIsolatedNestedMount(t *testing.T) {
 	}
 	defer unix.Unmount(p+"/parent/nested", 0)
 	f = grantFixture(t, m, f)
+	search := searchFrame(t, m, f)
+	if r := m.Apply(t.Context(), search); r.Code != "ok" || len(r.Entries) != 1 || r.Entries[0].Name != "parent" {
+		t.Fatal(r)
+	}
 	move := writeFrame(t, m, f, "move", "parent", "other")
 	if r := m.Apply(t.Context(), move); r.Code == "preview" {
 		t.Fatal(r)

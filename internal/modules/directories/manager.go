@@ -16,13 +16,14 @@ import (
 )
 
 type Request struct {
-	Destination string `json:"destination,omitempty"`
-	DefaultIDs  string `json:"defaultIDs,omitempty"`
-	Revision    string `json:"revision,omitempty"`
-	Relative    string `json:"relative,omitempty"`
-	Identity    string `json:"identity,omitempty"`
-	Offset      int    `json:"offset,omitempty"`
-	Proof       string `json:"proof,omitempty"`
+	Filter      *SearchFilter `json:"filter,omitzero"`
+	Destination string        `json:"destination,omitempty"`
+	DefaultIDs  string        `json:"defaultIDs,omitempty"`
+	Revision    string        `json:"revision,omitempty"`
+	Relative    string        `json:"relative,omitempty"`
+	Identity    string        `json:"identity,omitempty"`
+	Offset      int           `json:"offset,omitempty"`
+	Proof       string        `json:"proof,omitempty"`
 
 	Discard    bool   `json:"discard,omitempty"`
 	Scope      string `json:"scope,omitempty"`
@@ -83,6 +84,9 @@ func dataPath(p string) bool {
 }
 
 func (q Request) Valid() bool {
+	if q.Filter != nil && q.Action != "search" {
+		return false
+	}
 	if q.Action == "roots" {
 		return q == (Request{Action: "roots"})
 	}
@@ -98,7 +102,7 @@ func (q Request) Valid() bool {
 	if q.Destination != "" || q.DefaultIDs != "" {
 		return false
 	}
-	if q.Action == "grant" || q.Action == "browse" || q.Action == "revoke" {
+	if q.Action == "grant" || q.Action == "browse" || q.Action == "search" || q.Action == "revoke" {
 		return q.validFiles()
 	}
 	if q.Revision != "" || q.Relative != "" || q.Identity != "" || q.Offset != 0 || q.Proof != "" {
@@ -139,7 +143,7 @@ func (q Request) Valid() bool {
 }
 func (f Frame) Valid() bool {
 	q := f.Query
-	return f.Admin && key.MatchString(f.Owner) && q.Valid() && q.Action != "roots" && q.Action != "revoke" && (q.Action != "browse" && !q.FileWrite() || q.Proof != "")
+	return f.Admin && key.MatchString(f.Owner) && q.Valid() && q.Action != "roots" && q.Action != "revoke" && (q.Action != "browse" && q.Action != "search" && !q.FileWrite() || q.Proof != "")
 }
 func bits(v string) uint32 { n, _ := strconv.ParseUint(v, 8, 32); return uint32(n) }
 func octal(v uint32) string {
@@ -179,6 +183,9 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 		m.active = nil
 	}
 	q := f.Query
+	if q.Action == "search" {
+		return m.search(ctx, q)
+	}
 	if q.Action == "browse" {
 		return m.browse(ctx, q)
 	}

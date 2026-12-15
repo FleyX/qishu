@@ -112,7 +112,7 @@ func Share(ctx context.Context, q shares.Request, private, owner string) shares.
 }
 
 func Directories(ctx context.Context, f directories.Frame) directories.Result {
-	return exchange(ctx, taskFrame{Directory: &f}, directories.Result{Code: "unavailable"}, f.Query.Confirmed, func(r *directories.Result) *string { return &r.Code })
+	return exchange(ctx, taskFrame{Directory: &f}, directories.Result{Code: "unavailable"}, f.Query.Confirmed && f.Query.Action != "search", func(r *directories.Result) *string { return &r.Code })
 }
 
 type taskFrame struct {
@@ -151,6 +151,10 @@ func exchange[T any](ctx context.Context, frame taskFrame, unavailable T, change
 	c := conn.(*net.UnixConn)
 	if !peer(c, 0) || c.SetDeadline(time.Now().Add(38*time.Second)) != nil {
 		return unavailable
+	}
+	if frame.Directory != nil && frame.Directory.Query.Action == "search" {
+		stop := context.AfterFunc(ctx, func() { conn.Close() })
+		defer stop()
 	}
 	deadline := time.Now().Add(taskTimeout)
 	if limit, ok := ctx.Deadline(); ok && limit.Before(deadline) {

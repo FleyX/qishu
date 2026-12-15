@@ -190,11 +190,20 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "newFile" | "newDirectory" | "move" | "permissions";
+                        action: "inspect" | "create" | "adjust" | "replace" | "roots" | "grant" | "revoke" | "browse" | "search" | "newFile" | "newDirectory" | "move" | "permissions";
                         revision?: string;
                         relative?: string;
                         destination?: string;
                         identity?: string;
+                        filter?: {
+                            name?: string;
+                            /** @enum {string} */
+                            kind?: "file" | "directory" | "link" | "special";
+                            minSize?: number;
+                            maxSize?: number;
+                            from?: number;
+                            until?: number;
+                        };
                         offset?: number;
                         /** @enum {string} */
                         scope?: "directories" | "files" | "all";

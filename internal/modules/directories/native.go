@@ -72,7 +72,7 @@ func openTarget(ctx context.Context, q Request) (int, node, string) {
 	if e != nil {
 		return reject()
 	}
-	n, ok := checkMount(ctx, s, p, string(b), q.Action == "grant" || q.Action == "browse")
+	n, ok := checkMount(ctx, s, p, string(b), q.Action == "grant" || q.Action == "browse" || q.Action == "search")
 	if !ok {
 		return reject()
 	}
