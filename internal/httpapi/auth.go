@@ -21,6 +21,7 @@ import (
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/network"
 	"qishu/internal/modules/packages"
+	"qishu/internal/modules/power"
 	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/services"
 	"qishu/internal/modules/shares"
@@ -255,6 +256,27 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			default:
 				failure(w, 409, "dataset_"+out.Code)
 			}
+			return
+		case r.URL.Path == "/api/power":
+			var q struct {
+				power.Request
+				Password string `json:"password"`
+				Confirm  string `json:"confirmTarget"`
+			}
+			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 4096) {
+				authError(w, auth.Invalid)
+				return
+			}
+			out, err := s.Power(ctx, token, source, q.Password, q.Confirm, q.Request)
+			if err != nil {
+				authError(w, err)
+				return
+			}
+			if out.Code == "unavailable" {
+				failure(w, 503, "unavailable")
+				return
+			}
+			respond(w, 200, map[string]any{"data": out})
 			return
 		case r.URL.Path == "/api/directories":
 			var q struct {
@@ -916,6 +938,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Post("/api/disks/check", handler)
 	r.Post("/api/zfs/replace", handler)
 	r.Post("/api/zfs/properties", handler)
+	r.Post("/api/power", handler)
 	r.Post("/api/directories", handler)
 	r.Post("/api/services", handler)
 	r.Post("/api/identities", handler)

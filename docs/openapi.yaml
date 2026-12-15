@@ -32,6 +32,57 @@ paths:
                       code: &errorCode
                         type: string
                         enum: [invalid_request, invalid_credentials, unauthorized, forbidden, not_found, method_not_allowed, rate_limited, unavailable, confirmation_required, last_admin, account_conflict, settings_conflict, settings_readonly, settings_recovery, cannot_cancel, scan_busy, editor_invalid, editor_policy, editor_calendar, editor_expired, editor_identity, editor_reference, editor_script, editor_service_changed, editor_timer_changed, editor_script_changed, editor_conflict, editor_unsafe, editor_unknown, editor_removed, editor_restored, editor_unavailable, editor_peer_identity, editor_peer_denied, editor_peer_unavailable]
+  /api/power:
+    post:
+      description: 管理员复查启动证据、预览中断范围或以单次票据立即执行
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: { type: string, enum: [status, reboot, poweroff] }
+                host: { type: string }
+                boot: { type: string }
+                ticket: { type: string }
+                confirmed: { type: boolean }
+                confirmTarget: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: accepted 仅表示请求已接受，活动项目为 null 表示无法核实
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code]
+                    properties:
+                      code: { type: string, enum: [status, preview, expired, accepted, failed, unknown] }
+                      host: { type: string }
+                      boot: { type: string }
+                      ticket: { type: string }
+                      impact:
+                        type: object
+                        additionalProperties:
+                          type: array
+                          nullable: true
+                          items: { type: string }
+                      last:
+                        type: object
+                        required: [action, at, result, evidence]
+                        properties:
+                          action: { type: string }
+                          at: { type: integer, format: int64 }
+                          result: { type: string }
+                          evidence: { type: string, enum: [sameBoot, newBoot, unverified] }
+        default: *error
   /api/directories:
     post:
       description: USER-002 共享目录核对、改权、递归预览和后台提交

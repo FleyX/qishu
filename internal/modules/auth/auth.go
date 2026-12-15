@@ -20,6 +20,7 @@ import (
 	"qishu/internal/modules/directories"
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/journal"
+	"qishu/internal/modules/power"
 	"qishu/internal/modules/tasks"
 )
 
@@ -35,6 +36,7 @@ type Service struct {
 	packages           packageJob
 	DirectoryOperation func(context.Context, directories.Frame) directories.Result
 	ServiceOperation   func(context.Context, services.Frame) services.Result
+	PowerOperation     func(context.Context, power.Frame) power.Result
 	IdentityOperation  func(context.Context, identities.Frame) identities.Result
 	snapshotTickets    map[string]snapshotGrant
 	snapshotActions    map[string]snapshotAction

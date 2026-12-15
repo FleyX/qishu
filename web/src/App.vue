@@ -11,6 +11,7 @@ import en from "element-plus/es/locale/lang/en";
 import {
   Tools,
   Bell,
+  SwitchButton,
   Lock,
   Upload,
   Fold,
@@ -44,6 +45,7 @@ const adminPages = [
   { name: "accounts", icon: User },
   { name: "journal", icon: Document },
   { name: "audit", icon: Document },
+  { name: "power", icon: SwitchButton },
   { name: "settings", icon: Setting },
 ];
 const page = computed(() =>
@@ -314,6 +316,7 @@ watchEffect(() => {
                 '/network',
                 '/protection',
                 '/journal',
+                '/power',
                 '/shares',
                 '/cloud',
                 '/replication',

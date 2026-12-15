@@ -9,6 +9,7 @@ import (
 	"qishu/internal/modules/directories"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/identities"
+	"qishu/internal/modules/power"
 	"qishu/internal/modules/remotes"
 	"qishu/internal/modules/services"
 	"qishu/internal/modules/shares"
@@ -90,6 +91,10 @@ func Remote(ctx context.Context, q remotes.Request, owner string) remotes.Result
 	return exchange(ctx, taskFrame{Remote: &remoteFrame{owner, q}}, remotes.Result{Code: "unavailable"}, q.Confirmed, func(r *remotes.Result) *string { return &r.Code })
 }
 
+func Power(ctx context.Context, f power.Frame) power.Result {
+	return exchange(ctx, taskFrame{Power: &f}, power.Result{Code: "unavailable"}, f.Query.Confirmed, func(r *power.Result) *string { return &r.Code })
+}
+
 func Identities(ctx context.Context, f identities.Frame) identities.Result {
 	return exchange(ctx, taskFrame{Identity: &f}, identities.Result{Code: "unavailable"}, f.Query.Ticket != "", func(r *identities.Result) *string { return &r.Code })
 }
@@ -112,6 +117,7 @@ type taskFrame struct {
 	Share       *shareFrame         `json:"share,omitempty"`
 	Directory   *directories.Frame  `json:"directory,omitempty"`
 	Service     *services.Frame     `json:"service,omitempty"`
+	Power       *power.Frame        `json:"power,omitempty"`
 	Identity    *identities.Frame   `json:"identity,omitempty"`
 	Remote      *remoteFrame        `json:"remote,omitempty"`
 	Replacement *replacementFrame   `json:"replacement,omitempty"`

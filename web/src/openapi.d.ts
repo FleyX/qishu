@@ -58,6 +58,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/power": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 管理员复查启动证据、预览中断范围或以单次票据立即执行 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "status" | "reboot" | "poweroff";
+                        host?: string;
+                        boot?: string;
+                        ticket?: string;
+                        confirmed?: boolean;
+                        confirmTarget?: string;
+                        /** Format: password */
+                        password?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description accepted 仅表示请求已接受，活动项目为 null 表示无法核实 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** @enum {string} */
+                                code: "status" | "preview" | "expired" | "accepted" | "failed" | "unknown";
+                                host?: string;
+                                boot?: string;
+                                ticket?: string;
+                                impact?: {
+                                    [key: string]: string[] | null;
+                                };
+                                last?: {
+                                    action: string;
+                                    /** Format: int64 */
+                                    at: number;
+                                    result: string;
+                                    /** @enum {string} */
+                                    evidence: "sameBoot" | "newBoot" | "unverified";
+                                };
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/directories": {
         parameters: {
             query?: never;

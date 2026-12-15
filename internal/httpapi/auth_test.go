@@ -23,6 +23,7 @@ import (
 	"qishu/internal/modules/identities"
 	"qishu/internal/modules/monitor"
 	"qishu/internal/modules/network"
+	"qishu/internal/modules/power"
 	"qishu/internal/modules/tasks"
 	"qishu/internal/modules/zfs"
 )
@@ -94,6 +95,7 @@ func TestAuthentication(t *testing.T) {
 		t.Fatal(err)
 	}
 	origin = "https://example.invalid"
+	call("POST", "power", `{"action":"reboot"}`, 403, "forbidden")
 	call("POST", "session", login, 403, "forbidden")
 	origin = host
 	call("POST", "session", login, 200, "")
@@ -101,6 +103,7 @@ func TestAuthentication(t *testing.T) {
 	call("GET", "network/listeners", "", 403, "forbidden")
 	origin = host
 	call("GET", "network", "", 503, "unavailable")
+	call("POST", "power", `{"action":"poweroff"}`, 403, "forbidden")
 	call("POST", "password", change, 403, "forbidden")
 	call("POST", "packages", `{"action":"refresh"}`, 403, "forbidden")
 	call("GET", "csrf", "", 200, "")
@@ -218,6 +221,36 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("settings", "", 401, "unauthorized")
 	call("settings/confirm", `{"id":"trial"}`, 403, "forbidden")
 	login("owner", "synthetic-secret")
+	call("power", `{"action":"halt"}`, 400, "invalid_request")
+	call("power", `{"action":"reboot","args":"--force"}`, 400, "invalid_request")
+	call("power", `{"action":"poweroff"}`, 503, "unavailable")
+	boot := strings.Repeat("a", 64)
+	powerCalls := 0
+	s.PowerOperation = func(_ context.Context, f power.Frame) power.Result {
+		if !f.Valid() {
+			t.Fatal("invalid frame")
+		}
+		if f.Query.Action == "status" {
+			return power.Result{Code: "status", Host: "guest", Boot: boot}
+		}
+		powerCalls++
+		return power.Result{Code: "accepted"}
+	}
+	changePower := `{"action":"reboot","host":"guest","boot":"` + boot + `","ticket":"` + strings.Repeat("b", 64) + `","confirmed":true,"confirmTarget":"guest","password":"synthetic-secret"}`
+	call("power", strings.Replace(changePower, "guest", "other", 1), 400, "confirmation_required")
+	call("power", strings.Replace(changePower, "synthetic-secret", "wrong-password", 1), 401, "invalid_credentials")
+	call("power", changePower, 200, "accepted")
+	call("power", `{"action":"status"}`, 200, "sameBoot")
+	boot = strings.Repeat("c", 64)
+	call("power", `{"action":"status"}`, 200, "newBoot")
+	if powerCalls != 1 {
+		t.Fatal(powerCalls)
+	}
+	auditPower := call("audit", "", 200, "powerAccepted")
+	if !strings.Contains(auditPower, "pending") || strings.Contains(auditPower, strings.Repeat("b", 64)) {
+		t.Fatal("power audit")
+	}
+
 	call("disks", "", 200, "fingerprint")
 	call("zfs/pools", "", 200, "demo")
 	call("network/listeners", "", 200, "privateProcess")
@@ -470,6 +503,11 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	login("guest", "reader-secret")
 	call("packages", "", 403, "forbidden")
 	call("packages", `{"action":"refresh"}`, 403, "forbidden")
+	call("power", changePower, 403, "forbidden")
+	call("power", `{"action":"status"}`, 403, "forbidden")
+	if powerCalls != 1 {
+		t.Fatal("reader reached helper")
+	}
 	call(fmt.Sprintf("monitor/history?from=%d&to=%d", at-1, at), "", 200, `"step":5000`)
 	call("monitor/history?from=0&to=1000", "", 200, "[]")
 	call("monitor/history?from=0&to=31536000001", "", 400, "invalid_request")

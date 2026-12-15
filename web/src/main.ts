@@ -15,6 +15,11 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: "/power",
+      name: "power",
+      component: () => import("./features/power/Power.vue"),
+    },
+    {
       path: "/shares",
       name: "shares",
       component: () => import("./features/shares/Shares.vue"),

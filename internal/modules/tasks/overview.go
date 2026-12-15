@@ -94,7 +94,7 @@ func protectionPlan(d Draft, cloud func(Draft) bool) (ProtectionPlan, bool) {
 	return p, true
 }
 
-func ReadProtection(ctx context.Context, cloud func(Draft) bool) ProtectionEvidence {
+func ProtectionPlans(ctx context.Context, cloud func(Draft) bool) ProtectionEvidence {
 	var out ProtectionEvidence
 	entries, e := os.ReadDir(units)
 	if e != nil {
@@ -123,6 +123,10 @@ func ReadProtection(ctx context.Context, cloud func(Draft) bool) ProtectionEvide
 			out.Partial = true
 		}
 	}
+	return out
+}
+func ReadProtection(ctx context.Context, cloud func(Draft) bool) ProtectionEvidence {
+	out := ProtectionPlans(ctx, cloud)
 	var drills ProtectionEvidence
 	cmd := exec.CommandContext(ctx, "/usr/bin/python3", "-I", "-")
 	cmd.Stdin = strings.NewReader("__name__='overview'\n" + drillBody + "\n" + overviewBody)

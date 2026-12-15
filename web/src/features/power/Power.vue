@@ -1,0 +1,188 @@
+<script setup lang="ts">
+import { ref, watch, onUnmounted } from "vue";
+import { ElButton, ElCheckbox, ElInput } from "element-plus";
+import "element-plus/theme-chalk/el-checkbox.css";
+import "element-plus/theme-chalk/el-input.css";
+import { useI18n } from "vue-i18n";
+import { request } from "../../api";
+import { write, message } from "../auth/session";
+import type { paths } from "../../openapi";
+type Post = paths["/api/power"]["post"];
+type Body = Post["requestBody"]["content"]["application/json"];
+type Result = Post["responses"][200]["content"]["application/json"]["data"];
+const props = defineProps<{ admin: boolean }>();
+const { t, locale } = useI18n();
+const status = ref<Result>(),
+  preview = ref<Result>(),
+  action = ref<Body["action"]>("status"),
+  busy = ref(false),
+  notice = ref(""),
+  target = ref(""),
+  password = ref(""),
+  confirmed = ref(false);
+let generation = 0;
+function clear() {
+  preview.value = undefined;
+  target.value = password.value = "";
+  confirmed.value = false;
+}
+async function load(body: Body) {
+  if (!props.admin || busy.value) return;
+  const id = ++generation;
+  busy.value = true;
+  clear();
+  notice.value = "";
+  action.value = body.action;
+  if (body.action === "status" || body.ticket) status.value = undefined;
+  try {
+    const init = await write(body);
+    if (id !== generation) return;
+    const result = await request<Result>("power", init);
+    if (id !== generation) return;
+    if (result.code === "status" && result.host) status.value = result;
+    else if (
+      result.code === "preview" &&
+      result.ticket &&
+      result.host &&
+      result.boot &&
+      result.impact
+    )
+      preview.value = result;
+    else
+      notice.value =
+        result.code === "accepted"
+          ? "powerAccepted"
+          : result.code === "expired"
+            ? "powerExpired"
+            : result.code === "failed"
+              ? "powerFailed"
+              : "unknown";
+  } catch (e) {
+    if (id !== generation) return;
+    notice.value = message(e);
+    if (["unauthorized", "forbidden"].includes(notice.value))
+      status.value = undefined;
+    else if (
+      body.ticket &&
+      ["offline", "invalid_response"].includes(notice.value)
+    )
+      notice.value = "unknown";
+  } finally {
+    if (id === generation) busy.value = false;
+  }
+}
+function submit() {
+  const p = preview.value;
+  if (!p || target.value !== p.host || !password.value || !confirmed.value)
+    return;
+  void load({
+    action: action.value,
+    host: p.host,
+    boot: p.boot,
+    ticket: p.ticket,
+    confirmed: true,
+    confirmTarget: target.value,
+    password: password.value,
+  });
+}
+watch(
+  () => props.admin,
+  (admin) => {
+    generation++;
+    clear();
+    status.value = undefined;
+    busy.value = false;
+    if (admin) void load({ action: "status" });
+  },
+  { immediate: true },
+);
+onUnmounted(() => {
+  generation++;
+  clear();
+});
+</script>
+<template>
+  <section v-if="admin">
+    <ElButton :disabled="busy" @click="load({ action: 'status' })">{{
+      t("refresh")
+    }}</ElButton>
+    <p v-if="busy" role="status">{{ t("powerLoading") }}</p>
+    <p v-if="notice" role="alert">{{ t(notice) }}</p>
+    <p>{{ t("powerGuide") }}</p>
+    <template v-if="status">
+      <h2>{{ t("powerHost") }} · {{ status.host }}</h2>
+      <div v-if="status.last">
+        <h3>{{ t("powerLast") }}</h3>
+        <p>
+          {{ new Date(status.last.at).toLocaleString(locale) }} ·
+          {{ t(status.last.action) }} · {{ t(status.last.result) }}
+        </p>
+        <p>{{ t("power_" + status.last.evidence) }}</p>
+      </div>
+      <p v-else>{{ t("powerLast") }} · {{ t("empty") }}</p>
+      <template v-if="!preview">
+        <ElButton
+          v-for="op in ['reboot', 'poweroff'] as const"
+          :key="op"
+          :disabled="busy"
+          @click="load({ action: op })"
+          >{{ t("powerPreview") }} · {{ t("power_" + op) }}</ElButton
+        >
+      </template>
+    </template>
+    <form v-if="preview" @submit.prevent="submit">
+      <h3>{{ t("power_" + action) }} · {{ preview.host }}</h3>
+      <p role="alert">{{ t("powerRisk") }}</p>
+      <dl>
+        <template v-for="(items, key) in preview.impact" :key="key">
+          <dt>{{ t("power_" + key) }}</dt>
+          <dd>
+            {{
+              items === null
+                ? t("unknown")
+                : items.length
+                  ? items.join(" · ")
+                  : t("powerNone")
+            }}
+          </dd>
+        </template>
+      </dl>
+      <label
+        >{{ t("powerCheck") }}<ElInput v-model="target" autocomplete="off"
+      /></label>
+      <label
+        >{{ t("dir_password")
+        }}<ElInput
+          v-model="password"
+          type="password"
+          autocomplete="current-password"
+      /></label>
+      <ElCheckbox v-model="confirmed">{{ t("confirm") }}</ElCheckbox>
+      <div>
+        <ElButton @click="clear">{{ t("cancel") }}</ElButton>
+        <ElButton
+          native-type="submit"
+          type="danger"
+          :disabled="target !== preview.host || !password || !confirmed"
+          >{{ t("power_" + action) }}</ElButton
+        >
+      </div>
+    </form>
+  </section>
+  <p v-else role="alert">{{ t("adminOnly") }}</p>
+</template>
+<style scoped>
+dl {
+  display: grid;
+  grid-template-columns: minmax(14rem, auto) 1fr;
+  gap: 10px;
+}
+dd {
+  overflow-wrap: anywhere;
+}
+label {
+  display: block;
+  max-width: 420px;
+  margin: 12px 0;
+}
+</style>
