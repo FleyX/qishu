@@ -2331,9 +2331,14 @@ paths:
                 properties:
                   data: &alerts
                     type: object
-                    required: [revision, rules, routes, start, end, bypass, recovery]
+                    required: [revision, rules, routes, start, end, bypass, recovery, services]
                     properties:
                       revision: { type: integer }
+                      services:
+                        type: object
+                        description: 按规范服务全名覆盖默认失败监控，最多 256 项
+                        maxProperties: 256
+                        additionalProperties: { type: string, enum: [watch, ignore] }
                       rules:
                         type: object
                         additionalProperties:

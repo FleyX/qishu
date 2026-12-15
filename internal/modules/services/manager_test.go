@@ -95,3 +95,27 @@ func TestConfirmation(t *testing.T) {
 		}
 	}
 }
+
+func TestStopEvidence(t *testing.T) {
+	const name = "sample.service"
+	p := evidence{"Id": name, "Names": name, "ActiveState": "active", "SubState": "running", "CanStop": "yes", "LoadState": "loaded", "NeedDaemonReload": "no", "proof": "a", "UnitFileState": "disabled", "StateChangeTimestampMonotonic": "100"}
+	m := &Manager{inspect: func(context.Context, string) (evidence, error) { return maps.Clone(p), nil }, run: func(context.Context, ...string) (string, error) {
+		p["ActiveState"], p["SubState"], p["StateChangeTimestampMonotonic"] = "inactive", "dead", "200"
+		return "", nil
+	}}
+	f := Frame{Admin: true, Owner: strings.Repeat("a", 64), Query: Request{Name: name, Action: "stop"}}
+	preview := m.Apply(t.Context(), f)
+	if preview.Ticket == "" || preview.StopStamp != "" {
+		t.Fatal(preview)
+	}
+	f.Query.Ticket, f.Query.Confirmed = preview.Ticket, true
+	r := m.Apply(t.Context(), f)
+	if r.Code != "ok" || r.StopStamp != "200" {
+		t.Fatal(r)
+	}
+	out := map[string]Observation{}
+	parseObservations("Id=sample.service\nLoadState=loaded\nActiveState=inactive\nSubState=dead\nType=simple\nStateChangeTimestampMonotonic=200", out)
+	if out[name].StopStamp != r.StopStamp {
+		t.Fatal(out)
+	}
+}

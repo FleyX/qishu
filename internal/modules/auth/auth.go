@@ -47,6 +47,7 @@ type Service struct {
 	Journal            func(context.Context, journal.Filter) (journal.Result, error)
 	Protection         func(context.Context) (tasks.ProtectionEvidence, error)
 	notificationDays   int
+	serviceStops       serviceStops
 	samplingMu         sync.Mutex
 	SwitchAccess       func(config.Config, string) error
 	trial              *accessTrial

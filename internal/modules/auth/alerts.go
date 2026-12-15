@@ -14,6 +14,7 @@ import (
 	"qishu/internal/config"
 	"qishu/internal/database/schema"
 	"qishu/internal/modules/monitor"
+	"qishu/internal/modules/services"
 )
 
 type AlertRule struct {
@@ -28,6 +29,7 @@ type Route struct {
 	SMTP    bool `json:"smtp"`
 }
 type AlertPolicy struct {
+	Services map[string]string    `json:"services"`
 	Revision int64                `json:"revision"`
 	Rules    map[string]AlertRule `json:"rules"`
 	Routes   map[string]Route     `json:"routes"`
@@ -37,14 +39,15 @@ type AlertPolicy struct {
 	Recovery bool                 `json:"recovery"`
 }
 type storedAlerts struct {
-	Goals  map[string]goalRecord `json:",omitempty"`
-	Policy AlertPolicy
-	Since  int64
-	SMART  map[string]smartIncident `json:",omitempty"`
+	ServiceIncidents map[string]serviceIncident `json:",omitempty"`
+	Goals            map[string]goalRecord      `json:",omitempty"`
+	Policy           AlertPolicy
+	Since            int64
+	SMART            map[string]smartIncident `json:",omitempty"`
 }
 
 func defaultAlerts() AlertPolicy {
-	p := AlertPolicy{Recovery: true, Rules: map[string]AlertRule{}, Routes: map[string]Route{}}
+	p := AlertPolicy{Services: map[string]string{}, Recovery: true, Rules: map[string]AlertRule{}, Routes: map[string]Route{}}
 	for _, level := range []string{"info", "warning", "critical"} {
 		p.Routes[level] = Route{Inbox: true}
 	}
@@ -55,9 +58,18 @@ func defaultAlerts() AlertPolicy {
 		}
 		p.Rules[k] = r
 	}
+	p.Rules["service"] = AlertRule{Enabled: true, Level: "warning"}
 	return p
 }
 func (p AlertPolicy) valid() bool {
+	if p.Services == nil || len(p.Services) > 256 {
+		return false
+	}
+	for name, mode := range p.Services {
+		if !services.AlertName(name) || (mode != "watch" && mode != "ignore") {
+			return false
+		}
+	}
 	if p.Start != "" || p.End != "" {
 		for _, v := range []string{p.Start, p.End} {
 			if _, err := time.Parse("15:04", v); err != nil || len(v) != 5 {
@@ -104,7 +116,11 @@ func readAlerts(ctx context.Context, q *schema.Queries) (storedAlerts, error) {
 	if json.Unmarshal([]byte(raw), &a) != nil {
 		return a, Invalid
 	}
-	// 保留升级前的规则，新增规则默认关闭。
+	// 旧策略升级后也默认监控 failed。
+	if _, ok := a.Policy.Rules["service"]; !ok && a.Policy.Rules != nil {
+		a.Policy.Rules["service"] = defaultAlerts().Rules["service"]
+		a.Policy.Services = map[string]string{}
+	}
 	if _, ok := a.Policy.Rules["smart"]; !ok && a.Policy.Rules != nil {
 		a.Policy.Rules["smart"] = defaultAlerts().Rules["smart"]
 	}
@@ -141,6 +157,11 @@ func (s *Service) ChangeAlerts(ctx context.Context, token string, p AlertPolicy)
 			a.Since = s.now().UnixMilli()
 		}
 		p.Revision++
+		for name, incident := range a.ServiceIncidents {
+			if !p.Rules["service"].Enabled || p.Services[name] == "ignore" || incident.Cause == services.Stopped && p.Services[name] != "watch" {
+				delete(a.ServiceIncidents, name)
+			}
+		}
 		a.Policy = p
 		if !p.Rules["protection"].Enabled {
 			for id, v := range a.Goals {

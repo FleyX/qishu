@@ -185,7 +185,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			return
 		case r.URL.Path == "/api/alerts" && r.Method == "POST":
 			var p auth.AlertPolicy
-			if !credentials(r, &p) {
+			if !decodeBody(r, &p, 160<<10) {
 				authError(w, auth.Invalid)
 				return
 			}

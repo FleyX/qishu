@@ -135,6 +135,7 @@ it("shows alert suppression and clears the policy on permission loss", async () 
         : Response.json({
             data: {
               revision: 1,
+              services: { "demo.service": "watch" },
               recovery: true,
               start: "",
               end: "",
@@ -149,6 +150,7 @@ it("shows alert suppression and clears the policy on permission loss", async () 
                   "collection",
                   "smart",
                   "protection",
+                  "service",
                 ].map((k) => [k, rule]),
               ),
               routes: { info: route, warning: route, critical: route },
@@ -195,7 +197,11 @@ it("shows alert suppression and clears the policy on permission loss", async () 
   expect(page.text()).toContain("[warning] load");
   expect(page.text()).toContain("等待结果");
   expect(page.text()).toContain("未知");
-  expect(page.findAll("select")).toHaveLength(8);
+  expect(page.findAll("select")).toHaveLength(9);
+  expect(page.find("textarea").element.value).toBe("demo.service");
+  await page.findAll("textarea")[1]!.setValue("demo.service");
+  await page.find("form:has(textarea)").trigger("submit");
+  expect(page.text()).toContain("不能重复");
   const smart = page
     .findAll(".rule")
     .find((r) => r.text().includes("SMART 健康异常"))!;

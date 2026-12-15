@@ -19,9 +19,12 @@ const kinds = [
   "collection",
   "smart",
   "protection",
+  "service",
 ];
 const levels = ["info", "warning", "critical"];
 const channels = ["inbox", "webhook", "smtp"] as const;
+const modes = ["watch", "ignore"] as const;
+const names = ref({ watch: "", ignore: "" });
 const draft = ref<Policy>(),
   busy = ref(false),
   notice = ref("");
@@ -35,18 +38,43 @@ const { isPending, error, refetch } = useQuery({
     const p = await request<Policy>("alerts", { signal });
     if (
       !Number.isSafeInteger(p.revision) ||
+      !p.services ||
+      typeof p.services !== "object" ||
+      Array.isArray(p.services) ||
+      Object.values(p.services).some((mode) => !modes.includes(mode)) ||
       kinds.some((k) => !levels.includes(p.rules[k].level)) ||
       levels.some((l) =>
         channels.some((c) => typeof p.routes[l][c] !== "boolean"),
       )
     )
       throw new Error();
+    for (const mode of modes)
+      names.value[mode] = Object.keys(p.services)
+        .filter((name) => p.services[name] === mode)
+        .join("\n");
     draft.value = p;
     return p.revision;
   },
 });
 async function save() {
   if (busy.value || !draft.value) return;
+  const services: Policy["services"] = {};
+  for (const mode of modes) {
+    for (const name of names.value[mode].split(/\s+/).filter(Boolean)) {
+      if (
+        Object.hasOwn(services, name) ||
+        name.length > 255 ||
+        !name.endsWith(".service") ||
+        name.endsWith("@.service") ||
+        Object.keys(services).length >= 256
+      ) {
+        notice.value = "serviceAlertInvalid";
+        return;
+      }
+      services[name] = mode;
+    }
+  }
+  draft.value.services = services;
   busy.value = true;
   notice.value = "";
   try {
@@ -62,8 +90,10 @@ async function save() {
       e instanceof ApiError && e.code === "settings_conflict"
         ? "alertConflict"
         : message(e);
-    if (["forbidden", "unauthorized"].includes(notice.value))
+    if (["forbidden", "unauthorized"].includes(notice.value)) {
       draft.value = undefined;
+      names.value = { watch: "", ignore: "" };
+    }
   } finally {
     busy.value = false;
   }
@@ -94,7 +124,8 @@ async function save() {
             k !== 'task' &&
             k !== 'collection' &&
             k !== 'smart' &&
-            k !== 'protection'
+            k !== 'protection' &&
+            k !== 'service'
           "
         >
           <label
@@ -118,6 +149,13 @@ async function save() {
           /></label>
         </template>
         <span v-if="k === 'smart'">{{ t("smartAlertHint") }}</span>
+      </div>
+      <p>{{ t("serviceAlertHint") }}</p>
+      <div class="rule">
+        <label v-for="mode in modes" :key="mode"
+          >{{ t("serviceAlert_" + mode) }}
+          <textarea rows="3" spellcheck="false" v-model="names[mode]" />
+        </label>
       </div>
       <ElCheckbox v-model="draft.recovery">{{ t("alertRecovery") }}</ElCheckbox>
     </fieldset>
@@ -180,6 +218,7 @@ fieldset {
   min-width: 150px;
   margin-right: 0;
 }
+textarea,
 select,
 input {
   font: inherit;
@@ -190,6 +229,11 @@ input {
   padding: 5px;
   width: 96px;
   color-scheme: light dark;
+}
+textarea {
+  display: block;
+  width: min(320px, 100%);
+  resize: vertical;
 }
 input[type="time"] {
   width: 130px;

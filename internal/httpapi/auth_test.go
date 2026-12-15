@@ -102,11 +102,13 @@ func TestAuthentication(t *testing.T) {
 	call("POST", "session", login, 200, "")
 	origin = "https://example.invalid"
 	call("GET", "network/listeners", "", 403, "forbidden")
+	call("POST", "alerts", "{}", 403, "forbidden")
 	origin = host
 	call("GET", "network", "", 503, "unavailable")
 	call("POST", "power", `{"action":"poweroff"}`, 403, "forbidden")
 	call("POST", "password", change, 403, "forbidden")
 	call("POST", "packages", `{"action":"refresh"}`, 403, "forbidden")
+	call("POST", "alerts", "{}", 403, "forbidden")
 	call("GET", "csrf", "", 200, "")
 	origin = ""
 	call("POST", "packages", `{"action":"refresh"}`, 403, "forbidden")
@@ -590,7 +592,16 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 	login("owner", "synthetic-secret")
 	call("notifications", "", 200, `"unread":2`)
-	call("alerts", "", 200, "revision")
+	var policy struct{ Data auth.AlertPolicy }
+	if err := json.Unmarshal([]byte(call("alerts", "", 200, "service")), &policy); err != nil {
+		t.Fatal(err)
+	}
+	policy.Data.Services["demo.service"] = "watch"
+	policyBody, _ := json.Marshal(policy.Data)
+	call("alerts", string(policyBody), 200, "ok")
+	call("alerts", string(policyBody), 409, "settings_conflict")
+	call("alerts", "", 200, "demo.service")
+	call("audit", "", 200, "alert_change")
 	call("deliveries", "", 200, "inbox")
 	call("channels", `{"action":"create","kind":"webhook","endpoint":"https://127.0.0.1/"}`, 400, "invalid_request")
 	created := call("channels", `{"action":"create","kind":"webhook","endpoint":"https://example.invalid/private","secret":"private-token"}`, 200, `"id":1`)

@@ -313,15 +313,14 @@ watchEffect(() => {
             {{ t("adminOnly") }}
           </p>
           <RouterView
-            v-else-if="
-              route.path === '/navigation' || route.path === '/notifications'
-            "
+            v-else-if="route.path === '/navigation'"
             v-slot="{ Component }"
             ><component :is="Component" :admin="user.role === 'admin'"
           /></RouterView>
           <RouterView
             v-else-if="
               [
+                '/notifications',
                 '/network',
                 '/protection',
                 '/journal',

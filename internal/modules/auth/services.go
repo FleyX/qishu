@@ -54,10 +54,28 @@ func (s *Service) Services(ctx context.Context, token, source, password, confirm
 			return out, err
 		}
 	}
+	stops := &s.serviceStops
+	stopping := q.Action == "stop" && q.Confirmed
+	if stopping {
+		// 等待并发停止操作后再复核会话。
+		stops.mu.Lock()
+		defer stops.mu.Unlock()
+	}
 	if _, err = s.Observe(ctx, token, f.Admin); err != nil {
 		return out, err
 	}
 	out = s.ServiceOperation(ctx, f)
+	if stopping {
+		// 丢弃跨越停止操作的旧快照。
+		stops.generation++
+		if out.Code == "ok" && out.StopStamp != "" && out.StopStamp != "0" {
+			if stops.stamps == nil {
+				stops.stamps = make(map[string]string)
+			}
+			stops.stamps[q.Name] = out.StopStamp
+		}
+		out.StopStamp = ""
+	}
 	if q.Ticket != "" {
 		status := "failed"
 		switch out.Code {

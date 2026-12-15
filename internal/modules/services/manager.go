@@ -39,10 +39,11 @@ type Detail struct {
 	Critical     bool     `json:"critical"`
 }
 type Result struct {
-	Code   string  `json:"code"`
-	Units  []Unit  `json:"units,omitempty"`
-	Detail *Detail `json:"detail,omitempty"`
-	Ticket string  `json:"ticket,omitempty"`
+	StopStamp string  `json:"stopStamp,omitempty"`
+	Code      string  `json:"code"`
+	Units     []Unit  `json:"units,omitempty"`
+	Detail    *Detail `json:"detail,omitempty"`
+	Ticket    string  `json:"ticket,omitempty"`
 }
 
 var nameRE = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.:@-]*\.service$`)
@@ -174,6 +175,9 @@ func (m *Manager) Apply(ctx context.Context, f Frame) Result {
 				r.Code = "unknown"
 			}
 		}
+	}
+	if q.Action == "stop" && r.Code == "ok" && a.Sub == "dead" {
+		r.StopStamp = after["StateChangeTimestampMonotonic"]
 	}
 	return r
 }

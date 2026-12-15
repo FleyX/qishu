@@ -117,6 +117,9 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		samples := live.AlertSamples()
 		workers.Go(func() { service.RunDeliveries(workerCtx) })
 		workers.Go(func() { service.RunAlerts(workerCtx, samples) })
+		if c.Mode == "native" {
+			workers.Go(func() { service.RunServiceAlerts(workerCtx) })
+		}
 		workers.Go(func() { live.Run(workerCtx) })
 		workers.Go(func() { service.RunNotificationCleanup(workerCtx) })
 		workers.Go(func() {

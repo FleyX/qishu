@@ -4845,6 +4845,10 @@ export interface paths {
                         "application/json": {
                             data: {
                                 revision: number;
+                                /** @description 按规范服务全名覆盖默认失败监控，最多 256 项 */
+                                services: {
+                                    [key: string]: "watch" | "ignore";
+                                };
                                 rules: {
                                     [key: string]: {
                                         enabled: boolean;
@@ -4900,6 +4904,10 @@ export interface paths {
                 content: {
                     "application/json": {
                         revision: number;
+                        /** @description 按规范服务全名覆盖默认失败监控，最多 256 项 */
+                        services: {
+                            [key: string]: "watch" | "ignore";
+                        };
                         rules: {
                             [key: string]: {
                                 enabled: boolean;

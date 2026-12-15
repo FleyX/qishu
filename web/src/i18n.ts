@@ -673,6 +673,12 @@ export const i18n = createI18n({
         "策略、日历或数据集已变化，或无法核实归属。请重新核对。",
       scheduleRead: "按名称筛选的候选任务，打开时核验归属。",
       protection: "保护总览",
+      rule_service: "系统服务异常",
+      serviceAlertHint:
+        "默认监控所有服务的 failed 状态。关注服务停止也会告警，包括外部手动停止。面板能核实的本次主动停止和一次性服务正常退出除外。忽略后不再告警。每行填写一个规范全名（如 ssh.service），两栏合计最多 256 项。",
+      serviceAlert_watch: "关注服务",
+      serviceAlert_ignore: "忽略服务",
+      serviceAlertInvalid: "请检查服务全名，不能重复或使用模板，最多 256 项。",
       rule_protection: "保护目标超期",
       protection_goal: "修改保护目标",
       goalEdit: "保护目标",
@@ -2261,6 +2267,13 @@ export const i18n = createI18n({
         "Schedule, calendar or dataset changed, or ownership could not be verified. Review again.",
       scheduleRead: "Candidates by name. Ownership is verified on open.",
       protection: "Protection overview",
+      rule_service: "System service alerts",
+      serviceAlertHint:
+        "All failed services trigger alerts by default. Watched services also alert on stops, including external manual stops. Verified panel stops and successful oneshot exits are exempt. Ignored services do not alert. Enter one canonical name per line (e.g. ssh.service), up to 256 total.",
+      serviceAlert_watch: "Watched services",
+      serviceAlert_ignore: "Ignored services",
+      serviceAlertInvalid:
+        "Check full service names. Use up to 256 unique names without templates.",
       rule_protection: "Overdue protection goals",
       protection_goal: "Change protection goals",
       goalEdit: "Protection goals",
