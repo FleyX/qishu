@@ -137,10 +137,11 @@ function follow() {
 }
 </script>
 <template>
+  <h1>{{ t("journal") }}</h1>
   <p v-if="!admin || denied" role="alert">{{ t("adminOnly") }}</p>
   <section v-else>
-    <p>{{ t("journalHint") }}</p>
-    <form autocomplete="off" @submit.prevent="load()">
+    <form class="q-panel" autocomplete="off" @submit.prevent="load()">
+      <p class="sensitive">{{ t("journalHint") }}</p>
       <label
         >{{ t("journalText")
         }}<ElInput
@@ -208,7 +209,7 @@ function follow() {
     >
       {{ t("empty") }}
     </p>
-    <table v-if="result?.entries.length">
+    <table class="q-table" v-if="result?.entries.length">
       <thead>
         <tr>
           <th
@@ -228,7 +229,9 @@ function follow() {
         <tr v-for="(entry, i) in result.entries" :key="i">
           <td>{{ entry.at }}</td>
           <td>{{ entry.source || t("journalUnknown") }}</td>
-          <td>{{ entry.level || t("journalUnknown") }}</td>
+          <td :class="{ critical: ['0', '1', '2', '3'].includes(entry.level) }">
+            {{ entry.level || t("journalUnknown") }}
+          </td>
           <td>{{ entry.message }}</td>
         </tr>
       </tbody>
@@ -236,12 +239,44 @@ function follow() {
   </section>
 </template>
 <style scoped>
+h1 {
+  font-size: 23px;
+  margin: 0 0 var(--q-gap);
+}
 form {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 12px;
-  margin: 16px 0;
+  margin-bottom: var(--q-gap);
+}
+.sensitive {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--el-color-warning);
+}
+.critical,
+[role="alert"] {
+  font-weight: 600;
+  color: var(--el-color-danger);
+}
+form div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+form div .el-button {
+  margin: 0;
+}
+label:nth-of-type(-n + 2) {
+  flex: 1 1 230px;
+  max-width: 420px;
+}
+select,
+input {
+  padding-inline: 10px;
+  font: inherit;
+  color-scheme: inherit;
 }
 label {
   display: grid;
@@ -249,7 +284,7 @@ label {
 }
 select,
 input {
-  height: 32px;
+  height: var(--el-component-size);
   color: var(--el-text-color-regular);
   background: var(--el-fill-color-blank);
   border: 1px solid var(--el-border-color);

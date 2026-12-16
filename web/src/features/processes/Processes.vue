@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import "element-plus/theme-chalk/el-input.css";
+import "element-plus/theme-chalk/el-drawer.css";
+import { listMessages } from "../../components/listMessages";
 import "element-plus/theme-chalk/el-alert.css";
 import "element-plus/theme-chalk/el-overlay.css";
 import "element-plus/theme-chalk/el-dialog.css";
@@ -7,6 +9,7 @@ import "element-plus/theme-chalk/el-scrollbar.css";
 import "element-plus/theme-chalk/el-table.css";
 import { ref, computed, watch, onUnmounted } from "vue";
 import {
+  ElDrawer,
   ElButton,
   ElInput,
   ElDialog,
@@ -24,6 +27,7 @@ type Result = API["responses"][200]["content"]["application/json"]["data"];
 type Row = NonNullable<Result["rows"]>[number];
 const props = defineProps<{ admin: boolean }>();
 const { t } = useI18n();
+const { t: list } = useI18n({ messages: listMessages });
 const data = ref<Row[]>([]),
   selected = ref<Row>(),
   search = ref(""),
@@ -45,7 +49,9 @@ const rows = computed(() =>
       (r) =>
         (!search.value ||
           [r.pid, r.name, r.user, r.uid].some((s) =>
-            String(s).toLowerCase().includes(search.value.trim().toLowerCase()),
+            String(s ?? "")
+              .toLowerCase()
+              .includes(search.value.trim().toLowerCase()),
           )) &&
         (!cpu.value || (r.cpu ?? -1) >= Number(cpu.value)) &&
         r.rss >= Number(rss.value) * mib,
@@ -89,6 +95,7 @@ async function load(change = false) {
     const result = await request<Result>("processes", init);
     if (id !== generation) return;
     if (!change) {
+      if (!["ok", "partial"].includes(result.code)) throw new Error();
       data.value = result.rows ?? [];
       partial.value = result.code === "partial";
     } else if (result.ticket && props.admin) {
@@ -107,7 +114,7 @@ async function load(change = false) {
     if (e instanceof ApiError) {
       if ([401, 403].includes(e.status)) {
         reset();
-        search.value = "";
+        search.value = cpu.value = rss.value = "";
         notice.value = message(e);
       }
       if (e.status === 409) {
@@ -123,7 +130,7 @@ async function load(change = false) {
 watch(
   () => props.admin,
   () => {
-    search.value = "";
+    search.value = cpu.value = rss.value = "";
     void load();
   },
   { immediate: true },
@@ -134,34 +141,43 @@ onUnmounted(() => {
 });
 </script>
 <template>
-  <section>
+  <h1>{{ t("processes") }}</h1>
+  <section class="q-panel">
     <div class="filters">
-      <ElInput
-        v-if="admin"
-        v-model="search"
-        clearable
-        :placeholder="t('ps_find')"
-        :aria-label="t('ps_find')"
-      />
-      <ElInput
-        v-model="cpu"
-        type="number"
-        min="0"
-        :placeholder="t('ps_cpu')"
-        :aria-label="t('ps_cpu')"
-      />
-      <ElInput
-        v-model="rss"
-        type="number"
-        min="0"
-        :placeholder="t('ps_mem')"
-        :aria-label="t('ps_mem')"
-      />
-      <ElButton :disabled="busy" @click="load()">{{ t("refresh") }}</ElButton>
+      <label v-if="admin"
+        >{{ t("ps_find")
+        }}<ElInput v-model="search" clearable :aria-label="t('ps_find')"
+      /></label>
+      <label
+        >{{ t("ps_cpu")
+        }}<ElInput
+          v-model="cpu"
+          type="number"
+          min="0"
+          :aria-label="t('ps_cpu')"
+      /></label>
+      <label
+        >{{ t("ps_mem")
+        }}<ElInput
+          v-model="rss"
+          type="number"
+          min="0"
+          :aria-label="t('ps_mem')"
+      /></label>
+      <ElButton
+        @click="
+          search = cpu = rss = '';
+          sort = 'cpu';
+        "
+        >{{ list("resetList") }}</ElButton
+      >
+      <ElButton type="primary" :disabled="busy" @click="load()">{{
+        t("refresh")
+      }}</ElButton>
       <RouterLink v-if="admin" to="/audit">{{ t("audit") }}</RouterLink>
     </div>
     <p v-if="!admin">{{ t("ps_summary") }}</p>
-    <p v-if="busy" role="status">{{ t("loading") }}</p>
+    <p v-if="busy" role="status">{{ t("fetching") }}</p>
     <ElAlert
       v-if="partial"
       :title="t('ps_partial')"
@@ -174,58 +190,85 @@ onUnmounted(() => {
       :type="notice === 'ps_ok' ? 'success' : 'warning'"
       :closable="false"
     />
-    <article v-if="admin && selected" aria-live="polite">
-      <strong
-        >{{ selected.name || "PID " + selected.pid }} · {{ selected.user }} (UID
-        {{ selected.uid }}) · {{ label }}</strong
-      >
-      <p>
-        PPID {{ selected.parent }} · {{ t("ps_group") }}
-        {{ selected.group || "—" }} · {{ selected.cpu?.toFixed(2) ?? "—" }}% ·
-        {{ (selected.rss / mib).toFixed(2) }} MiB
-      </p>
-      <ElButton v-if="selected.allowed" :disabled="busy" @click="load(true)">{{
-        t("ps_term")
-      }}</ElButton>
-      <p v-else>{{ t("ps_protected") }}</p>
-      <ElDialog
-        v-if="ticket"
-        :model-value="true"
-        :title="t(force ? 'ps_force' : 'ps_term')"
-        @close="clear"
-      >
+    <ElDrawer
+      :model-value="!!selected && admin"
+      :title="selected?.name || 'PID ' + selected?.pid"
+      size="520px"
+      :show-close="!busy"
+      :close-on-click-modal="!busy"
+      :close-on-press-escape="!busy"
+      @close="
+        selected = undefined;
+        clear();
+      "
+    >
+      <article v-if="admin && selected" aria-live="polite">
+        <p v-if="busy" role="status">{{ t("fetching") }}</p>
+        <p v-if="notice" role="alert">{{ t(notice) }}</p>
         <strong
-          >{{ selected.name }} · {{ selected.user }} · {{ t("ps_target") }}
-          {{ label }}</strong
+          >{{ selected.name || "PID " + selected.pid }} ·
+          {{ selected.user }} (UID {{ selected.uid }}) · {{ label }}</strong
         >
-        <p>PPID {{ selected.parent }} · {{ selected.group }}</p>
-        <p>{{ t("ps_risk") }}</p>
-        <template v-if="force">
-          <p>{{ t("ps_running") }}</p>
-          <ElInput
-            v-model="target"
-            :placeholder="t('ps_target')"
-            :aria-label="t('ps_target')"
-          />
-          <ElInput
-            v-model="password"
-            type="password"
-            autocomplete="current-password"
-            :placeholder="t('password')"
-            :aria-label="t('password')"
-          />
-        </template>
-        <template #footer>
-          <ElButton @click="clear">{{ t("cancel") }}</ElButton>
-          <ElButton
-            type="danger"
-            :disabled="force && (target !== label || !password)"
-            @click="load(true)"
-            >{{ t("confirm") }}</ElButton
+        <p>
+          PPID {{ selected.parent }} · {{ t("ps_group") }}
+          {{ selected.group || "—" }} ·
+          {{
+            selected.cpu === undefined
+              ? t("unknown")
+              : selected.cpu.toFixed(2) + "%"
+          }}
+          · {{ (selected.rss / mib).toFixed(2) }} MiB
+        </p>
+        <ElButton
+          v-if="selected.allowed"
+          :disabled="busy"
+          @click="load(true)"
+          >{{ t("ps_term") }}</ElButton
+        >
+        <p v-else>{{ t("ps_protected") }}</p>
+        <ElDialog
+          append-to-body
+          v-if="ticket"
+          :model-value="true"
+          :title="t(force ? 'ps_force' : 'ps_term')"
+          @close="clear"
+        >
+          <strong
+            >{{ selected.name }} · {{ selected.user }} · {{ t("ps_target") }}
+            {{ label }}</strong
           >
-        </template>
-      </ElDialog>
-    </article>
+          <p>PPID {{ selected.parent }} · {{ selected.group }}</p>
+          <p>{{ t("ps_risk") }}</p>
+          <template v-if="force">
+            <p>{{ t("ps_running") }}</p>
+            <ElInput
+              v-model="target"
+              :placeholder="t('ps_target')"
+              :aria-label="t('ps_target')"
+            />
+            <ElInput
+              v-model="password"
+              type="password"
+              autocomplete="current-password"
+              :placeholder="t('password')"
+              :aria-label="t('password')"
+            />
+          </template>
+          <template #footer>
+            <ElButton @click="clear">{{ t("cancel") }}</ElButton>
+            <ElButton
+              type="danger"
+              :disabled="force && (target !== label || !password)"
+              @click="load(true)"
+              >{{ t("confirm") }}</ElButton
+            >
+          </template>
+        </ElDialog>
+      </article></ElDrawer
+    >
+    <p v-if="data.length" role="status">
+      {{ list("matched") }} <b>{{ rows.length }}</b> / {{ data.length }}
+    </p>
     <ElTable v-if="rows.length" :data="rows" max-height="560">
       <ElTableColumn v-if="admin" prop="pid" label="PID" width="100" />
       <ElTableColumn v-if="admin" :label="t('ps_name')"
@@ -258,19 +301,39 @@ onUnmounted(() => {
         }}</template>
       </ElTableColumn>
     </ElTable>
-    <p v-else-if="!busy && !notice">{{ t("ps_empty") }}</p>
+    <p v-else-if="!busy && !notice && (!partial || data.length)">
+      {{ t(data.length ? "ps_empty" : "empty") }}
+    </p>
   </section>
 </template>
 <style scoped>
+h1 {
+  font-size: 23px;
+  margin: 0 0 var(--q-gap);
+}
 .filters {
   display: flex;
   gap: 12px;
-  align-items: center;
+  align-items: end;
   flex-wrap: wrap;
   margin-bottom: 16px;
 }
-.filters .el-input {
-  width: 12rem;
+.filters label {
+  display: grid;
+  gap: 4px;
+  width: 155px;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+}
+.filters label:has(input[type="text"]) {
+  width: 255px;
+}
+.filters .el-button {
+  margin: 0;
+}
+:deep(.el-button.is-link) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 article {
   margin-block: 1rem;

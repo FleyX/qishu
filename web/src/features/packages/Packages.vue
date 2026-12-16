@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import "element-plus/theme-chalk/el-checkbox.css";
+import "element-plus/theme-chalk/el-input.css";
+import PackageTable from "./PackageTable.vue";
+import ResourceList from "../../components/ResourceList.vue";
 import { computed, ref, watch } from "vue";
 import { useQuery, useMutation } from "@tanstack/vue-query";
-import { ElButton, ElCheckbox, ElInput } from "element-plus";
+import { ElButton, ElInput } from "element-plus";
 import { useI18n } from "vue-i18n";
 import type { paths } from "../../openapi";
 import { request } from "../../api";
@@ -63,6 +67,20 @@ const installing = computed(() => data.value?.request.action === "install");
 const report = computed(() =>
   data.value?.status === "success" ? data.value.report : undefined,
 );
+type Package = NonNullable<State["report"]>["updates"][number];
+const packageText = (row: Package) =>
+  [row.name, row.current, row.target].join(" ");
+const filters = computed(() => [
+  {
+    key: "kind",
+    label: t("pkgKind"),
+    options: ["security", "regular", "unknown"].map((value) => ({
+      value,
+      label: t("pkg_" + value),
+    })),
+    matches: (row: Package, value: string) => row.kind === value,
+  },
+]);
 const changes = computed(() => report.value?.changes ?? []);
 const kernel = computed(() =>
   changes.value.some((row) =>
@@ -89,11 +107,15 @@ const running = computed(
 );
 </script>
 <template>
+  <h1>{{ t("packages") }}</h1>
   <section>
     <p>{{ t("pkgIntro") }}</p>
-    <ElButton :disabled="running || isPending" @click="mutate('refresh')">{{
-      t("package_refresh")
-    }}</ElButton>
+    <ElButton
+      type="primary"
+      :disabled="running || isPending"
+      @click="mutate('refresh')"
+      >{{ t("package_refresh") }}</ElButton
+    >
     <ElButton
       @click="
         reset();
@@ -137,7 +159,7 @@ const running = computed(
       <p v-if="!['success', 'running'].includes(latest.code)" role="alert">
         {{ t("pkgRecover") }}
       </p>
-      <table v-if="latest.rows?.length">
+      <table class="q-table" v-if="latest.rows?.length">
         <thead>
           <tr>
             <th>{{ t("pkgName") }}</th>
@@ -223,77 +245,38 @@ const running = computed(
             {{ totals.space.toLocaleString(locale) }}
           </p>
         </template>
-        <template v-for="key in ['changes', 'updates'] as const" :key="key">
-          <table v-if="report[key].length">
-            <caption>
-              {{
-                t(key === "updates" ? "pkgList" : "pkgImpact")
-              }}
-              ({{
-                report[key].length
-              }})
-            </caption>
-            <thead>
-              <tr>
-                <th
-                  v-for="label in [
-                    'pkgName',
-                    'pkgVersion',
-                    'pkgDownload',
-                    'pkgSpace',
-                    'pkgKind',
-                  ]"
-                  :key="label"
-                >
-                  {{ t(label) }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in report[key]" :key="row.name">
-                <td>
-                  <ElCheckbox
-                    v-if="key === 'updates'"
-                    :model-value="selected.includes(row.name)"
-                    @change="
-                      (checked) =>
-                        (selected = checked
-                          ? [...selected, row.name]
-                          : selected.filter((name) => name !== row.name))
-                    "
-                    :value="row.name"
-                    >{{ row.name }}</ElCheckbox><template v-else>{{
-                    row.name
-                  }}</template>
-                </td>
-                <td>
-                  {{ row.current || t("pkgNew") }} → {{ row.target || "—" }}
-                </td>
-                <td>{{ row.download.toLocaleString(locale) }}</td>
-                <td>{{ row.space.toLocaleString(locale) }}</td>
-                <td>
-                  {{ t("pkg_" + row.kind) }}
-                  <strong v-if="row.held">{{ t("pkgHeld") }}</strong>
-                  <strong v-if="!row.target">{{ t("pkgDelete") }}</strong>
-                  <strong v-if="row.downgrade">{{ t("pkgDown") }}</strong>
-                  <strong
-                    v-if="
-                      key === 'changes' &&
-                      (installing || data.request.action === 'selected') &&
-                      row.current &&
-                      row.target &&
-                      !row.downgrade &&
-                      !data.request.names.includes(row.name)
-                    "
-                    >{{ t(installing ? "installExtra" : "pkgExtra") }}</strong
-                  >
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </template>
+        <!-- 确认范围保持完整，只有候选更新允许筛选。 -->
+        <PackageTable
+          v-if="changes.length"
+          :rows="changes"
+          :total="changes.length"
+          :request="data.request"
+          :installing="installing"
+        />
+        <ResourceList
+          v-if="report.updates.length"
+          :rows="report.updates"
+          :page-size="report.updates.length"
+          :search-text="packageText"
+          :filters="filters"
+          @update:criteria="selected = []"
+          v-slot="{ rows }"
+        >
+          <PackageTable
+            updates
+            v-model="selected"
+            :rows="rows"
+            :total="report.updates.length"
+            :request="data.request"
+            :installing="installing"
+          />
+        </ResourceList>
       </template>
-      <form v-if="data.target" @submit.prevent="mutate('upgrade')">
+      <form
+        class="q-panel q-form"
+        v-if="data.target"
+        @submit.prevent="mutate('upgrade')"
+      >
         <p>{{ t("pkgConfirm") }}</p>
         <code>{{ data.target }}</code>
         <ElInput
@@ -323,36 +306,24 @@ const running = computed(
   </section>
 </template>
 <style scoped>
+h1 {
+  font-size: 23px;
+  margin: 0 0 var(--q-gap);
+}
 section {
   overflow-wrap: anywhere;
 }
-form {
-  max-width: 760px;
-  display: grid;
-  gap: 12px;
-  margin-top: 20px;
+form,
+aside,
+.resource-list {
+  margin-top: var(--q-gap);
 }
-table {
-  border-collapse: collapse;
-  width: 100%;
-  margin-top: 20px;
-}
-caption,
-th,
-td {
-  text-align: left;
-  padding: 8px;
-  border-bottom: 1px solid var(--el-border-color);
-}
-caption {
+[role="alert"] {
+  color: var(--el-color-warning);
   font-weight: 600;
 }
-strong {
-  display: block;
-  color: var(--el-color-danger);
-}
-:deep(.el-checkbox) {
-  white-space: normal;
-  height: auto;
+code {
+  background: var(--q-soft);
+  padding: 10px;
 }
 </style>

@@ -27,11 +27,14 @@ const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 function describe(plan: NonNullable<Result["plan" | "external"]>) {
   return [
     plan.source === "qishu" ? t("powerLocal") : "systemd-logind",
+    plan.source === "qishu" ? plan.id : undefined,
     t("plan_" + plan.action),
     new Date(plan.at * 1000).toLocaleString(locale.value),
     zone,
     t("plan_" + plan.state),
-  ].join(" · ");
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 function schedule(action: "schedulePoweroff" | "scheduleReboot") {
   const time =
@@ -77,7 +80,13 @@ async function load(body: Body) {
       result.boot &&
       result.impact &&
       (!body.at || result.plan?.at === body.at) &&
-      (!body.planId || result.plan?.id === body.planId)
+      (!body.planId ||
+        (result.plan?.source === "qishu" &&
+          result.plan.state === "pending" &&
+          result.plan.id === body.planId &&
+          result.host === status.value?.host &&
+          result.plan.action === status.value?.plan?.action &&
+          result.plan.at === status.value?.plan?.at))
     )
       preview.value = result;
     else
@@ -140,44 +149,59 @@ onUnmounted(() => {
 });
 </script>
 <template>
-  <section v-if="admin">
-    <ElButton :disabled="busy" @click="load({ action: 'status' })">{{
-      t("refresh")
-    }}</ElButton>
+  <h1>{{ t("power") }}</h1>
+  <section v-if="admin" class="power">
+    <ElButton
+      type="primary"
+      :disabled="busy"
+      @click="load({ action: 'status' })"
+      >{{ t("refresh") }}</ElButton
+    >
     <p v-if="busy" role="status">{{ t("powerLoading") }}</p>
     <p v-if="notice" role="alert">{{ t(notice) }}</p>
     <p>{{ t("powerGuide") }}</p>
     <template v-if="status">
-      <h2>{{ t("powerHost") }} · {{ status.host }}</h2>
-      <div v-if="status.last">
-        <h3>{{ t("powerLast") }}</h3>
-        <p>
-          {{ new Date(status.last.at).toLocaleString(locale) }} ·
-          {{ t(status.last.action) }} · {{ t(status.last.result) }}
+      <div class="q-panel">
+        <h2>{{ t("powerHost") }} · {{ status.host }}</h2>
+        <div v-if="status.last">
+          <h3>{{ t("powerLast") }}</h3>
+          <p>
+            {{ new Date(status.last.at).toLocaleString(locale) }} ·
+            {{ t(status.last.action) }} · {{ t(status.last.result) }}
+          </p>
+          <p>{{ t("power_" + status.last.evidence) }}</p>
+        </div>
+        <p v-else>{{ t("powerLast") }} · {{ t("empty") }}</p>
+        <h3>{{ t("powerSchedule") }}</h3>
+        <p v-if="status.unverified" role="alert">
+          {{ t("plan_unverifiedStatus") }}
         </p>
-        <p>{{ t("power_" + status.last.evidence) }}</p>
+        <p v-if="status.external" class="external">
+          {{ describe(status.external) }} · {{ t("powerExternal") }}
+        </p>
+        <p v-if="status.plan">{{ describe(status.plan) }}</p>
+        <p v-if="!status.plan && !status.external && !status.unverified">
+          {{ t("empty") }}
+        </p>
       </div>
-      <p v-else>{{ t("powerLast") }} · {{ t("empty") }}</p>
-      <h3>{{ t("powerSchedule") }}</h3>
-      <p v-if="status.unverified" role="alert">
-        {{ t("plan_unverifiedStatus") }}
-      </p>
-      <p v-if="status.external">
-        {{ describe(status.external) }} · {{ t("powerExternal") }}
-      </p>
-      <p v-if="status.plan">{{ describe(status.plan) }}</p>
-      <p v-if="!status.plan && !status.external && !status.unverified">
-        {{ t("empty") }}
-      </p>
-      <template v-if="!preview">
-        <ElButton
-          v-for="op in ['reboot', 'poweroff'] as const"
-          :key="op"
+      <template v-if="!preview"
+        ><div class="immediate">
+          <ElButton
+            v-for="op in ['reboot', 'poweroff'] as const"
+            :key="op"
+            :disabled="busy"
+            @click="load({ action: op })"
+            >{{ t("powerPreview") }} · {{ t("power_" + op) }}</ElButton
+          >
+        </div>
+        <fieldset
+          v-if="
+            (!status.external && !status.unverified) ||
+            status.plan?.state === 'pending'
+          "
+          class="q-panel"
           :disabled="busy"
-          @click="load({ action: op })"
-          >{{ t("powerPreview") }} · {{ t("power_" + op) }}</ElButton
         >
-        <fieldset :disabled="busy">
           <legend>{{ t("powerSchedule") }}</legend>
           <p>{{ t("powerScheduleHelp") }}</p>
           <ElButton
@@ -231,8 +255,8 @@ onUnmounted(() => {
         </fieldset>
       </template>
     </template>
-    <form v-if="preview" @submit.prevent="submit">
-      <h3>{{ t("power_" + action) }} · {{ preview.host }}</h3>
+    <form class="q-form q-panel" v-if="preview" @submit.prevent="submit">
+      <h2>{{ t("power_" + action) }} · {{ preview.host }}</h2>
       <p v-if="preview.plan">{{ describe(preview.plan) }}</p>
       <p v-if="preview.plan && action !== 'cancelPlan'">
         {{ t("powerScheduleHelp") }}
@@ -279,10 +303,54 @@ onUnmounted(() => {
   <p v-else role="alert">{{ t("adminOnly") }}</p>
 </template>
 <style scoped>
+h1 {
+  font-size: 23px;
+  margin: 0 0 var(--q-gap);
+}
+.power {
+  overflow-wrap: anywhere;
+}
+.power p {
+  max-width: 90ch;
+}
 fieldset {
-  margin: 18px 0;
-  max-width: 42rem;
+  max-width: 710px;
+  margin: 0;
+}
+legend {
+  font-weight: 600;
+}
+.immediate {
+  margin: var(--q-gap) 0;
+}
+.external,
+[role="alert"] {
+  color: var(--el-color-warning);
+  font-weight: 600;
+}
+form {
+  margin-top: var(--q-gap);
+}
+form p,
+form label,
+dd,
+dl {
+  margin: 0;
+}
+form label {
+  display: grid;
+  gap: 4px;
+}
+fieldset .el-input {
+  max-width: 240px;
+}
+input[type="datetime-local"] {
+  background: var(--el-bg-color);
+  color: inherit;
+  padding: 8px;
   border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  margin-bottom: 12px;
 }
 input {
   color-scheme: inherit;

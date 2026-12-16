@@ -21,7 +21,10 @@ it.each(["zh-CN", "en"] as const)(
         data: path.endsWith("listeners")
           ? [{ protocol: "tcp", local: "*:80", processes: "privateProcess" }]
           : {
-              interfaces: [{ index: 1, name: "demo", bytes: [0, 100] }],
+              interfaces: [
+                { index: 1, name: "demo", state: "UP", bytes: [0, 100] },
+                { index: 2, name: "testlink", state: "DOWN", bytes: [7, 9] },
+              ],
               dns: [],
             },
       }),
@@ -31,12 +34,18 @@ it.each(["zh-CN", "en"] as const)(
       props: { admin: false },
       global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
     });
-    expect(wrapper.text()).toContain(i18n.global.t("loading"));
+    expect(wrapper.text()).toContain(i18n.global.t("fetching"));
     await flushPromises();
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain("0 B / 100 B");
     expect(wrapper.text()).toContain(i18n.global.t("scan_unavailable"));
     expect(wrapper.text()).toContain(i18n.global.t("empty"));
+    await wrapper.get("select").setValue("UP");
+    expect(wrapper.text()).not.toContain("testlink");
+    expect(wrapper.text()).not.toContain("7 B / 9 B");
+    await wrapper.get("input").setValue("testlink");
+    expect(wrapper.text()).not.toContain("demo");
+    await wrapper.get("input").setValue("");
     await wrapper.setProps({ admin: true });
     await flushPromises();
     expect(wrapper.text()).toContain("privateProcess");

@@ -163,6 +163,10 @@ it("binds a specific time and cancellation to the preview, clears plans on denia
   expect(calls[4]).toMatchObject({ action: "cancelPlan", planId: plan.id });
   expect(p.text()).toContain("systemd-logind");
   expect(p.get("form").text()).toContain(i18n.global.t("powerCancelRisk"));
+  expect(p.get("form").text()).toContain(plan.id);
+  expect(
+    p.get("form button[type=submit]").attributes("disabled"),
+  ).toBeDefined();
   denied = true;
   await p.findAll("button")[0]!.trigger("click");
   await flushPromises();

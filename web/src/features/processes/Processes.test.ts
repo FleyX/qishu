@@ -45,6 +45,7 @@ it("filters resources and clears a pending forced termination on downgrade", asy
       plugins: [i18n],
       stubs: {
         RouterLink: true,
+        ElDrawer: { template: "<div><slot/></div>" },
         ElDialog: { template: '<div><slot/><slot name="footer"/></div>' },
       },
     },

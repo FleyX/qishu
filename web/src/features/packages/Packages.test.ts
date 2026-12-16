@@ -70,6 +70,14 @@ it.each(["zh-CN", "en"] as const)(
       ])
         expect(wrapper.text()).toContain(i18n.global.t(key));
       await wrapper.get("input[type=checkbox]").setValue(true);
+      await wrapper.get("select").setValue("regular");
+      expect(wrapper.find("input[type=checkbox]").exists()).toBe(false);
+      expect(wrapper.text()).toContain("extra:amd64");
+      await wrapper.get("select").setValue("");
+      expect(wrapper.get("input[type=checkbox]").element).toMatchObject({
+        checked: false,
+      });
+      await wrapper.get("input[type=checkbox]").setValue(true);
       await wrapper.findAll("button")[2]!.trigger("click");
       await flushPromises();
       expect(calls).toEqual([{ action: "selected", names: [row.name] }]);

@@ -88,8 +88,13 @@ const {
 });
 </script>
 <template>
+  <h1 v-if="diagnostics">{{ t("diagnostics") }}</h1>
   <slot :snapshot="error ? undefined : data" :failed="!!error" />
-  <p v-if="data && !error && !failure" role="status">
+  <p
+    :class="{ 'q-panel': diagnostics }"
+    v-if="data && !error && !failure"
+    role="status"
+  >
     {{ t(data.mode) }} · {{ data.system }} · {{ t(data.privilege) }} ·
     {{ new Date(data.scannedAt).toLocaleString(locale) }}
     <strong v-if="data.stale">{{ t("expiredScan") }}</strong>
@@ -97,7 +102,7 @@ const {
       · {{ t(data.helper ? "helperUp" : "helperDown") }}</span
     >
   </p>
-  <p v-if="submitted" role="status">
+  <p class="scan" v-if="submitted" role="status">
     {{ t("scanId") }} · {{ submitted }} ·
     <RouterLink to="/operations">{{ t("operations") }}</RouterLink>
   </p>
@@ -136,10 +141,14 @@ const {
       <tr v-for="row in data?.resources" :key="row.name">
         <td>{{ t(row.name) }}</td>
         <td>{{ row.name === "rclone" ? "—" : (row.count ?? t("unknown")) }}</td>
-        <td>{{ t("scan_" + row.state) }}</td>
+        <td>
+          <strong v-if="diagnostics" :class="row.state">{{
+            t("scan_" + row.state)
+          }}</strong><template v-else>{{ t("scan_" + row.state) }}</template>
+        </td>
         <td>{{ t(row.reason) }}</td>
         <td v-if="diagnostics">
-          {{ row.dependency }} ·
+          <code v-if="row.dependency">{{ row.dependency }} · </code>
           {{
             t(
               row.installed === undefined
@@ -150,6 +159,8 @@ const {
             )
           }}
           <ElButton
+            type="primary"
+            plain
             v-if="
               row.name !== 'timers' &&
               data?.mode === 'native' &&
@@ -169,3 +180,27 @@ const {
     </tbody>
   </ResultList>
 </template>
+<style scoped>
+h1 {
+  font-size: 23px;
+  margin: 0 0 var(--q-gap);
+}
+.scan {
+  border-inline-start: 3px solid var(--el-color-primary);
+  padding-inline: 12px;
+  overflow-wrap: anywhere;
+}
+.manageable {
+  color: var(--el-color-success);
+}
+.missing,
+.unavailable,
+.partial,
+[role="alert"] {
+  color: var(--el-color-warning);
+}
+td .el-button {
+  display: block;
+  margin-top: 6px;
+}
+</style>
