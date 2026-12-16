@@ -10,6 +10,8 @@ import { write } from "../auth/session";
 import { problem } from "../network/query";
 import Health from "../disks/Health.vue";
 import { useCapacity } from "../zfs/capacity";
+import { Coin, Odometer, Lock, Operation } from "@element-plus/icons-vue";
+import { messages } from "./messages";
 import ProtectionSummary from "./ProtectionSummary.vue";
 
 const links = {
@@ -28,6 +30,7 @@ const props = defineProps<{
   title: string;
 }>();
 const { t, locale } = useI18n();
+const { t: label } = useI18n({ messages });
 const capacity = useCapacity();
 const client = useQueryClient();
 const session = client.getQueryData<{ username: string; role: string }>([
@@ -163,7 +166,7 @@ const { data, error, isFetching, refetch, dataUpdatedAt } = useQuery({
   retry: false,
   gcTime: 0,
   networkMode: "always",
-  refetchInterval: interval,
+  refetchInterval: props.id === "failures" ? false : interval,
   queryFn: async ({ signal }) => {
     try {
       return await load(AbortSignal.any([signal, AbortSignal.timeout(30000)]));
@@ -188,12 +191,24 @@ const empty = computed(() => {
 </script>
 <template>
   <section>
-    <div class="heading">
+    <h2 class="heading">
+      <component
+        v-if="['pools', 'disks', 'protection', 'operations'].includes(id)"
+        :is="
+          id === 'pools'
+            ? Coin
+            : id === 'disks'
+              ? Odometer
+              : id === 'protection'
+                ? Lock
+                : Operation
+        "
+      />
       <strong
         ><RouterLink
           v-if="link && allowed && !denied && title === link[1]"
           :to="link[0]"
-          >{{ t(title) }}</RouterLink
+          >{{ id === "disks" ? label("diskHealth") : t(title) }}</RouterLink
         ><template v-else>{{ t(title) }}</template></strong
       >
       <template v-if="link && allowed && !denied">
@@ -204,7 +219,7 @@ const empty = computed(() => {
           t("refresh")
         }}</ElButton>
       </template>
-    </div>
+    </h2>
     <nav v-if="!link">
       <RouterLink v-for="[id, [path, label]] in pages" :key="id" :to="path">{{
         t(label)
@@ -239,25 +254,73 @@ const empty = computed(() => {
           </p>
         </template>
         <template v-if="data.disks">
-          <span>{{ t(data.disks.mode) }}</span>
           <p v-if="data.disks.partial" role="alert">{{ t("diskPartial") }}</p>
-          <p v-for="disk in data.disks.items" :key="disk.name">
-            {{ disk.name }} ·
-            <Health v-if="disk.health" :health="disk.health" /><span v-else>{{
-              t("unknown")
-            }}</span>
-          </p>
+          <div class="thermal">
+            <RouterLink
+              v-for="disk in data.disks.items"
+              :key="disk.name"
+              :to="{ path: '/disks', query: { device: disk.name } }"
+              :class="{
+                heat:
+                  (disk.health?.last?.celsius ?? -Infinity) >= 50 ||
+                  disk.health?.last?.state === 'bad',
+              }"
+            >
+              <small>{{ disk.name }}</small>
+              <b>{{
+                disk.health?.last?.celsius === undefined
+                  ? t("unknown")
+                  : disk.health.last.celsius + "°"
+              }}</b>
+            </RouterLink>
+          </div>
+          <small v-if="data.disks.items.length"
+            >{{ t(data.disks.mode) }} · {{ label("diskNote") }} (°C)</small
+          >
+          <details v-if="data.disks.items.length">
+            <summary>{{ label("detailReadings") }}</summary>
+            <p v-for="disk in data.disks.items" :key="disk.name">
+              {{ disk.name }} ·
+              <Health v-if="disk.health" :health="disk.health" /><span v-else>{{
+                t("unknown")
+              }}</span>
+            </p>
+          </details>
         </template>
         <template v-if="data.pools">
-          <span>{{ t(data.pools.mode) }}</span>
           <p v-if="!data.pools.available">{{ t("scan_unavailable") }}</p>
-          <template v-else-if="data.pools.items.length"
-            ><small> · {{ t("widgetSpace") }}</small>
-            <p v-for="pool in data.pools.items" :key="pool.name">
-              {{ pool.name }} · {{ pool.state }} ·
-              {{ capacity(pool.allocated) }} / {{ capacity(pool.capacity) }}
-            </p></template
-          >
+          <template v-else>
+            <div class="pool" v-for="pool in data.pools.items" :key="pool.name">
+              <strong>{{ pool.name }}</strong>
+              <span
+                :class="pool.state.toUpperCase() === 'ONLINE' ? 'good' : 'heat'"
+                >{{ pool.state }}</span
+              >
+              <div>
+                <b>{{ capacity(pool.allocated) }}</b> /
+                {{ capacity(pool.capacity) }}
+              </div>
+              <template
+                v-if="
+                  pool.capacity &&
+                  pool.allocated !== undefined &&
+                  pool.allocated <= pool.capacity
+                "
+              >
+                <progress
+                  :value="pool.allocated"
+                  :max="pool.capacity"
+                  :aria-label="t('widgetSpace')"
+                ></progress>
+                <div>
+                  {{ Math.round((pool.allocated / pool.capacity) * 100) }}% ·
+                  {{ label("freePool") }}
+                  {{ capacity(pool.capacity - pool.allocated) }}
+                </div>
+              </template>
+              <small>{{ t(data.pools.mode) }} · {{ t("widgetSpace") }}</small>
+            </div>
+          </template>
         </template>
         <template v-if="data.arc">
           <p v-if="data.arc.state !== 'ok'" role="alert">
@@ -278,7 +341,10 @@ const empty = computed(() => {
         </template>
         <ProtectionSummary v-if="data.protection" :overview="data.protection" />
         <p v-for="(run, i) in data.failures" :key="i">
-          {{ run.timer }} · {{ new Date(run.ended).toLocaleString(locale) }}
+          <RouterLink :to="{ path: '/tasks', query: { timer: run.timer } }">{{
+            run.timer
+          }}</RouterLink>
+          · {{ new Date(run.ended).toLocaleString(locale) }}
         </p>
         <small v-if="data.operations?.length">{{
           t("widgetOperations")
@@ -328,9 +394,76 @@ nav {
 }
 a {
   color: var(--el-text-color-primary);
-  text-decoration: underline;
+  text-decoration: none;
 }
 p {
   margin: 8px 0;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+section:not(.q-panel) .heading {
+  margin-top: 0;
+}
+.heading {
+  font-size: 14px;
+  min-height: 36px;
+  gap: 6px;
+}
+.heading svg {
+  width: 18px;
+  height: 18px;
+  color: var(--el-color-primary);
+}
+.thermal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.thermal a {
+  flex: 1 1 36px;
+  text-align: center;
+  padding-block: 6px;
+  border-block: 1px solid var(--el-border-color);
+}
+.thermal b {
+  display: block;
+  font-size: 16px;
+}
+.heat {
+  color: var(--el-color-warning);
+  background: var(--q-attention);
+}
+.good {
+  color: var(--el-color-success);
+}
+.pool > span {
+  float: right;
+}
+.pool b {
+  font-size: 24px;
+}
+.pool div {
+  margin-block: 8px;
+}
+.pool + .pool {
+  border-top: 1px solid var(--el-border-color);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+progress {
+  width: 100%;
+  height: 12px;
+  accent-color: var(--el-color-primary);
+}
+summary {
+  cursor: pointer;
+  margin-top: 8px;
+}
+small,
+summary {
+  color: var(--el-text-color-regular);
 }
 </style>

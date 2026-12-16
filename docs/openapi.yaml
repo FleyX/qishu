@@ -2220,7 +2220,7 @@ paths:
                       uptime: { type: integer }
                       historyFailed: { type: boolean }
                       policy: *sampling
-                      sensors:
+                      sensors: &cachedSensors
                         type: array
                         items:
                           type: object
@@ -2994,6 +2994,20 @@ paths:
                         channel: { type: string, enum: [inbox, webhook, smtp, wecom, dingtalk, feishu, telegram, bark] }
                         result: { type: string, enum: [success, failed, suppressed, pending, unknown] }
                         reason: { type: string, enum: ['', timeout, rejected, unavailable] }
+        default: *error
+  /api/dashboard/sensors:
+    get:
+      security: *session
+      responses:
+        "200":
+          description: 最近一次内存采样的传感器快照，不触发采集。空列表表示没有读数
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: *cachedSensors
         default: *error
   /api/dashboard:
     get:

@@ -1,4 +1,14 @@
 <script setup lang="ts">
+import Trend from "./Trend.vue";
+import { messages } from "../dashboard/messages";
+import {
+  Cpu,
+  DataLine,
+  Connection,
+  Monitor,
+  Platform,
+  Histogram,
+} from "@element-plus/icons-vue";
 import Health from "../disks/Health.vue";
 import { computed, ref, onUnmounted } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
@@ -7,6 +17,8 @@ import { request, ApiError } from "../../api";
 import type { paths } from "../../openapi";
 import Sampling from "./Sampling.vue";
 import Environment from "../environment/Environment.vue";
+defineProps<{ integrated?: boolean }>();
+const { t: label } = useI18n({ messages });
 type Live =
   paths["/api/monitor"]["get"]["responses"][200]["content"]["application/json"]["data"];
 const { t, locale } = useI18n();
@@ -266,7 +278,7 @@ function plot(points: Sample[], samples: (number | undefined)[], max: number) {
     path +=
       (i &&
       samples[i - 1] !== undefined &&
-      p.at - points[i - 1].at <=
+      p.at - points[i - 1].at <
         (p.step ?? (data.value?.policy.activeSeconds ?? 5) * 1000) * 2
         ? "L"
         : "M") +
@@ -294,6 +306,10 @@ const ioPlots = computed(() => {
       id ? p[key].devices.find((d) => d.id === id)?.rates : p[key].total,
     );
     const labels = key === "network" ? ["ioRx", "ioTx"] : ["ioRead", "ioWrite"];
+    const max = rates.reduce(
+      (peak, pair) => Math.max(peak, pair?.[0] ?? 0, pair?.[1] ?? 0),
+      1,
+    );
     return {
       key,
       title: key === "network" ? "netIO" : "diskIO",
@@ -304,7 +320,6 @@ const ioPlots = computed(() => {
       ),
       lines: labels.map((label, i) => {
         const samples = rates.map((r) => r?.[i]);
-        const max = Math.max(1, ...samples.map((n) => n ?? 0));
 
         return {
           label,
@@ -379,251 +394,206 @@ const charts = computed(() =>
     current: value(plot.samples[index.value], plot.unit),
   })),
 );
+
+const available = computed(
+  () => !!(data.value && latest.value && !denied.value),
+);
+const chartReady = computed(
+  () =>
+    available.value &&
+    ready.value &&
+    (!range.value || (!loadingHistory.value && !historyError.value)) &&
+    series.value.length > 0,
+);
+function axis(at: number) {
+  return range.value > 1440 || custom.value
+    ? new Date(at).toLocaleDateString(locale.value)
+    : time(at).slice(0, 5);
+}
+const scale = computed(() => ({
+  begin: axis(begin.value),
+  end: axis(end.value),
+  cursor:
+    cursor.value !== undefined && focus.value ? x(focus.value.at) : undefined,
+}));
+function description(title: string, reading: string) {
+  return [
+    t(title),
+    reading,
+    focus.value && stamp(focus.value.at),
+    label("keyboard"),
+  ].join(" · ");
+}
 </script>
 <template>
-  <Environment v-slot="{ snapshot, failed }">
-    <p v-if="isPending" role="status">{{ t("fetching") }}</p>
-    <p v-else-if="error || denied" role="alert">
-      {{
-        t(
-          denied && !(error instanceof ApiError && error.status === 401)
-            ? "forbidden"
-            : error instanceof ApiError && error.status === 401
-              ? "unauthorized"
-              : "monitorError",
-        )
-      }}
+  <p v-if="isPending" role="status">{{ t("fetching") }}</p>
+  <p v-else-if="error || denied" role="alert">
+    {{
+      t(
+        denied && !(error instanceof ApiError && error.status === 401)
+          ? "forbidden"
+          : error instanceof ApiError && error.status === 401
+            ? "unauthorized"
+            : "monitorError",
+      )
+    }}
+  </p>
+  <p v-if="!isPending && !error && !denied && !latest">{{ t("empty") }}</p>
+  <section v-if="data && latest && !denied">
+    <p v-if="expired" role="alert">
+      {{ t("staleSample") }} · {{ t("lastSample") }} {{ time(latest.at) }}
     </p>
-    <p v-if="!isPending && !error && !denied && !latest">{{ t("empty") }}</p>
-    <section v-if="data && latest && !denied">
-      <p v-if="expired" role="alert">
-        {{ t("staleSample") }} · {{ t("lastSample") }} {{ time(latest.at) }}
-      </p>
-      <div class="line">
-        <strong
-          >{{ t(data.mode) }} · {{ t("host") }}
-          {{ data.host || t("unknown") }}</strong
-        >
-        <span>{{ t("kernel") }} {{ data.kernel || t("unknown") }}</span>
-        <span>{{ t("uptime") }} {{ uptime }}</span>
-        <span v-if="mem"
-          >{{ t("ram") }} · {{ size(mem.total - mem.available) }} /
-          {{ size(mem.total) }}</span
-        >
-      </div>
-      <div v-if="latest.disks.devices.length" class="line">
-        <strong>{{ t("ioCapacity") }}</strong>
-        <span v-for="d in latest.disks.devices" :key="d.id"
-          >{{ d.name }} ·
+
+    <div class="strip line q-panel">
+      <Platform /><strong>{{ data.host || t("unknown") }}</strong>
+      <span>{{ t(data.mode) }}</span><span>{{ t("uptime") }} {{ uptime }}</span>
+      <span v-if="mem">{{ t("ram") }} · {{ bytes(mem.total * 1024) }}</span>
+      <details>
+        <summary>{{ label("details") }}</summary>
+        <div class="line">
+          <strong
+            >{{ t(data.mode) }} · {{ t("host") }}
+            {{ data.host || t("unknown") }}</strong
+          >
+          <span>{{ t("kernel") }} {{ data.kernel || t("unknown") }}</span>
+          <span>{{ t("uptime") }} {{ uptime }}</span>
+          <span v-if="mem"
+            >{{ t("ram") }} · {{ size(mem.total - mem.available) }} /
+            {{ size(mem.total) }}</span
+          >
+        </div>
+        <div v-if="latest.disks.devices.length" class="line">
+          <strong>{{ t("ioCapacity") }}</strong>
+          <span v-for="d in latest.disks.devices" :key="d.id"
+            >{{ d.name }} ·
+            {{
+              d.capacity === undefined ? t("unknown") : bytes(d.capacity)
+            }}</span
+          >
+        </div>
+        <div class="line">
+          <strong>{{ t("temperature") }}</strong>
+          <span v-if="!data.sensors.length">{{ t("empty") }}</span>
+          <span v-for="s in data.sensors" :key="s.name"
+            >{{ s.name }} ·
+            <Health v-if="s.health" :health="s.health" /><template v-else>
+              {{
+                s.state === "ok"
+                  ? value(s.celsius, " °C")
+                  : t(s.state === "failed" ? "ioFailed" : s.state)
+              }}
+              <template v-if="s.at !== undefined">
+                ·
+                {{
+                  t(s.state === "sleeping" ? "lastPowerSample" : "lastSample")
+                }}
+                {{ time(s.at) }}</template
+              ></template
+            ></span
+          >
+        </div>
+        <div class="window">
           {{
-            d.capacity === undefined ? t("unknown") : bytes(d.capacity)
-          }}</span
-        >
-      </div>
-      <p class="health">
-        {{ t("coverage") }}
-        <strong
+            t("liveWindow", {
+              active: data.policy.activeSeconds,
+              idle: data.policy.idleSeconds,
+            })
+          }}
+
+          <Sampling v-if="admin" :policy="data.policy" @denied="deny" />
+        </div>
+      </details>
+    </div>
+  </section>
+  <slot
+    name="alerts"
+    :sensors="available ? data?.sensors : undefined"
+    :live="available || isPending"
+  />
+  <template v-if="data && available">
+    <p v-if="data.historyFailed" role="alert">{{ t("historyFailed") }}</p>
+    <p v-if="data.policy.historyDisabled">{{ t("historyDisabled") }}</p>
+    <div class="line period">
+      <strong>{{ label("trends") }}</strong>
+      <label
+        >{{ t("timeRange") }}
+        <select class="range" v-model="range" @change="cursor = undefined">
+          <option v-for="r in ranges" :key="r" :value="r">
+            {{ t("period" + r) }}
+          </option>
+        </select></label
+      >
+      <small v-if="ready">{{ stamp(begin) }} – {{ stamp(end) }}</small>
+      <small v-if="chartReady && focus"
+        >{{ t("sampleAt") }} {{ stamp(focus.at) }}</small
+      >
+      <template v-if="custom">
+        <label
+          >{{ t("rangeStart") }} <input type="datetime-local" v-model="start"
+        /></label>
+        <label
+          >{{ t("rangeEnd") }} <input type="datetime-local" v-model="finish"
+        /></label>
+      </template>
+    </div>
+    <p v-if="!ready && range" role="status">{{ t("invalidRange") }}</p>
+    <p v-else-if="range && loadingHistory" role="status">
+      {{ t("fetching") }}
+    </p>
+    <p v-else-if="range && historyError" role="alert">
+      {{ t("historyError") }}
+    </p>
+    <p v-else-if="!series.length">{{ t("empty") }}</p>
+  </template>
+  <div
+    class="q-grid"
+    :class="chartReady ? ['charts', { integrated }] : 'fallback'"
+    v-if="integrated || chartReady"
+  >
+    <slot name="capacity" />
+    <template v-if="chartReady && data && latest">
+      <article
+        class="q-panel"
+        v-for="chart in charts.slice(0, 2)"
+        :key="chart.key"
+      >
+        <h2>
+          <component :is="chart.key === 'cpu' ? Cpu : Histogram" />{{
+            t(chart.title)
+          }}
+          <small v-if="!range && chart.key === 'used' && mem"
+            >{{ bytes((mem.total - mem.available) * 1024) }} /
+            {{ bytes(mem.total * 1024) }}</small
+          >
+          <small v-if="!range && chart.key === 'cpu' && data.cores.length"
+            >{{ t("cores") }} · {{ data.cores.length }}</small
+          >
+        </h2>
+        <b>{{ chart.current }}</b>
+        <Trend
+          v-bind="scale"
+          :lines="[chart]"
+          :max="chart.max"
+          :label="description(chart.title, chart.current)"
+          @hover="hover"
+          @move="move"
+          @reset="cursor = undefined"
+        />
+        <p
           v-if="
-            failed ||
-            expired ||
-            error ||
-            !data.sensors.length ||
-            data.sensors.some((s) => s.state !== 'ok') ||
-            !snapshot?.resources.length ||
-            snapshot.stale ||
-            !data.host ||
-            !data.kernel ||
-            data.uptime === undefined ||
-            !mem ||
-            !latest.load ||
-            latest.network.partial ||
-            latest.disks.partial ||
-            !data.cores.length ||
-            snapshot.resources.some(
-              (r) => r.name !== 'rclone' && r.count === undefined,
-            ) ||
-            (data.points.length > 1 &&
-              (latest.cpu === undefined ||
-                data.cores.some((c) => c.usage === undefined)))
+            chart.key === 'cpu' &&
+            !range &&
+            latest.cpu === undefined &&
+            data.cores.length
           "
         >
-          · {{ t("incompleteData") }}</strong
-        >
-        <span v-if="!mem"> · {{ t("memory") }} {{ t("ioFailed") }}</span>
-        <span v-if="!latest.load"> · {{ t("load") }} {{ t("ioFailed") }}</span>
-        <span v-if="!data.cores.length"> · CPU {{ t("ioFailed") }}</span>
-        <template v-for="item in io" :key="item.key">
-          <span v-if="latest[item.key].partial">
-            · {{ t(item.title) }} {{ t("incompleteData") }}</span
-          >
-          <span
-            v-for="d in latest[item.key].devices.filter(
-              (d) =>
-                d.failed || (item.key === 'disks' && d.capacity === undefined),
-            )"
-            :key="d.id"
-          >
-            · {{ d.name }} {{ t("ioFailed") }}</span
-          >
-        </template>
-        <span
-          v-for="s in data.sensors.filter(
-            (s) => s.alarm || s.state === 'failed',
-          )"
-          :key="s.name"
-        >
-          · {{ t("attention") }} {{ s.name }}
-          {{ t(s.alarm ? "thermalAlarm" : "ioFailed") }}</span
-        >
-        <span v-if="snapshot?.helper === false"> · {{ t("helperDown") }}</span>
-        <template v-for="r in snapshot?.resources" :key="r.name">
-          <span v-if="['partial', 'missing', 'unavailable'].includes(r.state)">
-            · {{ t("attention") }} {{ t(r.name) }} ({{
-              t("scan_" + r.state)
-            }})</span
-          >
-        </template>
-      </p>
-      <div class="line">
-        <strong>{{ t("temperature") }}</strong>
-        <span v-if="!data.sensors.length">{{ t("empty") }}</span>
-        <span v-for="s in data.sensors" :key="s.name"
-          >{{ s.name }} · <Health v-if="s.health" :health="s.health" /><template
-            v-else
-          >
-            {{
-              s.state === "ok"
-                ? value(s.celsius, " °C")
-                : t(s.state === "failed" ? "ioFailed" : s.state)
-            }}
-            <template v-if="s.at !== undefined">
-              ·
-              {{ t(s.state === "sleeping" ? "lastPowerSample" : "lastSample") }}
-              {{ time(s.at) }}</template
-            ></template
-          ></span
-        >
-      </div>
-      <div class="window">
-        {{
-          t("liveWindow", {
-            active: data.policy.activeSeconds,
-            idle: data.policy.idleSeconds,
-          })
-        }}
-
-        <Sampling v-if="admin" :policy="data.policy" @denied="deny" />
-      </div>
-      <p v-if="data.historyFailed" role="alert">{{ t("historyFailed") }}</p>
-      <p v-if="data.policy.historyDisabled">{{ t("historyDisabled") }}</p>
-      <div class="line">
-        <label
-          >{{ t("timeRange") }}
-          <select class="range" v-model="range" @change="cursor = undefined">
-            <option v-for="r in ranges" :key="r" :value="r">
-              {{ t("period" + r) }}
-            </option>
-          </select></label
-        >
-        <template v-if="custom">
-          <label
-            >{{ t("rangeStart") }} <input type="datetime-local" v-model="start"
-          /></label>
-          <label
-            >{{ t("rangeEnd") }} <input type="datetime-local" v-model="finish"
-          /></label>
-        </template>
-      </div>
-      <p v-if="!ready && range" role="status">{{ t("invalidRange") }}</p>
-      <p v-else-if="range && loadingHistory" role="status">
-        {{ t("fetching") }}
-      </p>
-      <p v-else-if="range && historyError" role="alert">
-        {{ t("historyError") }}
-      </p>
-      <p v-else-if="!series.length">{{ t("empty") }}</p>
-      <template v-else>
-        <p>
-          {{ stamp(begin) }} – {{ stamp(end) }} · {{ t("sampleAt") }}
-          {{ stamp(focus!.at) }}
+          {{ t("waitingSample") }}
         </p>
-        <div class="charts">
-          <article v-for="chart in charts" :key="chart.key">
-            <div class="line">
-              {{ t(chart.title) }} <b>{{ chart.current }}</b>
-            </div>
-            <div class="plot">
-              <div>
-                <small>{{ chart.max }}</small><small>0</small>
-              </div>
-              <svg
-                viewBox="0 0 300 92"
-                preserveAspectRatio="none"
-                role="img"
-                tabindex="0"
-                @mousemove="hover"
-                @mouseleave="cursor = undefined"
-                @keydown.left.prevent="move(-1)"
-                @keydown.right.prevent="move(1)"
-                @blur="cursor = undefined"
-                :aria-label="t(chart.title) + ' ' + chart.current"
-              >
-                <path
-                  d="M0 2H300 M0 46H300 M0 90H300"
-                  stroke="var(--el-border-color)"
-                />
-                <path
-                  :d="chart.path"
-                  fill="none"
-                  stroke="var(--el-color-primary)"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                />
-                <path
-                  v-if="cursor !== undefined && focus"
-                  :d="'M' + x(focus.at) + ' 0V92'"
-                  stroke="currentColor"
-                  stroke-dasharray="3 2"
-                />
-              </svg>
-            </div>
-            <template v-if="chart.key === 'cpu'">
-              <p v-if="!range && latest.cpu === undefined && data.cores.length">
-                {{ t("waitingSample") }}
-              </p>
-              <details v-if="!range && data.cores.length">
-                <summary>{{ t("cores") }} ({{ data.cores.length }})</summary>
-                <div class="core-list">
-                  <span v-for="core in data.cores" :key="core.name"
-                    >{{ core.name }} · {{ value(core.usage) }}</span
-                  >
-                </div>
-              </details>
-            </template>
-            <template v-else-if="chart.key === 'used' && !range && mem">
-              <div>
-                {{ t("used") }} {{ size(mem.total - mem.available) }} ·
-                {{ t("available") }} {{ size(mem.available) }}
-              </div>
-              <div>{{ t("cached") }} {{ size(mem.cached) }}</div>
-              <div>
-                {{ t("swap") }} {{ size(mem.swapUsed) }} /
-                {{ size(mem.swapTotal) }}
-              </div>
-            </template>
-            <template v-else-if="chart.key === 'load'"
-              >{{ t("loadWindow") }}
-              <div>
-                {{
-                  focus?.load?.map((n) => value(n, "")).join(" / ") ??
-                  t("unknown")
-                }}
-              </div></template
-            >
-          </article>
-        </div>
-        <div class="charts io">
-          <article v-for="item in io" :key="item.key">
+      </article>
+      <div class="io">
+        <article class="q-panel" v-for="item in io" :key="item.key">
+          <h2>
+            <component :is="item.key === 'network' ? Connection : Monitor" />
             <label class="line"
               >{{ t(item.title) }}
               <select v-model="selected[item.key]" :aria-label="t(item.title)">
@@ -642,133 +612,273 @@ const charts = computed(() =>
                 </option>
               </select></label
             >
-            <p v-if="item.group?.partial">{{ t("incompleteData") }}</p>
-            <p v-if="item.status" role="status">{{ t(item.status) }}</p>
-            <template v-for="line in item.lines" :key="line.label">
-              <div class="line">
-                {{ t(line.label) }} <b>{{ line.current }}</b>
-              </div>
-              <div class="plot">
-                <div>
-                  <small>{{ line.max }}</small><small>0</small>
-                </div>
-                <svg
-                  viewBox="0 0 300 92"
-                  preserveAspectRatio="none"
-                  role="img"
-                  tabindex="0"
-                  @mousemove="hover"
-                  @mouseleave="cursor = undefined"
-                  @keydown.left.prevent="move(-1)"
-                  @keydown.right.prevent="move(1)"
-                  @blur="cursor = undefined"
-                  :aria-label="t(line.label) + ' ' + line.current"
-                >
-                  <path
-                    d="M0 2H300 M0 46H300 M0 90H300"
-                    stroke="var(--el-border-color)"
-                  />
-                  <path
-                    :d="line.path"
-                    fill="none"
-                    stroke="var(--el-color-primary)"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                  />
-                  <path
-                    v-if="cursor !== undefined && focus"
-                    :d="'M' + x(focus.at) + ' 0V92'"
-                    stroke="currentColor"
-                    stroke-dasharray="3 2"
-                  />
-                </svg>
-              </div>
-            </template>
-          </article>
+          </h2>
+          <div class="readings">
+            <div v-for="line in item.lines" :key="line.label">
+              <small>{{ t(line.label) }}</small> <b>{{ line.current }}</b>
+            </div>
+          </div>
+          <Trend
+            v-bind="scale"
+            :lines="item.lines"
+            :max="item.lines[0].max"
+            :label="
+              description(
+                item.title,
+                item.lines.map((l) => t(l.label) + ' ' + l.current).join(' / '),
+              )
+            "
+            @hover="hover"
+            @move="move"
+            @reset="cursor = undefined"
+          />
+          <p v-if="item.group?.partial">{{ t("incompleteData") }}</p>
+          <p v-if="item.status" role="status">{{ t(item.status) }}</p>
+        </article>
+      </div>
+    </template>
+    <slot name="storage" />
+  </div>
+  <section v-if="data && latest && !denied">
+    <details class="extra">
+      <summary>
+        {{ label("loadDetail") }} · {{ t("loadWindow") }}
+        {{
+          chartReady
+            ? (focus?.load?.map((n) => value(n, "")).join(" / ") ??
+              t("unknown"))
+            : t("unknown")
+        }}
+      </summary>
+      <article v-if="chartReady" class="q-panel">
+        <h2><DataLine />{{ t("load") }} · {{ charts[2].current }}</h2>
+        <Trend
+          v-bind="scale"
+          :lines="[charts[2]]"
+          :max="charts[2].max"
+          :label="description('load', charts[2].current)"
+          @hover="hover"
+          @move="move"
+          @reset="cursor = undefined"
+        />
+        <details v-if="!range && data.cores.length">
+          <summary>{{ t("cores") }} ({{ data.cores.length }})</summary>
+          <div class="line">
+            <span v-for="core in data.cores" :key="core.name"
+              >{{ core.name }} · {{ value(core.usage) }}</span
+            >
+          </div>
+        </details>
+        <div v-if="!range && mem">
+          {{ t("available") }} {{ size(mem.available) }} · {{ t("cached") }}
+          {{ size(mem.cached) }} · {{ t("swap") }} {{ size(mem.swapUsed) }} /
+          {{ size(mem.swapTotal) }}
         </div>
-      </template>
-    </section>
-    <h3>{{ t("scanSummary") }}</h3>
-  </Environment>
+      </article>
+      <Environment v-slot="{ snapshot, failed }">
+        <p class="health">
+          {{ t("coverage") }}
+          <strong
+            v-if="
+              failed ||
+              expired ||
+              error ||
+              !data.sensors.length ||
+              data.sensors.some((s) => s.state !== 'ok') ||
+              !snapshot?.resources.length ||
+              snapshot.stale ||
+              !data.host ||
+              !data.kernel ||
+              data.uptime === undefined ||
+              !mem ||
+              !latest.load ||
+              latest.network.partial ||
+              latest.disks.partial ||
+              !data.cores.length ||
+              snapshot.resources.some(
+                (r) => r.name !== 'rclone' && r.count === undefined,
+              ) ||
+              (data.points.length > 1 &&
+                (latest.cpu === undefined ||
+                  data.cores.some((c) => c.usage === undefined)))
+            "
+          >
+            · {{ t("incompleteData") }}</strong
+          >
+          <span v-if="!mem"> · {{ t("memory") }} {{ t("ioFailed") }}</span>
+          <span v-if="!latest.load">
+            · {{ t("load") }} {{ t("ioFailed") }}</span
+          >
+          <span v-if="!data.cores.length"> · CPU {{ t("ioFailed") }}</span>
+          <template v-for="item in io" :key="item.key">
+            <span v-if="latest[item.key].partial">
+              · {{ t(item.title) }} {{ t("incompleteData") }}</span
+            >
+            <span
+              v-for="d in latest[item.key].devices.filter(
+                (d) =>
+                  d.failed ||
+                  (item.key === 'disks' && d.capacity === undefined),
+              )"
+              :key="d.id"
+            >
+              · {{ d.name }} {{ t("ioFailed") }}</span
+            >
+          </template>
+          <span
+            v-for="s in data.sensors.filter(
+              (s) => s.alarm || s.state === 'failed',
+            )"
+            :key="s.name"
+          >
+            · {{ t("attention") }} {{ s.name }}
+            {{ t(s.alarm ? "thermalAlarm" : "ioFailed") }}</span
+          >
+          <span v-if="snapshot?.helper === false">
+            · {{ t("helperDown") }}</span
+          >
+          <template v-for="r in snapshot?.resources" :key="r.name">
+            <span
+              v-if="['partial', 'missing', 'unavailable'].includes(r.state)"
+            >
+              · {{ t("attention") }} {{ t(r.name) }} ({{
+                t("scan_" + r.state)
+              }})</span
+            >
+          </template>
+        </p>
+
+        <h3>{{ t("scanSummary") }}</h3>
+      </Environment>
+    </details>
+  </section>
 </template>
 <style scoped>
-.window {
-  margin: 16px 0;
-}
-section {
-  font-variant-numeric: tabular-nums;
-}
+.strip,
 .line,
-.core-list {
+.readings,
+h2 {
   display: flex;
-  gap: 8px 20px;
+  align-items: center;
   flex-wrap: wrap;
-  justify-content: space-between;
+  gap: 8px 14px;
   overflow-wrap: anywhere;
 }
-.health {
-  color: var(--el-text-color-regular);
+.strip {
+  padding-block: 12px;
 }
-.charts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  align-items: start;
+.strip details {
+  margin-inline-start: auto;
 }
-.io {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 16px;
-}
-input,
-select {
-  color-scheme: light dark;
-  background: var(--el-bg-color);
-  color: var(--el-text-color-primary);
-  border: 1px solid var(--el-border-color);
-  border-radius: 4px;
-  padding: 6px;
-}
-small {
-  white-space: nowrap;
-}
-article {
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  padding: 16px;
-  line-height: 1.8;
-}
-b {
-  font-size: 20px;
-}
-.plot {
-  display: flex;
-  gap: 8px;
-  margin: 12px 0;
-}
-.plot div {
-  width: 6.5em;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  color: var(--el-text-color-regular);
-}
-svg {
-  min-width: 0;
+.strip details[open] {
   width: 100%;
-  height: 100px;
+}
+.strip .line,
+.window {
+  margin-top: 12px;
+}
+.strip > svg,
+h2 svg {
+  width: 18px;
+  height: 18px;
+  color: var(--el-color-primary);
+  flex-shrink: 0;
+}
+.period {
+  margin-block: 12px;
+}
+.period small:last-child,
+h2 small {
+  margin-left: auto;
+}
+small,
+summary {
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  font-weight: 400;
 }
 summary {
   cursor: pointer;
+  font-size: 13px;
 }
-.core-list {
-  max-height: 220px;
-  overflow: auto;
+.charts {
+  --q-columns: 3;
 }
-@container (max-width: 760px) {
+.charts.integrated {
+  --q-columns: 12;
+}
+.io {
+  display: contents;
+}
+.io article:last-child {
+  grid-column: 1/-1;
+}
+.integrated > :deep(.q-panel),
+.integrated > article,
+.integrated .io article {
+  grid-column: span 3;
+}
+.integrated .io article:last-child,
+.integrated > :deep([data-widget="disks"]),
+.integrated > :deep([data-widget="protection"]) {
+  grid-column: span 4;
+}
+.fallback {
+  --q-columns: 3;
+}
+h2 {
+  min-height: 36px;
+  gap: 5px;
+}
+label.line {
+  flex: 1;
+  gap: 4px;
+}
+select,
+input {
+  max-width: 100%;
+  color: var(--el-text-color-primary);
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color);
+  border-radius: 4px;
+  padding: 5px;
+}
+h2 select {
+  margin-left: auto;
+  max-width: 100%;
+  padding: 3px;
+  font-size: 12px;
+}
+b {
+  font-size: 29px;
+  line-height: 1.3;
+}
+.readings {
+  min-height: 38px;
+  gap: 4px 14px;
+}
+.readings b {
+  font-size: 16px;
+  white-space: nowrap;
+}
+.readings small {
+  border-bottom: 2px solid var(--el-color-primary);
+}
+.readings div + div small {
+  border-bottom: 2px dashed var(--q-second);
+}
+.extra {
+  margin-top: 12px;
+}
+.extra > summary {
+  margin-bottom: 8px;
+}
+p {
+  margin: 6px 0;
+}
+@container (max-width:760px) {
   .charts {
-    grid-template-columns: minmax(0, 1fr);
+    --q-columns: 1;
   }
 }
 </style>

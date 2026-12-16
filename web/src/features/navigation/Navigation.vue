@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, onUnmounted } from "vue";
+import NavigationList from "./NavigationList.vue";
+import { ref, onUnmounted } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
 import {
@@ -89,16 +90,15 @@ const { data, error, isPending, refetch } = useQuery({
     }
   },
 });
-const groups = computed(() => {
+function groups(rows: Entry[]) {
   const result = new Map<string, Entry[]>();
-  for (const x of data.value?.links ?? []) {
-    if (props.favorites && !x.favorite) continue;
+  for (const x of rows) {
     const group = x.link.group;
     if (!result.has(group)) result.set(group, []);
     result.get(group)!.push(x);
   }
   return result;
-});
+}
 function edit(x?: Entry) {
   notice.value = "";
   id.value = x?.id ?? "";
@@ -175,9 +175,10 @@ async function openLink(x: Entry) {
 }
 </script>
 <template>
-  <section>
+  <section :class="{ favorites }">
     <div class="bar">
-      <h2>{{ t(favorites ? "favorites" : "navigation") }}</h2>
+      <h2 v-if="favorites">{{ t("favorites") }}</h2>
+      <h1 v-else>{{ t("navigation") }}</h1>
       <ElButton
         :disabled="busy"
         @click="
@@ -198,9 +199,13 @@ async function openLink(x: Entry) {
             t(mode === "internal" ? "navInternal" : "navExternal")
           }}</ElButton
         >
-        <ElButton v-if="admin" :disabled="busy" @click="edit()">{{
-          t("navAdd")
-        }}</ElButton>
+        <ElButton
+          type="primary"
+          v-if="admin"
+          :disabled="busy"
+          @click="edit()"
+          >{{ t("navAdd") }}</ElButton
+        >
       </template>
     </div>
     <p v-if="isPending" role="status">{{ t("fetching") }}</p>
@@ -212,50 +217,63 @@ async function openLink(x: Entry) {
       >
         {{ t(notice) }}
       </p>
-      <p v-if="!groups.size">{{ t(favorites ? "navEmpty" : "empty") }}</p>
-      <div v-for="[group, items] in groups" :key="group">
-        <h3>{{ group || t("navOther") }}</h3>
+      <NavigationList
+        :links="data.links"
+        :favorites="favorites"
+        v-slot="{ rows }"
+      >
         <div
-          v-for="item in items"
-          :data-search-target="item.id"
-          :key="item.id"
-          class="row"
+          v-for="[group, items] in groups(rows)"
+          :key="group"
+          :class="{ 'q-panel': !favorites }"
         >
-          <ElIcon :size="20"><component :is="icons[item.link.icon]" /></ElIcon>
-          <div class="detail">
-            <strong>{{ item.link.name }}</strong>
-            <div>{{ item.link.description }}</div>
+          <h3>{{ group || t("navOther") }}</h3>
+          <div
+            v-for="item in items"
+            :data-search-target="item.id"
+            :key="item.id"
+            class="row"
+          >
+            <ElIcon :size="20"
+              ><component :is="icons[item.link.icon]"
+            /></ElIcon>
+            <div class="detail">
+              <strong>{{ item.link.name }}</strong>
+              <div>{{ item.link.description }}</div>
+            </div>
+            <ElButton
+              v-if="item.link[data.mode]"
+              link
+              type="primary"
+              :disabled="busy"
+              @click="openLink(item)"
+              >{{ item.link[data.mode] }}</ElButton
+            >
+            <span v-else>{{ t("navMissing") }}</span>
+            <ElButton
+              :disabled="busy"
+              :icon="item.favorite ? StarFilled : Star"
+              @click="
+                save({
+                  action: item.favorite ? 'unfavorite' : 'favorite',
+                  id: item.id,
+                })
+              "
+              >{{
+                t(item.favorite ? "navUnfavorite" : "navFavorite")
+              }}</ElButton
+            >
+            <template v-if="admin">
+              <ElButton :disabled="busy" @click="edit(item)">{{
+                t("navEdit")
+              }}</ElButton>
+              <ElButton :disabled="busy" @click="remove(item)">{{
+                t("navDelete")
+              }}</ElButton>
+            </template>
           </div>
-          <ElButton
-            v-if="item.link[data.mode]"
-            link
-            type="primary"
-            :disabled="busy"
-            @click="openLink(item)"
-            >{{ item.link[data.mode] }}</ElButton
-          >
-          <span v-else>{{ t("navMissing") }}</span>
-          <ElButton
-            :disabled="busy"
-            :icon="item.favorite ? StarFilled : Star"
-            @click="
-              save({
-                action: item.favorite ? 'unfavorite' : 'favorite',
-                id: item.id,
-              })
-            "
-            >{{ t(item.favorite ? "navUnfavorite" : "navFavorite") }}</ElButton
-          >
-          <template v-if="admin">
-            <ElButton :disabled="busy" @click="edit(item)">{{
-              t("navEdit")
-            }}</ElButton>
-            <ElButton :disabled="busy" @click="remove(item)">{{
-              t("navDelete")
-            }}</ElButton>
-          </template>
         </div>
-      </div>
+      </NavigationList>
     </template>
     <ElDialog
       v-if="admin && !error"
@@ -355,5 +373,52 @@ form {
 }
 form p {
   margin: 0;
+}
+
+.bar,
+.row {
+  flex-wrap: wrap;
+}
+h1 {
+  font-size: 23px;
+  margin: 0 auto 0 0;
+}
+h2 {
+  font-size: 14px;
+  margin: 0 auto 0 0;
+}
+h3 {
+  font-size: 14px;
+  margin-top: 0;
+}
+.bar {
+  margin-bottom: var(--q-gap);
+}
+.bar .el-button + .el-button,
+.row .el-button + .el-button {
+  margin-left: 0;
+}
+.favorites h3 {
+  margin: 8px 0;
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+}
+.favorites .row {
+  padding: 6px 0;
+}
+.favorites .row .is-link {
+  max-width: 100%;
+}
+.detail {
+  flex: 1 1 120px;
+}
+.row:last-child {
+  border-bottom: 0;
+}
+.row:hover {
+  background: var(--q-soft);
+}
+.detail div {
+  color: var(--el-text-color-regular);
 }
 </style>

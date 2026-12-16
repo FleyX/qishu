@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
-import { mount, flushPromises } from "@vue/test-utils";
+import { mount, flushPromises, RouterLinkStub } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
 import { i18n } from "./i18n";
 import Home from "./Home.vue";
@@ -71,7 +71,7 @@ it("shows live metrics and only the current user's favorites", async () => {
     client.setQueryData(["session"], { username, role: "reader" });
     return mount(Home, {
       global: {
-        stubs: { RouterLink: true },
+        stubs: { RouterLink: RouterLinkStub },
         plugins: [[VueQueryPlugin, { queryClient: client }], i18n],
       },
     });
@@ -80,6 +80,17 @@ it("shows live metrics and only the current user's favorites", async () => {
   try {
     await flushPromises();
     expect(page.text()).toContain("test-box");
+    expect(
+      page.findAll("[data-widget]").map((w) => w.attributes("data-widget")),
+    ).toEqual([
+      "monitor",
+      "pools",
+      "disks",
+      "protection",
+      "tasks",
+      "favorites",
+    ]);
+    expect(page.find(".strip").text()).toContain("test-box");
     expect(page.text()).toContain(i18n.global.t("staleSample"));
     expect(page.text()).toContain(i18n.global.t("noUpcoming"));
     expect(page.text()).toContain("first");
@@ -110,6 +121,8 @@ it("keeps hidden widgets unmounted and rejects stale account layouts", async () 
   let reject = true;
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
     if (path === "/api/csrf") return Response.json({ data: { csrf: "test" } });
+    if (path === "/api/dashboard/sensors" || path === "/api/tasks/failures")
+      return Response.json({ data: [] });
     if (path !== "/api/dashboard") throw new Error(path);
     if (init?.method === "POST") {
       if (reject)
@@ -133,7 +146,11 @@ it("keeps hidden widgets unmounted and rejects stale account layouts", async () 
     expect(page.text()).toContain(i18n.global.t("fetching"));
     await flushPromises();
     expect(page.text()).toContain(i18n.global.t("layoutEmpty"));
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+      "/api/dashboard",
+      "/api/dashboard/sensors",
+      "/api/tasks/failures",
+    ]);
     await page.get(".tools button").trigger("click");
     await page.findAll(".widget")[0]!.findAll("button")[1]!.trigger("click");
     await page.findAll(".widget")[0]!.findAll("button")[3]!.trigger("click");
@@ -181,7 +198,12 @@ it("keeps hidden widgets unmounted and rejects stale account layouts", async () 
     expect(page.find(".dashboard").exists()).toBe(false);
     expect(
       fetch.mock.calls.every(([path]) =>
-        ["/api/dashboard", "/api/csrf"].includes(path),
+        [
+          "/api/dashboard",
+          "/api/dashboard/sensors",
+          "/api/tasks/failures",
+          "/api/csrf",
+        ].includes(path),
       ),
     ).toBe(true);
   } finally {
@@ -233,7 +255,7 @@ function widgetPage(
   vi.stubGlobal("fetch", fetch);
   const page = mount(Home, {
     global: {
-      stubs: { RouterLink: true },
+      stubs: { RouterLink: RouterLinkStub },
       plugins: [[VueQueryPlugin, { queryClient: client }], i18n],
     },
   });
@@ -268,7 +290,9 @@ it("isolates denied widgets, keeps unknown readings and never requests wake", as
     await flushPromises();
     expect(fetch.mock.calls.map(([path]) => path).sort()).toEqual([
       "/api/dashboard",
+      "/api/dashboard/sensors",
       "/api/disks",
+      "/api/tasks/failures",
       "/api/zfs/pools",
     ]);
     for (const id of ["arc", "operations"])
@@ -400,3 +424,79 @@ it.each(["admin", "reader"])(
     }
   },
 );
+
+it("keeps evidence linked with every widget hidden and discards cancelled defaults", async () => {
+  const { page, fetch, close } = widgetPage("reader", [], (path) => {
+    if (path === "/api/tasks/failures")
+      return Response.json({
+        data: [{ timer: "nightly.timer", ended: 123456 }],
+      });
+    if (path === "/api/dashboard/sensors")
+      return Response.json({
+        data: [
+          {
+            name: "sdd",
+            state: "unknown",
+            health: {
+              power: "active",
+              last: { at: 120000, celsius: 54, state: "good" },
+            },
+          },
+          {
+            name: "sda",
+            state: "unknown",
+            health: { last: { at: 120000, celsius: 0, state: "good" } },
+          },
+        ],
+      });
+    throw new Error(path);
+  });
+  try {
+    await flushPromises();
+    expect(page.findAll(".issue")).toHaveLength(2);
+    expect(
+      page.findAllComponents(RouterLinkStub).map((link) => link.props("to")),
+    ).toEqual([
+      { path: "/tasks", query: { timer: "nightly.timer" } },
+      { path: "/disks", query: { device: "sdd" } },
+    ]);
+    await page.get(".tools button").trigger("click");
+    await page.get(".tools button").trigger("click");
+    expect(
+      page.get(".widget button:nth-last-child(2)").attributes("aria-pressed"),
+    ).toBe("true");
+    await page.findAll(".tools button")[1].trigger("click");
+    expect(page.find("[data-widget]").exists()).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    await page.setProps({ disconnected: true });
+    expect(page.find(".issue").exists()).toBe(false);
+  } finally {
+    close();
+  }
+});
+
+it("limits the empty summary to known sources and retracts it on incomplete samples", async () => {
+  const { page, close } = widgetPage("reader", [], (path) =>
+    Response.json({
+      data:
+        path === "/api/tasks/failures"
+          ? []
+          : [{ name: "cpu", state: "ok", at: 1000, celsius: 0 }],
+    }),
+  );
+  try {
+    await flushPromises();
+    expect(page.get(".signals").text()).toContain("仅覆盖已有读数");
+    expect(page.find(".issue").exists()).toBe(false);
+  } finally {
+    close();
+  }
+  const other = widgetPage("reader", [], () => Response.json({ data: [] }));
+  try {
+    await flushPromises();
+    expect(other.page.get(".signals").text()).toContain("数据不完整");
+    expect(other.page.text()).not.toContain("未发现");
+  } finally {
+    other.close();
+  }
+});

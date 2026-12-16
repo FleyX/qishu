@@ -70,3 +70,16 @@ func TestAlertSamples(t *testing.T) {
 		t.Fatal(next.Sequence)
 	}
 }
+
+func TestCachedSensorsNeverSamples(t *testing.T) {
+	s := New("mock")
+	samples := s.AlertSamples()
+	if got := s.CachedSensors(); got == nil || len(got) != 0 || len(samples) != 0 {
+		t.Fatalf("cold cache %v, samples %d", got, len(samples))
+	}
+	s.last.Sensors = []Sensor{{Name: "synthetic", State: "failed"}}
+	got := s.CachedSensors()
+	if len(got) != 1 || got[0].Name != "synthetic" || len(samples) != 0 || len(s.last.Points) != 0 {
+		t.Fatalf("warm cache %v, samples %d", got, len(samples))
+	}
+}

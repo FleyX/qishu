@@ -923,6 +923,20 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					failure(w, 503, "unavailable")
 					return
 				}
+			case "/api/dashboard/sensors":
+				if _, err = s.Observe(ctx, token, false); err != nil {
+					break
+				}
+				if r.URL.RawQuery != "" {
+					err = auth.Invalid
+					break
+				}
+				if live == nil {
+					failure(w, 503, "unavailable")
+					return
+				}
+				data = live.CachedSensors()
+				_, err = s.Observe(ctx, token, false)
 			case "/api/monitor":
 				if _, err = s.Observe(ctx, token, false); err == nil {
 					if live == nil {
@@ -1118,6 +1132,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/protection", handler)
 	r.Post("/api/protection", handler)
 	r.Get("/api/dashboard/stopped", handler)
+	r.Get("/api/dashboard/sensors", handler)
 	r.Get("/api/tasks/failures", handler)
 	r.Get("/api/tasks/history", handler)
 	r.Get("/api/tasks/logs", handler)

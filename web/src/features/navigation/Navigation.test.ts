@@ -19,7 +19,11 @@ function setup(props: { admin?: boolean; favorites?: boolean } = {}) {
     mode: "internal",
     links: [
       { id: "a", link, favorite: true },
-      { id: "b", link: { ...link, name: "Hidden" }, favorite: false },
+      {
+        id: "b",
+        link: { ...link, name: "Hidden", group: "Media" },
+        favorite: false,
+      },
     ],
   };
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
@@ -139,6 +143,23 @@ it("opens only the displayed address for the selected mode without a referrer", 
   } finally {
     page.unmount();
     open.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("filters grouped manual links without contacting their destinations", async () => {
+  const { page, fetch } = setup();
+  try {
+    await flushPromises();
+    expect(page.findAll("h3").map((h) => h.text())).toEqual(["Tools", "Media"]);
+    await page.get("select").setValue("gMedia");
+    expect(page.find("[data-search-target=a]").exists()).toBe(false);
+    expect(page.get("[data-search-target=b]").text()).toContain("Hidden");
+    await page.get("input[type=search]").setValue("storage");
+    expect(page.find("[data-search-target=b]").exists()).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    page.unmount();
     vi.unstubAllGlobals();
   }
 });

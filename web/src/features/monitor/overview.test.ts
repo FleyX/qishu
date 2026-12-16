@@ -184,7 +184,7 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
     expect(page.text()).toContain("Disk I/O");
     expect(page.text()).toContain("50%");
     expect(
-      page.findAll("svg path")[1].attributes("d")?.match(/M/g),
+      page.findAll("svg[tabindex] path")[1].attributes("d")?.match(/M/g),
     ).toHaveLength(2);
     await tick();
     expect(page.text()).toContain("box");
@@ -325,13 +325,18 @@ it("links history charts, preserves gaps and recovers before permission loss", a
     expect(page.text()).toContain(i18n.global.t("historyError"));
     await client.invalidateQueries({ queryKey: ["history"] });
     await flushPromises();
-    const svg = page.get("svg");
+    const svg = page.get("svg[tabindex]");
     expect(svg.findAll("path")[1].attributes("d")?.match(/M/g)).toHaveLength(2);
     await svg.trigger("keydown.left");
     expect(page.get(".charts b").text()).toBe("0%");
+    expect(svg.attributes("aria-label")).toContain("0%");
+    expect(page.findAll(".io svg[tabindex]")).toHaveLength(2);
+    expect(page.get(".io svg[tabindex]").attributes("aria-label")).toContain(
+      "42 B/s",
+    );
     expect(page.text()).toContain("31%");
     expect(page.text()).toContain("42 B/s");
-    expect(page.findAll("svg [stroke-dasharray]")).toHaveLength(7);
+    expect(page.findAll("svg .cursor")).toHaveLength(5);
     await svg.trigger("keydown.right");
     expect(page.get(".charts b").text()).toBe("80%");
     vi.spyOn(svg.element, "getBoundingClientRect").mockReturnValue(
@@ -339,13 +344,18 @@ it("links history charts, preserves gaps and recovers before permission loss", a
     );
     await svg.trigger("mousemove", { clientX: 295 });
     expect(page.get(".charts b").text()).toBe("0%");
+    expect(svg.attributes("aria-label")).toContain("0%");
+    expect(page.findAll(".io svg[tabindex]")).toHaveLength(2);
+    expect(page.get(".io svg[tabindex]").attributes("aria-label")).toContain(
+      "42 B/s",
+    );
     await range.setValue("-1");
     expect(page.text()).toContain(i18n.global.t("invalidRange"));
     const fields = page.findAll('input[type="datetime-local"]');
     await fields[0].setValue("2026-01-01T00:00");
     await fields[1].setValue("2026-01-02T00:00");
     await flushPromises();
-    expect(page.find("svg").exists()).toBe(false);
+    expect(page.find("svg[tabindex]").exists()).toBe(false);
     expect(page.text()).toContain(i18n.global.t("empty"));
     await range.setValue("15");
     await flushPromises();

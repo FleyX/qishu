@@ -142,3 +142,10 @@ func (s *Sampler) Remember(name, seq string, r disks.Reading) {
 		}
 	}
 }
+
+// CachedSensors 供概览隐藏实时趋势时读取。只使用已有快照，不改变空闲采样节奏。
+func (s *Sampler) CachedSensors() []Sensor {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Sensor{}, s.last.Sensors...)
+}

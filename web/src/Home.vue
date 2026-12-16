@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import { request, ApiError } from "./api";
 import { message, write } from "./features/auth/session";
 import type { paths } from "./openapi";
+import Signals from "./features/dashboard/Signals.vue";
 import Summary from "./features/dashboard/Summary.vue";
 import Overview from "./features/monitor/Overview.vue";
 import Navigation from "./features/navigation/Navigation.vue";
@@ -32,11 +33,25 @@ const extras = {
 const additions: Item[] = (Object.keys(extras) as (keyof typeof extras)[]).map(
   (id) => ({ id, width: "half", visibility: "hidden" }),
 );
+const client = useQueryClient();
+const admin =
+  client.getQueryData<{ role: string }>(["session"])?.role === "admin";
+const primary: Item["id"][] = [
+  "monitor",
+  "pools",
+  "disks",
+  "protection",
+  "tasks",
+  ...(admin ? ["operations" as const] : []),
+  "favorites",
+];
 const defaults: Item[] = [
-  { id: "tasks", width: "half", visibility: "shown" },
-  { id: "favorites", width: "half", visibility: "shown" },
-  { id: "monitor", width: "full", visibility: "shown" },
-  ...additions,
+  ...primary.map((id): Item => ({
+    id,
+    width: id === "monitor" ? "full" : "half",
+    visibility: "shown",
+  })),
+  ...additions.filter((row) => !primary.includes(row.id)),
 ];
 const labels = {
   ...extras,
@@ -45,7 +60,6 @@ const labels = {
   monitor: "liveOverview",
 };
 const { t } = useI18n();
-const client = useQueryClient();
 const username = client.getQueryData<{ username: string }>([
   "session",
 ])?.username;
@@ -85,21 +99,29 @@ const { data, error, refetch, isFetching } = useQuery({
             )))
       )
         throw new Error();
-      return rows.length ? rows : defaults;
+      return rows;
     } catch (e) {
       if (!signal.aborted) checkAccess(e);
       throw e;
     }
   },
 });
+const standard = computed(() => data.value?.length === 0);
+const layout = computed(() => (standard.value ? defaults : data.value));
 const visible = computed(() =>
-  data.value?.filter((r) => r.visibility === "shown"),
+  layout.value?.filter(
+    (r) =>
+      r.visibility === "shown" &&
+      (!standard.value || !["pools", "disks", "protection"].includes(r.id)),
+  ),
 );
 const draft = ref<Item[]>();
+let useDefaults = false;
 const busy = ref(false),
   failure = ref(""),
   drag = ref<number>();
-function edit(rows?: Item[]) {
+function edit(rows?: Item[], reset = standard.value) {
+  useDefaults = reset;
   draft.value = rows?.map((r) => ({ ...r }));
   failure.value = "";
 }
@@ -129,14 +151,16 @@ async function save() {
   const rows = draft.value;
   const body: Layout = {
     username,
-    items: rows.every(
-      (r, i) =>
-        r.id === defaults[i]?.id &&
-        r.width === defaults[i]?.width &&
-        r.visibility === defaults[i]?.visibility,
-    )
-      ? []
-      : rows,
+    items:
+      useDefaults &&
+      rows.every(
+        (r, i) =>
+          r.id === defaults[i]?.id &&
+          r.width === defaults[i]?.width &&
+          r.visibility === defaults[i]?.visibility,
+      )
+        ? []
+        : rows,
   };
   try {
     const init = await write(body);
@@ -147,7 +171,7 @@ async function save() {
     if (result?.status !== "ok") throw new Error();
     await client.cancelQueries({ queryKey: key });
     if (lifetime.signal.aborted) return;
-    client.setQueryData(key, rows);
+    client.setQueryData(key, body.items);
     edit();
   } catch (e) {
     checkAccess(e);
@@ -171,11 +195,12 @@ async function save() {
   <p v-else-if="!data" role="status">{{ t("fetching") }}</p>
   <template v-else>
     <div class="tools">
-      <ElButton v-if="!draft" @click="edit(data)">{{
+      <h1>{{ t("home") }}</h1>
+      <ElButton v-if="!draft" @click="edit(layout)">{{
         t("editLayout")
       }}</ElButton>
       <template v-else>
-        <ElButton :disabled="busy" @click="edit(defaults)">{{
+        <ElButton :disabled="busy" @click="edit(defaults, true)">{{
           t("resetLayout")
         }}</ElButton>
         <ElButton :disabled="busy" @click="edit()">{{ t("cancel") }}</ElButton>
@@ -184,7 +209,7 @@ async function save() {
         }}</ElButton>
       </template>
     </div>
-    <div v-if="draft" class="editor">
+    <div v-if="draft" class="editor q-panel">
       <p>{{ t("layoutHint") }}</p>
       <div
         v-for="(row, i) in draft"
@@ -232,15 +257,52 @@ async function save() {
         {{ t(failure) }} {{ t("layoutUnconfirmed") }}
       </p>
     </div>
+    <Signals
+      v-if="!standard && !disconnected"
+      :protection="visible?.some((r) => r.id === 'protection')"
+    />
+    <p v-if="disconnected" role="alert">{{ t("streamLost") }}</p>
     <p v-if="!visible?.length">{{ t("layoutEmpty") }}</p>
-    <div class="dashboard">
+    <div class="dashboard" :class="{ standard, admin }">
       <div
         v-for="row in visible"
         :key="row.id"
-        :class="row.width"
+        :class="[row.width, { 'q-panel': row.id !== 'monitor' }]"
         :data-widget="row.id"
       >
-        <Overview v-if="row.id === 'monitor'" />
+        <Overview v-if="row.id === 'monitor' && standard" integrated>
+          <template #alerts="{ sensors, live }">
+            <Signals
+              v-if="!disconnected"
+              :sensors="sensors"
+              :live="live"
+              protection
+            />
+          </template>
+          <template #capacity
+            ><Summary
+              data-widget="pools"
+              class="q-panel"
+              id="pools"
+              title="pools"
+          /></template>
+          <template #storage>
+            <Summary
+              v-if="!disconnected"
+              data-widget="disks"
+              class="q-panel"
+              id="disks"
+              title="disks"
+            />
+            <Summary
+              data-widget="protection"
+              class="q-panel"
+              id="protection"
+              title="protection"
+            />
+          </template>
+        </Overview>
+        <Overview v-else-if="row.id === 'monitor'" />
         <Tasks v-else-if="row.id === 'tasks'" recent />
         <Navigation v-else-if="row.id === 'favorites'" favorites />
         <p
@@ -286,6 +348,10 @@ button[aria-pressed="true"] {
 }
 .targets {
   gap: 12px;
+  position: sticky;
+  bottom: 8px;
+  background: var(--el-bg-color);
+  padding: 6px 0;
 }
 .targets span {
   flex: 1;
@@ -300,7 +366,7 @@ button[aria-pressed="true"] {
 .dashboard {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: var(--q-gap);
 }
 .full {
   grid-column: span 2;
@@ -308,5 +374,34 @@ button[aria-pressed="true"] {
 .dashboard > div {
   container-type: inline-size;
   overflow: auto;
+}
+
+h1 {
+  font-size: 23px;
+  margin: 0 auto 0 0;
+}
+.standard.admin {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.standard .full {
+  grid-column: 1/-1;
+}
+.standard :deep(.tasks) {
+  margin: 0;
+}
+.standard :deep(.tasks .heading) {
+  margin-top: 0;
+  flex-wrap: wrap;
+}
+.standard :deep(.tasks th) {
+  width: auto;
+}
+.standard :deep(.tasks th:first-child) {
+  width: 40%;
+}
+.standard :deep(.tasks td),
+.standard :deep(.tasks th) {
+  padding: 7px 4px;
+  font-size: 13px;
 }
 </style>
