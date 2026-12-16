@@ -21,7 +21,7 @@ const { t } = useI18n();
   <p v-if="pending" role="status">{{ t("fetching") }}</p>
   <p v-else-if="error" role="alert">{{ t(message(error)) }}</p>
   <p v-else-if="empty">{{ t("empty") }}</p>
-  <table v-else>
+  <table v-else class="q-table">
     <slot />
   </table>
 </template>
@@ -30,20 +30,5 @@ const { t } = useI18n();
   display: flex;
   justify-content: flex-end;
   margin-bottom: 16px;
-}
-table {
-  border-collapse: collapse;
-  background: var(--el-bg-color);
-  width: 100%;
-}
-:deep(th),
-:deep(td) {
-  text-align: left;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  padding: 12px;
-  overflow-wrap: anywhere;
-}
-:deep(th) {
-  color: var(--el-text-color-regular);
 }
 </style>

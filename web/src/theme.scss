@@ -1,0 +1,168 @@
+:root {
+  --el-bg-color-page: #f0f4f8;
+  --el-bg-color: #fff;
+  --el-text-color-primary: #192d44;
+  --el-text-color-regular: #566a80;
+  --el-border-color: #dce3ea;
+  --el-color-primary: #185ec1;
+  --el-color-success: #057053;
+  --el-color-warning: #a34e00;
+  --el-color-danger: #bb313a;
+  --q-second: #008987;
+  --q-soft: #eaf2ff;
+  --q-attention: #fff8ec;
+  --q-solid-text: white;
+  --q-focus: #3576ea;
+  --q-rail: 224px;
+  --q-bar: 58px;
+  --q-gap: 14px;
+  --q-pad: 18px;
+  --q-shadow: 0 12px 46px #172a4030;
+  --el-border-radius-base: 5px;
+  --el-transition-duration: 0.2s;
+  --el-transition-duration-fast: 0.14s;
+  --el-font-family:
+    Inter, "Segoe UI", Arial, "PingFang SC", "Microsoft Yahei",
+    "Noto Sans CJK SC", sans-serif;
+}
+html.dark {
+  --el-bg-color-page: #0c1522;
+  --el-bg-color: #162437;
+  --el-text-color-primary: #eef5ff;
+  --el-text-color-regular: #adc0d5;
+  --el-border-color: #32455c;
+  --el-color-primary: #80b7ff;
+  --el-color-success: #65ddbc;
+  --el-color-warning: #ffbd73;
+  --el-color-danger: #ff9097;
+  --q-second: #53d2cb;
+  --q-soft: #223f60;
+  --q-attention: #3d2c20;
+  --q-solid-text: #102134;
+  --q-focus: var(--el-color-primary);
+  --q-shadow: 0 12px 46px #0006;
+}
+:root,
+html.dark {
+  --el-bg-color-overlay: var(--el-bg-color);
+  --el-border-color-light: var(--el-border-color);
+  --el-border-color-lighter: var(--el-border-color);
+  --el-text-color-secondary: var(--el-text-color-regular);
+  --el-text-color-placeholder: var(--el-text-color-regular);
+  --el-color-info: var(--el-text-color-regular);
+  --el-color-error: var(--el-color-danger);
+  --el-fill-color-blank: var(--el-bg-color);
+  --el-fill-color-light: var(--el-bg-color-page);
+  --el-box-shadow: var(--q-shadow);
+  --el-box-shadow-light: var(--q-shadow);
+
+  // 保持 Element Plus 各状态与主题同步，避免深色下残留默认亮蓝色。
+  @each $tone in primary, success, warning, danger, error, info {
+    @each $level in 3, 5, 7, 8, 9 {
+      --el-color-#{$tone}-light-#{$level}: color-mix(
+        in srgb,
+        var(--el-bg-color) #{$level * 10%},
+        var(--el-color-#{$tone})
+      );
+    }
+    --el-color-#{$tone}-dark-2: color-mix(
+      in srgb,
+      var(--el-text-color-primary) 20%,
+      var(--el-color-#{$tone})
+    );
+    .el-button--#{$tone}:not(.is-plain, .is-text, .is-link) {
+      --el-button-text-color: var(--q-solid-text);
+      --el-button-hover-text-color: var(--q-solid-text);
+      --el-button-hover-bg-color: var(--el-color-#{$tone}-dark-2);
+      --el-button-hover-border-color: var(--el-color-#{$tone}-dark-2);
+      --el-button-active-text-color: var(--q-solid-text);
+    }
+  }
+  --el-color-primary-light-9: var(--q-soft);
+  :focus-visible {
+    outline: 3px solid var(--q-focus);
+    outline-offset: 2px;
+  }
+  .el-input__wrapper:has(:focus-visible) {
+    outline: 3px solid var(--q-focus);
+    outline-offset: 2px;
+    input {
+      outline: none;
+    }
+  }
+}
+
+.q-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--q-columns, 2), minmax(0, 1fr));
+  gap: var(--q-gap);
+}
+.q-panel {
+  min-width: 0;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color);
+  padding: var(--q-pad);
+  border-radius: var(--el-border-radius-base);
+  > h2 {
+    font-size: 14px;
+    margin: -8px calc(-1 * var(--q-pad)) 12px;
+    padding: 0 var(--q-pad) 9px;
+    border-bottom: 1px solid var(--el-border-color);
+  }
+}
+.q-form {
+  display: grid;
+  gap: var(--q-gap);
+  max-width: 710px;
+}
+.q-table {
+  width: 100%;
+  border-spacing: 0;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  background: var(--el-bg-color);
+  th,
+  td {
+    text-align: start;
+    padding: 12px var(--q-pad);
+    overflow-wrap: anywhere;
+  }
+  th {
+    color: var(--el-text-color-regular);
+    background: var(--el-bg-color-page);
+    padding-block: 9px;
+  }
+  td {
+    border-top: 1px solid var(--el-border-color);
+  }
+  tbody tr:hover {
+    background: var(--q-soft);
+  }
+}
+@media (max-width: 1400px) {
+  :root {
+    --q-rail: 196px;
+  }
+}
+@media (min-width: 2100px) {
+  :root {
+    --q-rail: 260px;
+    --q-gap: 22px;
+  }
+  .q-table {
+    font-size: 16px;
+  }
+  .q-table td {
+    padding-block: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
