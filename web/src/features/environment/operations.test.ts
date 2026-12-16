@@ -67,7 +67,7 @@ it("refreshes an offline completion and distinguishes denial from empty history"
     await flushPromises();
     expect(page.text()).toContain("100%");
     expect(page.text()).toContain(i18n.global.t("published"));
-    expect(page.findAll("button")).toHaveLength(1);
+    expect(page.find("td button").exists()).toBe(false);
     await page.get("button").trigger("click");
     await flushPromises();
     expect(page.get("[role=alert]").text()).toContain(
@@ -191,6 +191,57 @@ it("shows partial directory results and signals cancellation", async () => {
     await flushPromises();
     expect(page.text()).toContain(i18n.global.t("cancelled"));
     expect(page.find("td button").exists()).toBe(false);
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("filters current results locally and rechecks after an unconfirmed cancellation", async () => {
+  const rows = ["failed", "unknown", "running"].map((status, i) => ({
+    id: "op-" + i,
+    status,
+    result:
+      status === "failed"
+        ? "scan_failed"
+        : status === "running"
+          ? "pending"
+          : "unknown",
+    progress: 42,
+    updatedAt: 1234,
+  }));
+  const fetch = vi.fn(async (path: string) => {
+    if (path === "/api/csrf")
+      return Response.json({ data: { csrf: "synthetic" } });
+    if (path.endsWith("/cancel")) throw new Error();
+    return Response.json({ data: rows });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/operations", component: Operations }],
+  });
+  await router.push("/operations");
+  const page = mount(Operations, {
+    global: { plugins: [router, VueQueryPlugin, i18n] },
+  });
+  try {
+    await flushPromises();
+    await page.get("select").setValue("unknown");
+    expect(page.findAll("tbody tr")).toHaveLength(1);
+    expect(page.get("tbody").text()).toContain("op-1");
+    await page.get("select").setValue("running");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await page.get("td button").trigger("click");
+    await flushPromises();
+    expect(page.get("[role=alert]").text()).toContain("op-2");
+    expect(page.get("[role=alert]").text()).toContain("结果未知");
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual([
+      "/api/operations?before=",
+      "/api/csrf",
+      "/api/operations/op-2/cancel",
+      "/api/operations?before=",
+    ]);
   } finally {
     page.unmount();
     vi.unstubAllGlobals();

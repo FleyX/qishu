@@ -50,6 +50,13 @@ it.each(["reader", "admin"])("limits execution output for %s", async (role) => {
     await flushPromises();
     expect(view.text()).toContain("1224");
     expect(view.text()).toContain(i18n.global.t("taskPartial"));
+    await view.get("select").setValue("failed");
+    expect(view.find("tbody").exists()).toBe(false);
+    await view.get("select").setValue("success");
+    await view.get("input[type=search]").setValue(id);
+    expect(view.find("tbody").exists()).toBe(role === "admin");
+    await view.get("input[type=search]").setValue("");
+    expect(view.get("tbody").text()).toContain("1224");
     if (role === "admin") {
       expect(view.text()).toContain("progress");
       expect(view.text()).toContain(

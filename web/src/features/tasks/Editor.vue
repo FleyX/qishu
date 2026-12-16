@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { taskMessages } from "./messages";
 import { computed, ref, watch, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -13,6 +14,7 @@ type Query = Endpoint["requestBody"]["content"]["application/json"];
 type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
 const props = defineProps<{ name: string }>();
 const { t, te } = useI18n();
+const { t: copy } = useI18n({ messages: taskMessages });
 const client = useQueryClient();
 const form = ref<Query["draft"]>({
   timeout: 0,
@@ -232,218 +234,250 @@ onMounted(() => send("open"));
 <template>
   <section>
     <RouterLink to="/tasks">{{ t("allTasks") }}</RouterLink>
-    <h2>{{ t(name ? "taskEditor" : "newTask") }}</h2>
+
     <p v-if="busy" role="status">{{ t("fetching") }}</p>
     <ElButton v-if="!busy && !users" @click="send('open')">{{
       t("retry")
     }}</ElButton>
     <p v-if="users && !form.user" role="alert">{{ t("editor_identity") }}</p>
-    <form v-if="users" @submit.prevent="send('preview')">
-      <fieldset :disabled="busy">
-        <label
-          >{{ t("taskName")
-          }}<ElInput
-            v-model="form.name"
-            :disabled="!!form.revision"
-            placeholder="qishu-backup.timer"
-            required
-        /></label>
-        <label
-          >{{ t("editor_user")
-          }}<select v-model="form.user" required>
-            <option v-if="!users.length" value="" disabled>
-              {{ t("editor_selectUser") }}
-            </option>
-            <option v-for="u in users" :key="u">{{ u }}</option>
-            <option value="root">root</option>
-          </select></label
-        >
-        <p>{{ t("editor_groups") }}</p>
-        <label
-          >{{ t("taskRules")
-          }}<select v-model="kind">
-            <option v-for="k in kinds" :key="k" :value="k">
-              {{ t("editor_" + k) }}
-            </option>
-          </select></label
-        >
-        <label v-if="kind === 'week'"
-          >{{ t("editor_weekday")
-          }}<select v-model="weekday">
-            <option
-              v-for="(v, i) in [
-                'Mon',
-                'Tue',
-                'Wed',
-                'Thu',
-                'Fri',
-                'Sat',
-                'Sun',
-              ]"
-              :key="v"
-              :value="v"
-            >
-              {{ t("editor_days").split(" ")[i] }}
-            </option>
-          </select></label
-        >
-        <label v-if="kind === 'month'"
-          >{{ t("editor_date")
-          }}<input type="number" min="1" max="31" required v-model="day"
-        /></label>
-        <label v-if="kind === 'hour'"
-          >{{ t("editor_offset")
-          }}<input type="number" min="0" max="59" required v-model="minute"
-        /></label>
-        <label v-if="['day', 'week', 'month'].includes(kind)"
-          >{{ t("time") }}<input v-model="clock" required type="time"
-        /></label>
-        <label v-if="kind === 'custom'"
-          >OnCalendar<ElInput v-model="form.calendar" required
-        /></label>
-        <label v-if="kind === 'boot'"
-          >{{ t("editor_delay")
-          }}<input v-model="seconds" type="number" min="1" max="86400" required
-        /></label>
-        <ElCheckbox v-else v-model="form.persistent">{{
-          t("editor_catch")
-        }}</ElCheckbox>
-        <ElButton native-type="submit">{{ t("editor_preview") }}</ElButton>
-        <div v-if="preview" role="status">
-          {{ preview.zone }} ·
-          {{ schedule || t("editor_relative", { seconds }) }}
-          <ol>
-            <li v-for="v in preview.times" :key="v">{{ v }}</li>
-          </ol>
-        </div>
-        <ElCheckbox v-model="reference">{{ t("editor_ref") }}</ElCheckbox>
-        <label v-if="reference"
-          >{{ t("editor_path")
-          }}<ElInput v-model="form.reference" placeholder="/opt/backup.sh"
-        /></label>
-        <label v-else
-          >{{ t("editor_shell")
-          }}<ElInput
-            v-model="form.script"
-            type="textarea"
-            :rows="5"
-            spellcheck="false"
-        /></label>
-        <label
-          >{{ t("editor_retain")
-          }}<input
-            type="number"
-            min="1"
-            max="100"
-            required
-            v-model="form.retain"
-        /></label>
-        <div>{{ t("policyHint") }}</div>
-        <label
-          >{{ t("attemptTimeout")
-          }}<input
-            name="timeout"
-            type="number"
-            min="0"
-            max="86400"
-            v-model="form.timeout"
-            required
-        /></label>
-        <label
-          >{{ t("retryCount")
-          }}<input
-            name="retries"
-            type="number"
-            min="0"
-            max="10"
-            v-model="form.retries"
-            required
-        /></label>
-        <label v-if="form.retries"
-          >{{ t("retryInterval")
-          }}<input
-            name="interval"
-            type="number"
-            min="1"
-            max="86400"
-            v-model="form.interval"
-            required
-        /></label>
-        <label
-          >{{ t("successTarget")
-          }}<ElInput v-model.trim="form.success" placeholder="qishu-next.timer"
-        /></label>
-        <div v-if="saved">
-          <p v-if="!history.length">{{ t("editor_empty") }}</p>
-          <template v-else>
-            <label
-              >{{ t("editor_versions") }}
-              <select
-                :disabled="changed"
-                v-model="version"
-                @change="version && send('compare')"
-              >
-                <option value="">{{ t("editor_edit") }}</option>
-                <option v-for="(id, i) in history" :key="id" :value="id">
-                  {{ i + 1 }} · {{ id.slice(1, 17) }}
-                  {{ id.startsWith("r") ? "(root)" : "" }}
-                </option>
-              </select></label
-            >
-            <ElButton v-if="changed" @click="load(saved)">{{
-              t("editor_reset")
-            }}</ElButton>
-            <template v-if="compared">
-              <div class="compare">
-                <div>
-                  {{ t("editor_live") }}
-                  <pre tabindex="0">{{ saved.reference || saved.script }}</pre>
-                </div>
-                <div>
-                  {{ t("editor_previous") }}
-                  <pre tabindex="0">{{ compared }}</pre>
-                </div>
-              </div>
-              <p>{{ t("editor_restoreHint", { user: saved.user }) }}</p>
-            </template></template
-          >
-        </div>
-        <div v-if="privileged">
-          <p>{{ t("editor_risk", { name: form.name }) }}</p>
+    <div class="layout" v-if="users">
+      <form class="q-panel" @submit.prevent="send('preview')">
+        <h2>systemd · {{ t(name ? "taskEditor" : "newTask") }}</h2>
+        <fieldset :disabled="busy">
           <label
-            >{{ t("editor_target")
-            }}<ElInput v-model="confirmName" autocomplete="off"
-          /></label>
-          <label
-            >{{ t("editor_password")
+            >{{ t("taskName")
             }}<ElInput
-              type="password"
-              v-model="password"
-              autocomplete="current-password"
+              v-model="form.name"
+              :disabled="!!form.revision"
+              placeholder="qishu-backup.timer"
+              required
           /></label>
-        </div>
-        <ElCheckbox v-model="confirmed" :disabled="!preview">{{
-          t("editor_confirm", { user: form.user })
-        }}</ElCheckbox>
-        <ElButton
-          type="primary"
-          :disabled="
-            !form.user ||
-            !preview ||
-            !confirmed ||
-            busy ||
-            (!!version && !compared) ||
-            (privileged && (!password || confirmName !== form.name)) ||
-            !policyValid ||
-            !form.retain ||
-            form.retain < 1 ||
-            form.retain > 100
-          "
-          @click="send('save')"
-          >{{ t(version ? "editor_restore" : "saveTask") }}</ElButton
+          <label
+            >{{ t("editor_user")
+            }}<select v-model="form.user" required>
+              <option v-if="!users.length" value="" disabled>
+                {{ t("editor_selectUser") }}
+              </option>
+              <option v-for="u in users" :key="u">{{ u }}</option>
+              <option value="root">root</option>
+            </select></label
+          >
+          <p>{{ t("editor_groups") }}</p>
+          <label
+            >{{ t("taskRules")
+            }}<select v-model="kind">
+              <option v-for="k in kinds" :key="k" :value="k">
+                {{ t("editor_" + k) }}
+              </option>
+            </select></label
+          >
+          <label v-if="kind === 'week'"
+            >{{ t("editor_weekday")
+            }}<select v-model="weekday">
+              <option
+                v-for="(v, i) in [
+                  'Mon',
+                  'Tue',
+                  'Wed',
+                  'Thu',
+                  'Fri',
+                  'Sat',
+                  'Sun',
+                ]"
+                :key="v"
+                :value="v"
+              >
+                {{ t("editor_days").split(" ")[i] }}
+              </option>
+            </select></label
+          >
+          <label v-if="kind === 'month'"
+            >{{ t("editor_date")
+            }}<input type="number" min="1" max="31" required v-model="day"
+          /></label>
+          <label v-if="kind === 'hour'"
+            >{{ t("editor_offset")
+            }}<input type="number" min="0" max="59" required v-model="minute"
+          /></label>
+          <label v-if="['day', 'week', 'month'].includes(kind)"
+            >{{ t("time") }}<input v-model="clock" required type="time"
+          /></label>
+          <label v-if="kind === 'custom'"
+            >OnCalendar<ElInput v-model="form.calendar" required
+          /></label>
+          <label v-if="kind === 'boot'"
+            >{{ t("editor_delay")
+            }}<input
+              v-model="seconds"
+              type="number"
+              min="1"
+              max="86400"
+              required
+          /></label>
+          <ElCheckbox v-else v-model="form.persistent">{{
+            t("editor_catch")
+          }}</ElCheckbox>
+          <ElButton native-type="submit">{{ t("editor_preview") }}</ElButton>
+          <div v-if="preview" role="status">
+            {{ preview.zone }} ·
+            {{ schedule || t("editor_relative", { seconds }) }}
+            <ol>
+              <li v-for="v in preview.times" :key="v">{{ v }}</li>
+            </ol>
+          </div>
+          <ElCheckbox v-model="reference">{{ t("editor_ref") }}</ElCheckbox>
+          <label v-if="reference"
+            >{{ t("editor_path")
+            }}<ElInput v-model="form.reference" placeholder="/opt/backup.sh"
+          /></label>
+          <label v-else
+            >{{ t("editor_shell")
+            }}<ElInput
+              v-model="form.script"
+              type="textarea"
+              :rows="5"
+              spellcheck="false"
+          /></label>
+          <label
+            >{{ t("editor_retain")
+            }}<input
+              type="number"
+              min="1"
+              max="100"
+              required
+              v-model="form.retain"
+          /></label>
+
+          <label
+            >{{ t("attemptTimeout")
+            }}<input
+              name="timeout"
+              type="number"
+              min="0"
+              max="86400"
+              v-model="form.timeout"
+              required
+          /></label>
+          <label
+            >{{ t("retryCount")
+            }}<input
+              name="retries"
+              type="number"
+              min="0"
+              max="10"
+              v-model="form.retries"
+              required
+          /></label>
+          <label v-if="form.retries"
+            >{{ t("retryInterval")
+            }}<input
+              name="interval"
+              type="number"
+              min="1"
+              max="86400"
+              v-model="form.interval"
+              required
+          /></label>
+          <label
+            >{{ t("successTarget")
+            }}<ElInput
+              v-model.trim="form.success"
+              placeholder="qishu-next.timer"
+          /></label>
+          <div v-if="saved">
+            <p v-if="!history.length">{{ t("editor_empty") }}</p>
+            <template v-else>
+              <label
+                >{{ t("editor_versions") }}
+                <select
+                  :disabled="changed"
+                  v-model="version"
+                  @change="version && send('compare')"
+                >
+                  <option value="">{{ t("editor_edit") }}</option>
+                  <option v-for="(id, i) in history" :key="id" :value="id">
+                    {{ i + 1 }} · {{ id.slice(1, 17) }}
+                    {{ id.startsWith("r") ? "(root)" : "" }}
+                  </option>
+                </select></label
+              >
+              <ElButton v-if="changed" @click="load(saved)">{{
+                t("editor_reset")
+              }}</ElButton>
+              <template v-if="compared">
+                <div class="compare">
+                  <div>
+                    {{ t("editor_live") }}
+                    <pre tabindex="0">{{
+                      saved.reference || saved.script
+                    }}</pre>
+                  </div>
+                  <div>
+                    {{ t("editor_previous") }}
+                    <pre tabindex="0">{{ compared }}</pre>
+                  </div>
+                </div>
+                <p>{{ t("editor_restoreHint", { user: saved.user }) }}</p>
+              </template></template
+            >
+          </div>
+          <div v-if="privileged">
+            <p>{{ t("editor_risk", { name: form.name }) }}</p>
+            <label
+              >{{ t("editor_target")
+              }}<ElInput v-model="confirmName" autocomplete="off"
+            /></label>
+            <label
+              >{{ t("editor_password")
+              }}<ElInput
+                type="password"
+                v-model="password"
+                autocomplete="current-password"
+            /></label>
+          </div>
+          <ElCheckbox v-model="confirmed" :disabled="!preview">{{
+            t("editor_confirm", { user: form.user })
+          }}</ElCheckbox>
+          <ElButton
+            type="primary"
+            :disabled="
+              !form.user ||
+              !preview ||
+              !confirmed ||
+              busy ||
+              (!!version && !compared) ||
+              (privileged && (!password || confirmName !== form.name)) ||
+              !policyValid ||
+              !form.retain ||
+              form.retain < 1 ||
+              form.retain > 100
+            "
+            @click="send('save')"
+            >{{ t(version ? "editor_restore" : "saveTask") }}</ElButton
+          >
+        </fieldset>
+      </form>
+      <aside class="q-panel">
+        <h2>{{ copy("limits") }}</h2>
+        <strong
+          ><template v-if="form.name">{{ form.name }} · </template
+          >{{ form.user || t("unknown") }}</strong
         >
-      </fieldset>
-    </form>
+        <p>{{ copy("independent") }}</p>
+        <p>
+          {{ copy("single") }} ·
+          {{ copy("retries", { count: draft.retries ?? 0 }) }}
+        </p>
+        <p>{{ t("policyHint") }}</p>
+        <h3>{{ copy("review") }}</h3>
+        <p>{{ schedule || t("editor_relative", { seconds }) }}</p>
+        <p>{{ draft.persistent ? t("editor_catch") : copy("disabled") }}</p>
+        <p>{{ t("successChild") }} · {{ draft.success || t("controlNone") }}</p>
+        <p v-if="privileged" class="risk">
+          {{ t("editor_risk", { name: form.name }) }}
+        </p>
+      </aside>
+    </div>
     <p v-if="notice" role="alert">{{ t(notice) }}</p>
   </section>
 </template>
@@ -462,24 +496,51 @@ pre {
 fieldset > div {
   min-width: 0;
 }
-section {
-  max-width: 760px;
-  margin-block: 16px;
+a {
+  color: var(--el-color-primary);
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 710px) minmax(310px, 420px);
+  align-items: start;
+  gap: var(--q-gap);
+  margin-top: var(--q-gap);
+  overflow-wrap: anywhere;
+}
+aside {
+  position: sticky;
+  top: var(--q-gap);
+  max-height: calc(100vh - 150px);
+  overflow: auto;
+}
+.risk {
+  color: var(--el-color-warning);
+}
+.el-checkbox {
+  display: flex;
+  height: auto;
+  white-space: normal;
+}
+.el-checkbox :deep(.el-checkbox__label) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 fieldset {
+  min-width: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   border: 0;
   padding: 0;
   align-items: center;
 }
-label {
+label:not(.el-checkbox) {
   display: grid;
   gap: 6px;
 }
 select,
 input {
+  min-width: 0;
   color: var(--el-text-color-primary);
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color);

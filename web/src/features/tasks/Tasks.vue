@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
+import ResourceList, {
+  type ListCriteria,
+} from "../../components/ResourceList.vue";
+import { taskMessages } from "./messages";
 import ImportTimer from "./ImportTimer.vue";
 import History from "./History.vue";
 import { useRoute } from "vue-router";
@@ -57,19 +61,41 @@ const failure = computed(() => {
   }
   return "taskError";
 });
-const size = 50;
-const pages = computed(() => Math.ceil((data.value?.items.length ?? 0) / size));
-const page = computed(() =>
-  Math.max(
-    1,
-    Math.min(pages.value, Math.floor(Number(route?.query.page) || 1)),
-  ),
+const { t: copy } = useI18n({ messages: taskMessages });
+const criteria = ref<ListCriteria>({});
+watch(
+  () => route?.query.page,
+  (page) => {
+    criteria.value = { ...criteria.value, page: Number(page) || 1 };
+  },
+  { immediate: true },
 );
-const rows = computed(() =>
-  props.recent
-    ? data.value?.upcoming
-    : data.value?.items.slice((page.value - 1) * size, page.value * size),
+const filters = computed(() =>
+  (["owner", "active", "boot"] as const).map((key) => ({
+    key,
+    label: t(
+      { owner: "taskOwner", active: "taskActive", boot: "taskBoot" }[key],
+    ),
+    options: [...new Set(data.value?.items.map((row) => row[key]))].map(
+      (value) => ({ value, label: label(value) }),
+    ),
+    matches: (row: Task, value: string) => row[key] === value,
+  })),
 );
+function timestamp(row: Task) {
+  return row.nextState === "known" &&
+    row.next &&
+    Number.isFinite(new Date(row.next).valueOf())
+    ? row.next
+    : Infinity;
+}
+const sorts = computed(() => [
+  {
+    key: "next",
+    label: copy("byNext"),
+    compare: (a: Task, b: Task) => timestamp(a) - timestamp(b),
+  },
+]);
 const sources = computed(
   () => new Map(data.value?.items.map((item) => [item.name, item])),
 );
@@ -87,9 +113,11 @@ function label(state: string) {
   return te(key) ? t(key) : state;
 }
 function next(task: Task) {
-  return task.nextState === "known" && task.next
-    ? new Date(task.next).toLocaleString(locale.value)
-    : label(task.nextState === "failed" ? "readFailed" : task.nextState);
+  if (task.nextState === "known")
+    return Number.isFinite(timestamp(task))
+      ? new Date(timestamp(task)).toLocaleString(locale.value)
+      : t("task_unknown");
+  return label(task.nextState === "failed" ? "readFailed" : task.nextState);
 }
 </script>
 <template>
@@ -119,14 +147,32 @@ function next(task: Task) {
     :key="route.query.editor"
     :name="route.query.editor"
   />
+  <p
+    v-else-if="
+      !admin &&
+      route &&
+      ['editor', 'import', 'control'].some(
+        (k) => typeof route?.query[k] === 'string',
+      )
+    "
+    role="alert"
+  >
+    {{ t("forbidden") }}
+  </p>
   <section v-else class="tasks">
     <div class="heading">
+      <strong v-if="recent">{{ t("upcoming") }}</strong>
+      <div v-else>
+        <h1>{{ t("tasks") }}</h1>
+        {{ copy("independent") }}
+      </div>
       <RouterLink
-        v-if="admin && data?.mode === 'native'"
+        class="el-button el-button--primary"
+        v-if="admin && !error && data?.mode === 'native'"
         :to="{ query: { editor: '' } }"
         >{{ t("newTask") }}</RouterLink
       >
-      <strong>{{ t(recent ? "upcoming" : "tasks") }}</strong>
+
       <RouterLink v-if="recent" to="/tasks">{{ t("allTasks") }}</RouterLink>
       <span v-if="data && !error">{{ t(data.mode) }}</span>
       <ElButton
@@ -140,72 +186,115 @@ function next(task: Task) {
     <p v-else-if="error" role="alert">{{ t(failure) }}</p>
     <template v-else-if="data">
       <p v-if="data.partial" role="alert">{{ t("taskPartial") }}</p>
-      <p v-if="!data.partial && !rows?.length">
+      <p v-if="!data.partial && !(recent ? data.upcoming : data.items).length">
         {{ t(recent ? "noUpcoming" : "noTasks") }}
       </p>
-      <table v-if="rows?.length">
+      <table v-if="recent && data.upcoming.length" class="q-table">
         <thead>
           <tr>
             <th>{{ t("taskName") }}</th>
             <th>{{ t("taskOwner") }}</th>
-            <template v-if="!recent"
-              ><th>{{ t("taskActive") }}</th>
-              <th>{{ t("taskBoot") }}</th>
-              <th>{{ t("taskRules") }}</th></template
-            >
             <th>{{ t("taskNext") }}</th>
           </tr>
         </thead>
         <tbody>
-          <tr
-            v-for="item in rows"
-            :data-search-target="item.name"
-            :key="item.name"
-          >
-            <td>
-              <RouterLink
-                v-if="
-                  admin && data.mode === 'native' && item.owner === 'managed'
-                "
-                :to="{ query: { editor: item.name } }"
-                >{{ item.name }}</RouterLink
-              >
-              <template v-else>{{ item.name }}</template>
-              <template v-if="route">
-                <RouterLink
-                  v-if="
-                    admin && data.mode === 'native' && item.owner === 'external'
-                  "
-                  :to="{ query: { import: item.name } }"
-                >
-                  · {{ t("importTask") }}</RouterLink
-                >
-                <RouterLink
-                  v-if="
-                    admin && data.mode === 'native' && item.owner === 'managed'
-                  "
-                  :to="{ query: { control: item.name } }"
-                >
-                  · {{ t("taskControl") }}</RouterLink
-                >
-                ·
-                <RouterLink
-                  :to="{ query: { page: route.query.page, timer: item.name } }"
-                  >{{ t("runHistory") }}</RouterLink
-                ></template
-              >
-            </td>
+          <tr v-for="item in data.upcoming" :key="item.name">
+            <td>{{ item.name }}</td>
             <td>
               {{ label(item.owner) }}
               <div v-if="item.source">
                 {{ item.source }}
-                <strong role="alert" v-if="risk(item.source)">{{
+                <strong v-if="risk(item.source)" role="alert">{{
                   t(risk(item.source))
                 }}</strong>
               </div>
             </td>
-            <template v-if="!recent"
-              ><td>{{ label(item.active) }}</td>
+            <td>{{ next(item) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <ResourceList
+        v-else-if="!recent && data.items.length"
+        v-model:criteria="criteria"
+        :rows="data.items"
+        :page-size="50"
+        :filters="filters"
+        :sorts="sorts"
+        :search-target="(row) => row.name"
+        :search-text="(row) => [row.name, row.source, ...row.rules].join(' ')"
+        :placeholder="copy('timerSearch')"
+        v-slot="{ rows }"
+      >
+        <table class="q-table">
+          <thead>
+            <tr>
+              <th>{{ t("taskName") }}</th>
+              <th>{{ t("taskOwner") }}</th>
+              <th>{{ t("taskNext") }}</th>
+              <th>{{ t("taskActive") }}</th>
+              <th>{{ t("taskBoot") }}</th>
+              <th>{{ t("taskRules") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in rows"
+              :data-search-target="item.name"
+              :key="item.name"
+            >
+              <td>
+                <RouterLink
+                  v-if="
+                    admin && data.mode === 'native' && item.owner === 'managed'
+                  "
+                  :to="{ query: { editor: item.name } }"
+                  >{{ item.name }}</RouterLink
+                >
+                <template v-else>{{ item.name }}</template>
+                <div class="links">
+                  <RouterLink
+                    v-if="
+                      admin &&
+                      data.mode === 'native' &&
+                      item.owner === 'external'
+                    "
+                    :to="{ query: { import: item.name } }"
+                  >
+                    {{ t("importTask") }}</RouterLink
+                  >
+                  <RouterLink
+                    v-if="
+                      admin &&
+                      data.mode === 'native' &&
+                      item.owner === 'managed'
+                    "
+                    :to="{ query: { control: item.name } }"
+                  >
+                    {{ t("taskControl") }}</RouterLink
+                  >
+                  <RouterLink
+                    :to="{
+                      query: {
+                        page:
+                          (criteria.page ?? 1) > 1 ? criteria.page : undefined,
+                        timer: item.name,
+                      },
+                    }"
+                    >{{ t("runHistory") }}</RouterLink
+                  >
+                </div>
+              </td>
+              <td>
+                {{ label(item.owner) }}
+                <div v-if="item.source">
+                  {{ item.source }}
+                  <strong role="alert" v-if="risk(item.source)">{{
+                    t(risk(item.source))
+                  }}</strong>
+                </div>
+              </td>
+              <td>{{ next(item) }}</td>
+              <td>{{ label(item.active) }}</td>
               <td>{{ label(item.boot) }}</td>
               <td>
                 <div v-for="(rule, i) in item.rules" :key="i">{{ rule }}</div>
@@ -214,56 +303,52 @@ function next(task: Task) {
                     ? t("ioFailed")
                     : label(item.schedule)
                 }}</span>
-              </td></template
-            >
-            <td>{{ next(item) }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <div v-if="!recent && pages > 1" class="heading">
-        <RouterLink v-if="page > 1" :to="{ query: { page: page - 1 } }">{{
-          t("taskPrevious")
-        }}</RouterLink>
-        {{ page }} / {{ pages }}
-        <RouterLink v-if="page < pages" :to="{ query: { page: page + 1 } }">{{
-          t("taskMore")
-        }}</RouterLink>
-      </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </ResourceList>
     </template>
   </section>
 </template>
 <style scoped>
-.tasks {
-  margin-block: 16px;
+h1 {
+  font-size: 23px;
+  margin: 0 0 4px;
+}
+.links {
+  display: flex;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  margin-top: 4px;
 }
 .heading {
   display: flex;
+  gap: 12px;
   align-items: center;
-  gap: 16px;
-  margin-block: 10px;
+  flex-wrap: wrap;
+  margin-bottom: var(--q-gap);
 }
-a {
+.heading > :first-child {
+  margin-inline-end: auto;
+}
+a:not(.el-button) {
   color: var(--el-color-primary);
 }
+.el-button {
+  text-decoration: none;
+}
 table {
-  width: 100%;
-  border-collapse: collapse;
   table-layout: fixed;
 }
-th,
-td {
-  text-align: left;
-  padding: 8px;
-  overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-th {
-  color: var(--el-text-color-regular);
-}
 th:first-child {
-  width: 24%;
+  width: 23%;
 }
-th:last-child {
-  width: 21%;
+th:nth-child(2),
+th:nth-child(3) {
+  width: 19%;
+}
+[role="alert"] {
+  color: var(--el-color-danger);
 }
 </style>

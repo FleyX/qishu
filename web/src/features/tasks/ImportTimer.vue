@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { taskMessages } from "./messages";
 import { computed, onMounted, ref } from "vue";
 import { ElButton, ElInput, ElCheckbox } from "element-plus";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -14,6 +15,7 @@ type Item =
 const props = defineProps<{ name: string; items: Item[] }>();
 const { t, te } = useI18n(),
   client = useQueryClient();
+const { t: copy } = useI18n({ messages: taskMessages });
 const report = ref<ApiError["report"]>();
 const plan = ref<Result>(),
   target = ref(""),
@@ -112,9 +114,9 @@ async function submit(commit = false) {
 onMounted(() => submit());
 </script>
 <template>
-  <section>
-    <RouterLink to="/tasks">{{ t("allTasks") }}</RouterLink>
+  <section class="q-panel">
     <h2>{{ t("importTask") }} · {{ name }}</h2>
+    <RouterLink to="/tasks">{{ t("allTasks") }}</RouterLink>
     <template v-if="report">
       <p role="alert">
         {{ t("stage_" + report.stage) }} {{ t("recovery_" + report.recovery) }}
@@ -161,7 +163,8 @@ onMounted(() => submit());
       <ElButton @click="submit()">{{ t("retry") }}</ElButton>
     </template>
     <template v-else-if="plan">
-      <h3>{{ target }}</h3>
+      <h3>{{ name }} → {{ target }}</h3>
+      <p class="risk">{{ copy("handoff", { source: name, target }) }}</p>
       <p>
         {{ plan.draft.calendar }} · {{ plan.zone }} · {{ t("editor_user") }}
         {{ plan.draft.user }}
@@ -171,7 +174,7 @@ onMounted(() => submit());
         AccuracySec=1s · Persistent=no · Type=oneshot · NoNewPrivileges=yes ·
         /bin/sh {{ plan.draft.reference }}
       </p>
-      <pre>{{ plan.draft.script }}</pre>
+      <pre tabindex="0">{{ plan.draft.script }}</pre>
       <p>{{ t("importRisk") }}</p>
       <p>{{ t(reference ? "importLinked" : "importCopy") }}</p>
       <ElCheckbox v-model="reference" @change="password = confirmName = ''">{{
@@ -207,7 +210,7 @@ onMounted(() => submit());
 </template>
 <style scoped>
 section {
-  max-width: 850px;
+  max-width: 710px;
   overflow-wrap: anywhere;
 }
 pre {
@@ -217,7 +220,7 @@ pre {
   background: var(--el-fill-color-light);
   padding: 12px;
 }
-label {
+label:not(.el-checkbox) {
   display: block;
   max-width: 480px;
 }
@@ -226,6 +229,20 @@ div {
 }
 a {
   color: var(--el-color-primary);
+}
+div a {
   margin-inline: 12px;
+}
+.el-checkbox {
+  height: auto;
+  white-space: normal;
+}
+.risk {
+  color: var(--el-color-warning);
+  background: var(--q-attention);
+  padding: 12px;
+}
+[role="alert"] {
+  color: var(--el-color-danger);
 }
 </style>

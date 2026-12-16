@@ -104,7 +104,7 @@ it("paginates read-only timer fields and distinguishes gaps", async () => {
     expect(page.findAll("tbody tr")).toHaveLength(50);
     for (const key of ["task_unknown", "task_na", "ioFailed"])
       expect(page.text()).toContain(i18n.global.t(key));
-    await page.get('a[href*="page=2"]').trigger("click");
+    await page.get(".pager select").setValue("2");
     await flushPromises();
     expect(page.text()).toContain("50.timer");
     expect(page.findAll("tbody tr")).toHaveLength(1);
@@ -576,6 +576,46 @@ it.each([
     expect(page.text()).not.toContain("secret");
     expect(page.text()).not.toContain("synthetic");
     expect(page.text()).not.toContain("OnCalendar=daily");
+  } finally {
+    close();
+  }
+});
+
+it("filters all loaded timers, preserving duplicate warnings and the history deep link", async () => {
+  const { page, router, fetch, reload, response, close } = await setup(false);
+  try {
+    await flushPromises();
+    const imported = {
+      ...row,
+      name: "qishu-copy.timer",
+      owner: "managed",
+      source: row.name,
+      next: NaN,
+    };
+    await reload(
+      response([
+        row,
+        ...Array.from({ length: 50 }, (_, i) => ({
+          ...row,
+          name: i + ".timer",
+        })),
+        imported,
+      ]),
+    );
+    const count = fetch.mock.calls.length;
+    await page.get("input[type=search]").setValue(" DEMO ");
+    await page.get(".conditions select").setValue("managed");
+    const target = page.get("tbody tr");
+    expect(target.attributes("data-search-target")).toBe(imported.name);
+    expect(target.text()).toContain(i18n.global.t("importDuplicate"));
+    expect(target.text()).toContain(i18n.global.t("task_unknown"));
+    expect(fetch.mock.calls.length).toBe(count);
+    expect(router.currentRoute.value.fullPath).toBe("/tasks");
+    expect(target.get("a").attributes("href")).toBe(
+      "/tasks?timer=" + imported.name,
+    );
+    await router.push("/tasks?editor=");
+    expect(page.get("[role=alert]").text()).toBe(i18n.global.t("forbidden"));
   } finally {
     close();
   }

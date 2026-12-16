@@ -106,13 +106,13 @@ async function load(action?: Action) {
 onMounted(() => load());
 </script>
 <template>
-  <section>
+  <section class="q-panel">
+    <h2>{{ t("taskControl") }} · {{ name }}</h2>
     <RouterLink to="/tasks">{{ t("allTasks") }}</RouterLink>
     ·
     <RouterLink :to="{ query: { timer: name } }">{{
       t("runHistory")
     }}</RouterLink>
-    <h2>{{ t("taskControl") }} · {{ name }}</h2>
     <p v-if="busy" role="status">{{ t("fetching") }}</p>
     <p v-if="success" role="status">{{ t(success) }}</p>
     <p v-if="notice" role="alert">{{ t(notice) }}</p>
@@ -199,7 +199,17 @@ onMounted(() => load());
   </section>
 </template>
 <style scoped>
+[role="alert"] {
+  color: var(--el-color-danger);
+}
+label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  max-width: 460px;
+}
 section {
+  max-width: 710px;
   overflow-wrap: anywhere;
 }
 a {
