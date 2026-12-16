@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>栖枢 · 离线演示</title>
+<style>
+*{box-sizing:border-box}
+body{--bg:#f0f4f8;--paper:white;--line:#dce3ea;--ink:#192d44;--sub:#566a80;--accent:#185ec1;--soft:#eaf2ff;--second:#008987;--gap:14px;--pad:18px;--radius:5px;--rail:224px;--bar:58px;--ok:#057053;--warn:#a34e00;--bad:#bb313a;margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,"Segoe UI",Arial,"PingFang SC","Microsoft Yahei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+body.fold{--rail:68px}
+button,input,select{font:inherit;color:inherit;border:0;background:none;padding:0}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:min(var(--radius),14px);padding:6px 9px}
+button:hover:not(:disabled){background:var(--soft);color:var(--accent)}
+button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:3px solid #3576ea;outline-offset:2px;z-index:1}
+h1,h2,h3,p{margin:0}
+h1{font-size:23px;letter-spacing:-.5px}
+h2{font-size:16px;display:flex;align-items:center;gap:9px;min-height:28px}
+small,.muted{color:var(--sub);font-weight:400}
+small{font-size:13px}
+.A small{font-size:12px}
+.ico{width:18px;height:18px;flex-shrink:0;vertical-align:middle}
+.row,.spread,.brand,header,.pageTitle,.strip,.filters,.item{display:flex;align-items:center;gap:12px}
+.spread,.item,.pageTitle{justify-content:space-between}
+.end{margin-left:auto}
+.good{color:var(--ok)}
+.hot{color:var(--warn)}
+.fail{color:var(--bad)}
+.dot:before{content:"";display:inline-block;background:currentColor;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:2px}
+aside{position:fixed;inset:0 auto 0 0;width:var(--rail);display:flex;flex-direction:column;border-right:1px solid var(--line);background:#fafaf9;color:#4f534e}
+.A aside{background:#132338;color:#c6d3e4;border:0}
+.brand{height:var(--bar);padding-left:18px;font-size:20px;color:var(--ink);flex-shrink:0}
+.brand svg{width:34px;background:#183434;border-radius:9px}
+.A .brand svg{background:none;width:40px}
+.A .brand{color:white}
+.brand b+span{font-size:15px;opacity:.75;letter-spacing:.5px}
+nav{overflow:auto;padding:14px 11px;flex:1}
+nav button,.dock button{width:100%;justify-content:flex-start;gap:13px;min-height:38px;padding-left:14px}
+nav .group{font-size:12px;margin-top:11px;opacity:.78}
+.group svg{width:14px;margin-left:auto}
+nav [aria-current]{background:var(--soft);color:var(--accent);font-weight:bold}
+.A aside button:hover{background:#253e59;color:white}
+.A nav [aria-current]{background:#235eb2;color:white}
+.dock{border-top:1px solid #87949940;padding:10px}
+.dock p{font-size:12px;margin:10px 6px}
+.primary{background:var(--accent);color:white;font-weight:600;padding:8px 15px}
+h1[tabindex="-1"]:focus{outline:none}
+.A .login .brand{color:inherit}
+.A .login .brand svg{background:#132338}
+.fold aside span,.fold .group,.fold .brand b,.fold .dock p{display:none}
+.fold aside button{justify-content:center;padding:7px}
+.fold .brand{padding:0;justify-content:center}
+
+header{position:sticky;top:0;margin-left:var(--rail);height:var(--bar);padding:0 22px;background:var(--paper);border-bottom:1px solid var(--line);z-index:4;gap:8px}
+.search{min-width:220px;justify-content:flex-start;background:var(--bg);border:1px solid var(--line);color:var(--sub);margin-right:10px;font-size:13px}
+kbd{font-family:inherit;font-size:12px;margin-left:auto}
+.avatar{display:grid;place-items:center;border-radius:50%;width:30px;height:30px;background:var(--soft);color:var(--accent);font-weight:700}
+.count{background:var(--bad);color:white;border-radius:9px;min-width:17px;font-size:11px}
+main{margin-left:var(--rail);padding:20px 24px 48px;display:grid;gap:var(--gap)}
+.outline,select,input{background:var(--paper);border:1px solid var(--line);border-radius:min(var(--radius),22px);padding:7px 12px}
+.grid{display:grid;gap:var(--gap);grid-template-columns:repeat(2,minmax(0,1fr))}
+.trio{grid-template-columns:repeat(3,minmax(0,1fr))}
+.quad{grid-template-columns:repeat(4,minmax(0,1fr))}
+section{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:var(--pad);min-width:0}
+.A section h2{margin:-12px -18px 12px;padding:4px 16px 9px;border-bottom:1px solid var(--line);font-size:14px}
+.A section h2 svg{color:var(--sub)}
+.item{width:100%;padding:9px 0;border-radius:0}
+.item+.item{border-top:1px solid var(--line)}
+.item span:first-child{text-align:left}
+.alerts .item{justify-content:flex-start}
+.alerts .item b{min-width:105px}
+.alerts .item small{margin-left:auto}
+.A .alerts{display:flex;background:var(--paper);border:1px solid var(--line);border-radius:5px;align-items:center}
+.A .alerts .item{padding:12px 18px;border:0;border-left:1px solid var(--line);flex:1}
+.alerts strong{padding:0 18px;white-space:nowrap}
+.strip{gap:18px;font-size:13px}
+.value{font-size:29px;font-weight:600;line-height:1.3;letter-spacing:-1px}
+.value small{letter-spacing:0;margin-left:4px}
+.meter{height:9px;background:var(--line);margin:13px 0;border-radius:10px;overflow:hidden;display:block}
+.meter i{height:100%;display:block;background:var(--accent)}
+.A .meter{height:14px;border-radius:0;mask:repeating-linear-gradient(90deg,#000 0 calc(2% - 2px),transparent calc(2% - 2px) 2%)}
+.plot{position:relative;margin-top:12px;cursor:crosshair}
+.plot>svg{display:block;width:100%;height:85px;overflow:visible}
+.axis{font-size:12px;color:var(--sub);margin-top:6px}
+.readout{position:absolute;bottom:75%;background:#132338;color:white;padding:7px 10px;font-size:12px;pointer-events:none;border-radius:5px;white-space:nowrap;z-index:2;line-height:1.8}
+.legend{color:var(--accent)}
+.other{color:var(--second)}
+.thermal{margin:14px 0 10px;display:flex;gap:7px}
+.thermal button{flex:1;flex-direction:column;padding:8px 1px;gap:4px;background:var(--bg)}
+.thermal button.hot{background:#fff1da}
+.thermal b{font-size:16px}
+
+.filters{gap:5px}
+.filters button[aria-pressed=true]{background:var(--soft);color:var(--accent);font-weight:700}
+.filters button{padding:7px 14px;border-radius:18px}
+.A .filters button{border-radius:3px}
+.table{background:var(--paper)}
+.line{display:grid;grid-template-columns:1.2fr 1.6fr 1fr 1fr 1fr 1.3fr 1fr 1fr 1fr 24px;gap:9px;align-items:center;padding:17px 15px;border-top:1px solid var(--line);text-align:left;width:100%;border-radius:0}
+.A .table{border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.A .line:first-child{background:var(--bg);border:0}
+.A .line b,.A .line code{font-family:Consolas,monospace}
+.line .meter{margin:0;height:5px;width:42px;mask:none}
+.line .hot i,.hot .meter i{background:#db771c}
+.line small{display:block}
+.line.muted{font-size:13px;padding-block:8px}
+.line.muted button{justify-content:flex-start;padding-left:0}
+.attention{background:#fff8ec}
+.line[aria-pressed=true],.device[aria-pressed=true]{background:var(--soft);box-shadow:inset 3px 0 var(--accent)}
+.line:focus-visible{outline-offset:-3px}
+dialog{background:var(--paper);color:inherit;border:0;padding:24px;box-shadow:0 12px 46px #172a4030;border-radius:var(--radius);width:510px}
+dialog::backdrop{background:#12253842}
+dialog h2{margin-bottom:20px}
+dialog p{margin:14px 0}
+dialog.drawer{height:100%;max-height:none;margin:0 0 0 auto;border-radius:0;width:450px;padding:30px}
+dialog.menu{margin:0;position:fixed;top:var(--bar);left:auto;right:20px;width:max-content;min-width:260px;max-width:540px}
+dialog.menu::backdrop{background:transparent}
+dialog input{width:100%;margin-bottom:14px}
+dialog.review-map .actions{align-items:flex-end}
+body:has(dialog[open]){overflow:hidden}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .14s,color .14s}}
+.readings{align-items:flex-end;justify-content:space-between}
+.readings .value{white-space:nowrap}
+.A .readings{justify-content:flex-start}
+.A dialog .alerts{display:block;border:none}
+.A dialog .alerts .item{border:0}
+.A dialog .alerts .item+.item{border-top:1px solid var(--line)}
+@media(max-width:1380px){
+ .A .readings{gap:8px}
+ .A .readings .value{font-size:25px}
+ .A .readings .value small{margin-left:1px;font-size:11px}
+ .A .readings .dot:before{margin-right:3px}
+}
+@media(max-height:780px){
+ nav{padding-block:5px}
+ nav button{min-height:31px;padding-block:4px}
+ nav .group{margin-top:4px}
+ .dock{padding-block:4px}
+ .dock p{margin:4px 6px}
+}
+body.dark{color-scheme:dark;--bg:#0c1522;--paper:#162437;--ink:#eef5ff;--sub:#adc0d5;--line:#32455c;--accent:#80b7ff;--soft:#223f60;--second:#53d2cb;--warn:#ffbd73;--ok:#65ddbc;--bad:#ff9097}
+.dark .primary,.dark .count{color:#102134}
+.dark .attention,.dark .thermal button.hot{background:#3d2c20}
+main{grid-template-columns:minmax(0,1fr)}
+button{white-space:normal;text-align:left}
+nav button,.dock button{padding:6px 9px;gap:10px}
+nav{scrollbar-width:thin;scrollbar-color:#49607c transparent}
+nav .group{min-height:29px}
+.dock [aria-current]{color:white;background:#235eb2}
+.dock button:last-child{color:#b8dbff}
+header,.row{gap:10px}
+header .search{min-width:174px}
+section,dialog,.record,.row>*{min-width:0;overflow-wrap:anywhere}
+.A .table{overflow:visible}
+.A .line{grid-template-columns:1.1fr 1.45fr 1fr 1fr 1fr 1.4fr 1.25fr .85fr .85fr 20px;padding-inline:12px}
+.line .row{gap:5px}
+.item>span:last-child{text-align:right}
+.A .readings .value{font-size:25px}
+.thermal{gap:4px}.thermal button:first-child{flex:1.65}.thermal small{white-space:nowrap}.count{text-align:center}
+.review-map{width:810px}
+.record{width:100%;display:grid;grid-template-columns:1.5fr 1.25fr 1fr 1fr 24px;gap:16px;padding:15px 18px;align-items:center;border-top:1px solid var(--line);border-radius:0}
+.record:first-child{background:var(--bg);border:0;padding-block:9px}
+.record .ico{color:var(--sub)}
+.notice{background:var(--paper);padding:14px 18px;border-left:3px solid currentColor;line-height:1.7}
+.column{display:grid;gap:14px;align-content:start}
+.config{grid-template-columns:minmax(0,710px) minmax(290px,420px);align-items:start}
+label{display:grid;gap:6px;font-weight:500}
+label input,label select,textarea{width:100%;margin:0;font-weight:400}
+textarea{padding:12px;background:var(--bg);color:inherit;border:1px solid var(--line);resize:vertical;line-height:1.7}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.steps{display:flex;gap:28px;border-bottom:1px solid var(--line)}
+.steps b{padding-block:12px}
+.steps [aria-current]{color:var(--accent);border-bottom:2px solid}
+.danger{background:#ae2532;color:white}
+.blank{padding:76px 18px;text-align:center}
+.blank p{margin:10px 0 24px}
+.login{margin:12vh auto;width:430px;padding:32px}
+.login .brand{color:inherit;padding:0}
+.login .brand svg{background:#132338}
+dialog.menu{max-height:calc(100vh - var(--bar) - 12px)}
+.readout{white-space:normal;width:max-content;max-width:100%}
+@media(min-width:2100px){body:not(.fold){--rail:260px}main{--gap:22px} .plot>svg{height:155px}.record{padding-block:20px}.table,.line{font-size:16px}}
+@media(max-width:1400px){body:not(.fold){--rail:196px} nav button{font-size:13px} .A .readings .value{font-size:21px}.A .line{font-size:13px}.A .alerts .item{padding-inline:12px}}
+
+.listTools{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.listTools input::placeholder{color:var(--sub);opacity:1}
+.blank h3+button{margin-top:14px}
+.listTools label{min-width:128px;font-size:13px;color:var(--sub);gap:4px}
+.listTools .keyword{flex:1 1 225px;max-width:420px}
+.listTools input,.listTools select{height:37px;color:var(--ink);font-size:14px}
+#listed{display:grid;gap:10px}
+.snapTable .record{grid-template-columns:2.4fr .85fr .85fr 1.2fr 20px;padding-block:11px}
+@media(min-width:2100px){.snapTable .record{padding-block:16px}}
+</style>
+<body>
+<div id="app"></div>
+<dialog aria-labelledby="modalTitle"></dialog>
+<script>
+const paths={
+ overview:'M3 3h7v9H3z M14 3h7v5h-7z M3 16h7v5H3z M14 12h7v9h-7z',
+ disks:'M3 13l3-9h12l3 9v6H3z M3 13h18M6 16h1m3 0h1',
+ pool:'M3 6a9 3.5 0 1 0 18 0a9 3.5 0 1 0-18 0v12a9 3.5 0 0 0 18 0V6 M3 12a9 3.5 0 0 0 18 0',
+ folder:'M3 5h7l2 3h9v12H3z',
+ share:'M5 13l11 5M5 11l11-5M16 5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M16 19a3 3 0 1 0 6 0a3 3 0 1 0-6 0M2 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+ shield:'M12 2L3 6v5q0 7 9 11q9-4 9-11V6z M8 12l3 3 5-6',
+ clock:'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M12 6v6l4 2',
+ activity:'M2 12h5l3-9 4 18 3-9h5',
+ settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+ search:'M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0M15 15l6 6',
+ bell:'M4 17q2-2 2-8a6 6 0 0 1 12 0q0 6 2 8zM10 20q2 3 4 0',
+ fold:'M3 4h18v16H3zM9 4v16',
+ next:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',up:'M6 15l6-6 6 6',
+ full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+ close:'M6 6l12 12M6 18L18 6',
+ fail:'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M9 9l6 6M9 15l6-6',
+ hot:'M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0M12 9v8',
+ cpu:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+ ram:'M2 6h20v11H2zM6 10v3m4-3v3m4-3v3m4-3v3M6 17v2m4-2v2m4-2v2m4-2v2',
+ net:'M7 20V4L2 9M7 4l5 5m5-5v16l-5-5m5 5l5-5',
+ star:'M12 2l3 7 7 .5-5.5 5 1.5 7-6-4-6 4 1.5-7-5.5-5L9 9z',
+ users:'M8 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8M1 21v-2q0-5 7-5t7 5v2M16 3q7 4 0 8m1 3q5 1 5 7',
+ server:'M3 4h18v6H3zM3 14h18v6H3zM6 7h1m-1 10h1'
+}
+const icon=id=>`<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="${paths[id]}"/></svg>`
+const button=(id,label='',title='',extra='')=>`<button data-id="${id}" ${title?`title="${title}" aria-label="${title}"`:''} ${extra}>${label||icon(id)}</button>`
+const heading=(id,label,after='')=>`<h2>${icon(id)}${label}${after}</h2>`
+const item=(left,right)=>`<div class="item"><span>${left}</span><span>${right}</span></div>`
+const meter=p=>`<span class="meter"><i style="width:${p}%"></i></span>`
+const app=document.querySelector('#app'), modal=document.querySelector('dialog')
+function getDevices(){return [41,34,36,35,hot?54:38,37,33].map((temp,i)=>({
+ i,temp,name:i?'sd'+'abcdef'[i-1]:'nvme0n1',serial:i?'QS8T-27A'+i:'QS51-NV01',
+ size:i?"8 TB":"512 GB",type:i?"HDD":"NVMe",role:t(i?"数据盘|Data":"系统盘|System"),sample:i===6?"13:45":"14:00",power:t(i===6?"运行时挂起|Suspended":"活动|Active"),status:t(i===4&&hot?"温度偏高|Hot":"正常|Normal")
+}))}
+const logo=`
+<svg font-family="-apple-system-body, ui-sans-serif, -apple-system, system-ui, &quot;Segoe UI&quot;, Helvetica, &quot;Apple Color Emoji&quot;, Arial, sans-serif, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;" font-weight="400" data-d-component="svg" fill="currentColor" style="color:rgb(237, 237, 237)" viewBox="0 0 200 170" width="180px" xmlns="http://www.w3.org/2000/svg"><path d="M38 77 L100 25 L162 77" fill="none" stroke="#D6B77D" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M52 76 V139 H148 V76" fill="none" stroke="#B7DCCB" stroke-width="8" stroke-linejoin="round"/><circle cx="100" cy="92" r="17" fill="#D6B77D"/><circle cx="69" cy="119" r="7" fill="#B7DCCB"/><circle cx="131" cy="119" r="7" fill="#B7DCCB"/><path d="M100 109 L69 119 M100 109 L131 119" stroke="#B7DCCB" stroke-width="4" stroke-linecap="round"/></svg>`
+const load=[15,9,28,31,17,25,9,15,25,13,21,9,14,8,5,6,13,6,8,13,6,5,9,17,76,88,69,45,12,5,4,6,4,5,6,7,19,12,18,29,14,41,27,12,22,14,21,29,24]
+function show(title,content,cls='drawer'){
+ if(!modal.open)origin=document.activeElement
+ modal.className=cls
+ modal.innerHTML=`<h2 id="modalTitle">${title}${button('close','',t("关闭|Close"),'class="end"')}</h2>${content}`
+ if(!modal.open)modal.showModal()
+ else modal.querySelector('button')?.focus()
+ modal.querySelector('input, [autofocus]')?.focus()
+}
+function inspect(plot,i){
+ const box=plot.querySelector('.readout'),value=reading(+plot.dataset.index,i)
+ plot.setAttribute('aria-valuenow',i)
+ plot.setAttribute('aria-valuetext',value)
+ box.textContent=value
+ box.hidden=false
+ box.style.left=Math.max(-10,Math.min(plot.clientWidth-box.offsetWidth+10,plot.clientWidth*i/48-box.offsetWidth/2))+'px'
+ plot.querySelector('.cursor').setAttribute('d',`M${i*10} 0v100`)
+}
+function hide(plot){
+ plot.querySelector('.readout').hidden=true
+ plot.querySelector('.cursor').removeAttribute('d')
+}
+app.onpointermove=e=>{
+ const p=e.target.closest('.plot')
+ if(p)inspect(p,Math.max(0,Math.min(48,Math.round((e.clientX-p.getBoundingClientRect().left)*48/p.clientWidth))))
+}
+app.onpointerout=e=>{
+ const p=e.target.closest('.plot')
+ if(p&&!p.contains(e.relatedTarget))hide(p)
+}
+app.onfocusin=e=>{if(e.target.matches('.plot'))inspect(e.target,+e.target.getAttribute('aria-valuenow'))}
+app.onfocusout=e=>{if(e.target.matches('.plot'))hide(e.target)}
+document.onkeydown=e=>{
+ if(e.ctrlKey&&e.key.toLowerCase()==='k'&&!modal.open&&!app.inert){e.preventDefault();act('search')}
+ if(e.target.matches('.plot')&&['ArrowRight','ArrowLeft'].includes(e.key)){
+ e.preventDefault();inspect(e.target,Math.max(0,Math.min(48,+e.target.getAttribute('aria-valuenow')+(e.key==='ArrowRight'?1:-1))))
+ }
+ if(modal.open&&e.target.id==='query'&&e.key==='Enter')modal.querySelector('#results button')?.click()
+}
+let en=false,dark=false,admin=true,fold=false,origin,page='home',scene=0,order=0,filter=0,selected=-1
+let hot=true,partial=false,metrics,devices,step=0,job=0,outcome=2,read=false,added=[],message=''
+const closed=new Set([2,3,4,5])
+const t=s=>s.split('|')[+en]??s.split('|')[0]
+const btn=(id,s,cls='outline')=>button(id,t(s),'',`class="${cls}"`)
+const role=()=>t(admin?'面板管理员|Administrator':'只读用户|Read-only user')
+const groupNames=['工作台|Workspace','存储|Storage','数据保护|Data protection','文件与共享|Files & sharing','自动化|Automation','系统管理|System','面板|Panel']
+const routes={
+ home:['/','概览|Overview','overview',0],
+ links:['/navigation','应用导航|Applications','star',0],
+ disks:['/disks','物理磁盘|Physical disks','disks',1],
+ pools:['/zfs/pools','存储池|Storage pools','pool',1],
+ datasets:['/zfs/datasets','数据集与卷|Datasets & volumes','folder',1],
+ protection:['/protection','保护总览|Protection overview','shield',2],
+ snapshots:['/zfs/snapshots','快照|Snapshots','clock',2],
+ plans:['/zfs/schedules','快照策略|Snapshot policies','settings',2,true],
+ copy:['/replication','复制计划|Replication','share',2,true],
+ cloud:['/cloud','云同步|Cloud sync','net',2,true],
+ files:['/files','文件管理|File manager','folder',3,true],
+ shares:['/shares','网络共享|Network shares','share',3,true],
+ users:['/linux/users','本地 Linux 账户|Local Linux users','users',3],
+ groups:['/linux/groups','用户组|Linux groups','users',3],
+ tasks:['/tasks','计划任务|Scheduled tasks','clock',4],
+ ops:['/operations','后台操作|Operations','activity',4,true],
+ services:['/services','系统服务|Services','server',5],
+ processes:['/processes','进程|Processes','cpu',5],
+ network:['/network','网络状态|Network','net',5],
+ journal:['/journal','系统日志|System journal','folder',5,true],
+ power:['/power','电源管理|Power','clock',5,true],
+ packages:['/packages','软件包更新|Package updates','pool',5,true],
+ diag:['/diagnostics','环境诊断|Diagnostics','activity',5,true],
+ accounts:['/accounts','面板账户|Panel accounts','users',6,true],
+ audit:['/audit','安全审计|Security audit','shield',6,true],
+ notify:['/notifications','通知中心|Notifications','bell',6],
+ settings:['/settings','面板设置|Panel settings','settings',6,true],
+ password:['/password','修改密码|Change password','users',-1],
+ login:['/ · AuthForm','登录|Sign in','users',-1],
+ history:['/tasks?timer=photos.timer','执行历史|Run history','clock',-1,false,'tasks'],
+ logs:['/tasks?timer=photos.timer&id=run14','执行详情|Run details','clock',-1,true,'tasks'],
+ edit:['/tasks?editor=photos.timer','编辑任务|Edit task','clock',-1,true,'tasks'],
+ create:['/tasks?editor=','新建任务|New task','clock',-1,true,'tasks'],
+ control:['/tasks?control=photos.timer','执行控制|Run controls','clock',-1,true,'tasks'],
+ importTask:['/tasks?import=archive.timer','导入任务|Import timer','clock',-1,true,'tasks'],
+ filtered:['/zfs/snapshots?dataset=tank/photos','按数据集查看快照|Dataset snapshots','clock',-1,false,'snapshots'],
+ wizard:['/files · FILE-001','递归权限修改|Recursive permissions','folder',-1,true,'files'],
+ backup:['/settings · CORE-012','备份与恢复|Backup & recovery','shield',-1,true,'settings']
+}
+const allowed=id=>admin||!routes[id][4]
+const visible=()=>Object.keys(routes).filter(allowed)
+const nameOf=id=>t(routes[id][1])
+const link=(id,cls='outline')=>btn('go-'+id,routes[id][1],cls)
+const scenarios=['异常|Alerts','正常|Healthy','采集不完整|Partial data','加载中|Loading','空数据|Empty','无权限|Access denied','读取失败|Read error']
+const results=['成功|Success','失败|Failure','结果未知|Unknown outcome']
+function shell(){
+ const current=routes[page][5]||page
+ const nav=id=>button('go-'+id,icon(routes[id][2])+`<span>${nameOf(id)}</span>`,nameOf(id),current===id?'aria-current="page"':'')
+ const menu=groupNames.map((title,i)=>{
+  const ids=visible().filter(id=>routes[id][3]===i&&!['notify','settings'].includes(id))
+  if(!ids.length)return ''
+  const open=fold||!closed.has(i)
+  return (i?button('group'+i,t(title)+icon(open?'down':'next'),'',`class="group" aria-expanded="${open}"`):'')+(open?ids.map(nav).join(''):'')
+ }).join('')
+ return `<aside><div class="brand">${logo}<b>栖枢</b><span>Qishu</span></div><nav>${menu}</nav>
+ <div class="dock">${nav('notify')}${admin?nav('settings'):''}${button('review',icon('settings')+'<span>'+t('评审与索引|Review & index')+' · A2</span>',t('评审与索引|Review & index'))}</div></aside>
+ <header>${button('fold','',t('切换导航|Toggle navigation'))}<span class="muted">Qishu-NAS</span>${icon('next')}<b>${allowed(page)&&scene!==5?nameOf(page):'403'}</b><small>· ${t('离线演示|Offline demo')}</small>
+ ${button('search',icon('search')+t('搜索|Search')+'<kbd>Ctrl K</kbd>',t('全局搜索|Global search'),'class="search end"')}
+ ${admin?button('go-ops',icon('activity')+(job?' #048':''),nameOf('ops')):''}
+ ${button('go-notify',icon('bell')+(hot&&admin&&!read?'<span class="count">2</span>':''),nameOf('notify'))}
+ ${button('account','<span class="avatar">Q</span>'+role()+icon('down'))}</header>`
+}
+function options(id,title,list,index){
+ return `<label>${t(title)}<select id="${id}">${list.map((s,i)=>`<option value="${i}" ${index===i?'selected':''}>${t(s)}</option>`).join('')}</select></label>`
+}
+function review(){
+ show(t('专业运维 A · 评审稿 v2|Operations A · Review v2'),`<div class="column">
+ <div class="grid quad">${options('scenario','数据场景|Data scenario',scenarios,scene)}
+ ${options('role','账户|Account',['面板管理员|Administrator','只读用户|Read-only user'],+!admin)}
+ ${options('lang','语言|Language',['简体中文','English'],+en)}
+ ${options('theme','主题|Theme',['浅色|Light','深色|Dark'],+dark)}</div>
+ <div class="actions">${options('outcome','向导提交后|Wizard outcome',results,outcome)}${admin?link('wizard','primary')+btn('add','短表单|Short form')+link('edit'):''}${link('home')}${btn('close','查看当前页|View current page')}</div>
+ <small>${innerWidth} × ${innerHeight} · 1280 × 720 / 1440 × 900 / 3840 × 2160 · ${t('均为合成数据，仅演示交互。切换页面恢复数据场景中的加载或错误。|Synthetic data only. Navigating clears loading and error previews.')}</small>
+ <div>${visible().map(id=>button('go-'+id,`<b>${nameOf(id)}</b><code>${routes[id][0]}</code>`,'','class="item"')).join('')}</div></div>`,'review-map')
+}
+function trends(){metrics=[
+ ['cpu','CPU 使用率|CPU usage','%',100,['使用率|Usage'],[18]],
+ ['ram','内存使用率|Memory usage','%',100,['使用率|Usage'],[45]],
+ ['net','网络吞吐|Throughput','MB/s',250,['接收|RX','发送|TX'],[38,12]],
+ ['disks','磁盘 I/O|Disk I/O','MB/s',320,['读取|Read','写入|Write'],[52,31]]
+].map(([id,title,unit,max,keys,current],m)=>({id,title:t(title),unit,max,keys:keys.map(t),current,series:current.map((v,j)=>load.map((x,i)=>i===48?v:Math.round(m===1?38+x*.37+Math.sin(i)*2:m===0?x*.68+4:x*(m===2?2.4:3.1)*(j?0.35+0.2*Math.cos(i):1))))}))
+}
+function plot(m){
+ const {max,series,title,unit}=metrics[m]
+ const seriesSvg=series.map((data,j)=>{
+ const color=j?'var(--second)':'var(--accent)'
+ const points=data.map((n,i)=>[i*10,100-n/max*100])
+ const d=points.map(([x,y],i)=>i?`L${x} ${y}`:`M${x} ${y}`).join('')
+ return `<path d="${d}L480 100H0Z" fill="${color}" opacity="0.1"/><path d="${d}" fill="none" stroke="${color}" stroke-width="1.7" vector-effect="non-scaling-stroke"/>`
+ }).join('')
+ return `<div class="plot" data-index="${m}" role="slider" tabindex="0" aria-label="${title} · ← →" aria-valuemin="0" aria-valuemax="48" aria-valuenow="48" aria-valuetext="${reading(m,48)}">
+ <svg viewBox="0 0 480 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100H480M0 50H480M0 0H480" stroke="var(--line)" stroke-dasharray="5 4"/>${seriesSvg}<path class="cursor" stroke="var(--sub)" stroke-width="2"/></svg>
+ <div class="readout" hidden></div></div><div class="spread axis"><span>${t("昨日|Yesterday")} 14:00</span><span>02:00</span><span>14:00</span></div>`
+}
+function reading(m,i){
+ const {series,unit,keys}=metrics[m]
+ const half=28+i
+ return `${t(half<48?"昨日|Yesterday":"今日|Today")} ${String(Math.floor(half/2)%24).padStart(2,'0')}:${half%2?'30':'00'}　${series.map((data,j)=>keys[j]+' '+data[i]+' '+unit).join(' · ')}`
+}
+function metric(m){
+ const {title,id,unit,current,keys}=metrics[m]
+ const hint=[t("6 核|6 cores"),'14.4 / 32 GiB','2.5 GbE',t("全部设备|All devices")][m]
+ return `<section>${heading(id,title,`<small class="end">${hint}</small>`)}
+ <div class="row readings">${current.map((v,j)=>`<div class="value">${m>=2?`<small class="dot ${j?'other':'legend'}">${keys[j]}</small> `:''}${v}<small>${unit}</small></div>`).join('')}</div>${plot(m)}</section>`
+}
+const photos=()=>t('相册异地备份|Offsite photo backup')
+const disclaimer=()=>t('仅任务记录，未验证可恢复性|Task records only. Recovery unverified.')
+const notice=(s,cls='legend')=>`<div class="notice ${cls}" role="status">${t(s)}</div>`
+const card=(id,title,body,after='')=>`<section>${heading(id,t(title),after)}${body}</section>`
+const group=(cls,body)=>`<div class="grid ${cls}">${body}</div>`
+function capacity(){
+ return card('pool','存储池 · tank|Pool · tank',`<div class="value">16.8<small>/ 28.0 TiB ${t('已用|used')}</small></div>${meter(60)}<div class="spread">60%<span>${t('可用|Free')} 11.2 TiB</span></div><br><small>RAIDZ2 · 6 × 8 TB ${t('原始容量|raw')}</small>`,`<small class="good dot end">${t('健康|Healthy')}</small>`)
+}
+function overview(){
+ const alert=hot?`<div class="alerts"><strong>${t('2 项待处理|2 issues')}</strong>
+ ${button('failure',icon('fail')+'<b>'+t('异地复制失败|Replication failed')+'</b><span>'+photos()+'</span><small>02:14</small>'+icon('next'),'','class="item fail"')}
+ ${button('disk4',icon('hot')+'<b>'+t('磁盘温度偏高|High disk temperature')+'</b><span>sdd · 54 °C</span><small>14:00</small>'+icon('next'),'','class="item hot"')}</div>`:notice('已采集项目未发现异常 · 14:00|No issues in monitored resources · 14:00','good')
+ const heat=card('hot','磁盘健康|Disk health',`<div class="thermal">${devices.map(d=>button('disk'+d.i,`<small>${d.name}</small><b>${d.temp}°</b>`,d.sample+' · '+d.status,d.i===4&&hot?'class="hot"':'')).join('')}</div>
+ <small>${t('SMART 7 块通过 · sdf 为 13:45 历史读数（°C）|7 SMART passes · sdf sampled earlier at 13:45 (°C)')}</small>`,link('disks','end muted'))
+ const protection=card('shield','数据保护|Data protection',button('failure',photos()+'<span class="end">02:14　'+t(hot?'失败|Failed':'成功|Success')+'</span>'+icon('next'),'',`class="${hot?'fail':'good'} item"`)+
+ item(t('定期快照|Snapshot')+' · tank/photos','14:00　'+t('成功|Success'))+item(t('云同步|Cloud sync')+' · tank/docs','03:30　'+t('成功|Success'))+'<small>'+disclaimer()+'</small>',link('protection','end muted'))
+ return `<div class="strip">${icon('server')}<b>Qishu-NAS</b><span class="dot good">${t('在线|Online')}</span> Debian 13　 Intel Core i5-12500　 ${t('运行 26 天 8 小时|Uptime 26d 8h')}　 SMB / NFS ${t('在线|Online')}</div>`+alert+
+ `<div class="spread"><b>${t('资源趋势|Resource trends')}　<small>${t('过去 24 小时 · 每 30 分钟|Last 24 hours · 30 min intervals')}</small></b><small>${t('02:00 夜间备份　/　08:00 起日常访问|02:00 Nightly backup　/　08:00 Daily activity')}</small></div>`+
+ group('quad',capacity()+metric(0)+metric(1)+metric(2))+
+ group('trio',(partial?card('disks','磁盘 I/O|Disk I/O',notice('采集失败 · 速率未知，请检查采集器|Collection failed. Rate unknown. Check collector.','hot')):metric(3))+heat+protection)+
+ group(admin?'trio':'',card('clock','近期任务|Upcoming tasks',item(t('定期快照|Snapshot'),'15:00')+item(photos(),t('明日|Tomorrow')+' 02:00')+item(t('云同步|Cloud sync'),t('明日|Tomorrow')+' 03:00'),link('tasks','end muted'))+
+ (admin?card('activity','后台操作|Operations',job?jobStatus():item(t('执行中|Running'),'0'),link('ops','end muted')):'')+
+ card('star','个人收藏|Favorites',item(t('相册|Photos'),'Photos')+item(t('影音库|Media library'),'Media'),link('links','end muted')))
+}
+function disks(){
+ return `<div class="spread"><span>${t('1 块系统盘 · 6 块数据盘|1 system drive · 6 data drives')}　<small>tank / RAIDZ2 · ${t('原始 48 TB · 可用 11.2 TiB|48 TB raw · 11.2 TiB free')}</small></span>${hot?btn('disk4','sdd 温度偏高 · 54 °C|sdd hot · 54 °C','hot'):''}</div>`+tools()+'<div id="listed">'+diskResults()+'</div>'
+}
+function diskResults(){
+ const list=devices.filter(d=>(!filter||filter===(hot&&d.i===4?1:2))&&matches([d.name,d.type,admin?d.serial:""])&&(!criteria.role||criteria.role===(d.i?"data":"system")))
+ if(order)list.sort((a,b)=>order===1?b.temp-a.temp:a.temp-b.temp)
+ const controls=`<div class="filters">${['全部|All','温度偏高|Hot','正常|Normal'].map((s,i)=>button('filter'+i,t(s)+' '+[7,+hot,7-hot][i],'',`aria-pressed="${filter===i}"`)).join('')}
+ <small class="end">${list.length} / 7</small>${btn('sort',['温度排序|Sort by temperature','温度从高到低 ↓|Temperature ↓','温度从低到高 ↑|Temperature ↑'][order])}</div>`
+ const head=['设备|Device',admin?'序列号|Serial':'类型|Type','用途|Role','原始容量|Raw size','健康|Health','温度|Temperature','运行时电源|Runtime power','SMART','采样|Sample','']
+ return controls+
+ `<div class="table"><div class="line muted">${head.map((h,i)=>i===5?button('sort',t(h)+icon(['net','down','up'][order])):'<span>'+t(h)+'</span>').join('')}</div>`+
+ list.map(d=>{
+ const warn=hot&&d.i===4
+ return button('disk'+d.i,`<b>${d.name}</b><code>${admin?d.serial:d.type}</code><span>${d.role}</span><span>${d.size}</span><span class="dot ${warn?'hot':'good'}">${d.status}</span><span class="row ${warn?'hot':''}">${d.temp} °C${meter(d.temp/65*100)}</span><span>${d.power}</span><span>${t('通过|Pass')}</span><span>${d.sample}</span>${icon('next')}`,'',`class="line ${warn?'attention':''}" aria-pressed="${selected===d.i}"`)
+ }).join('')+(list.length?'':noMatch())+'</div><small>'+t('sdf 为历史读数，运行时挂起不能确认磁盘休眠。查看详情不会唤醒磁盘。|sdf shows a historical sample. Runtime suspension does not confirm standby. Viewing details will not wake a disk.')+'</small>'
+}
+function detail(i){
+ selected=i
+ app.querySelectorAll('.line[data-id]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.id==='disk'+i))
+ const d=devices[i],warn=i===4&&hot
+ show(nameOf('disks')+' · '+d.name,`<p class="${warn?'hot':'good'}">${d.status}　${d.temp} °C</p>`+
+ item(t('设备|Device'),'/dev/'+d.name)+(admin?item(t('序列号|Serial'),d.serial)+item(t('稳定标识|Stable ID'),(i?'ata-Qishu_HDD_':'nvme-Qishu_SSD_')+d.serial):'')+item(d.role,i?'tank / RAIDZ2':'Debian 13')+
+ item(t('类型 / 原始容量|Type / raw size'),d.type+' · '+d.size)+item(t('运行时电源|Runtime power'),d.power)+item(t('盘片休眠|Standby'),i?t('未核实|Unverified'):'N/A')+
+ item('SMART',t('通过|Pass'))+item(t('健康与温度采样|Sample time'),'2026-12-16 '+d.sample)+
+ (warn?notice('高于 50 °C 提醒阈值。请核对散热与风道。|Above 50 °C. Check ventilation and cooling.','hot'):'')+
+ '<p>'+t('仅显示合成记录，未发起检测或唤醒。|Synthetic records. No probe or wake request.')+'</p>'+ (page!=='disks'?btn('locate','在物理磁盘页查看|Locate in physical disks','primary'):''))
+}
+// 用同一组字段绘制清单与详情，避免状态样例在两处漂移。
+function models(){
+ const result=hot?'失败|Failed':'成功|Success'
+ const guard='成功记录不能证明可恢复性。|Successful runs do not prove recoverability.'
+ const snap=['快照|Snapshot','占用|Used','归属|Origin','创建时间|Created']
+ const task=['photos.timer','栖枢|Managed','15:00','启用|Enabled']
+ return {
+ links:[['应用|Application','分组|Group','访问方式|Access','收藏|Favorite'],[['Photos','媒体|Media','内网|LAN','★'],['Media','媒体|Media','内网|LAN','★']],'手动链接 · 演示不访问外部地址。|Manual links. External navigation is disabled.'],
+ pools:[['池 / 状态|Pool / health','布局|Topology','已用|Used','可用|Free'],[['tank · ONLINE','RAIDZ2 · 6 × 8 TB','16.8 TiB','11.2 TiB']],'Scrub · 12-13 03:10 完成，0 错误。|Scrub completed 12-13 03:10 with zero errors.'],
+ datasets:[['数据集树|Dataset tree','类型|Type','压缩 / 来源|Compression / source','容量|Size'],[['tank','ZFS','lz4 · local','16.8 TiB'],['↳ tank/photos','ZFS','lz4 · inherited','12 TiB'],['↳ tank/docs','ZFS','lz4 · inherited','4.6 TiB'],['↳ tank/cache','ZVOL','off · local','32 GiB']],'属性继承自父级，卷容量独立核对。|Check inherited properties and volume size separately.'],
+ protection:[['保护对象|Scope','方法|Method','最近成功|Last success','最近结果|Last result'],[['tank/photos','复制|Replication',hot?'12-15 02:26':'12-16 02:14',result],['tank/photos','快照|Snapshot','12-16 14:00','成功|Success'],['tank/docs','云同步|Cloud sync','12-16 03:30','成功|Success']],guard],
+ snapshots:[snap,snapshotRows,'仅筛选已读取的快照，不唤醒磁盘。成功记录不能证明可恢复性。|Filters cover loaded snapshots only. No disk wake-up. Successful runs do not prove recoverability.'],
+ plans:[['范围|Scope','周期|Interval','保留|Retention','下次执行|Next run'],[['tank/photos','每小时|Hourly','48 h','15:00'],['tank/photos','每日|Daily','180 d','12-17 01:30'],['tank/docs','每日|Daily','180 d','12-17 02:30'],['tank','每周|Weekly','26 w','12-20 04:00']],'仅清理本策略持有的快照。|Only snapshots owned by this policy are eligible for pruning.'],
+ copy:[['计划|Plan','源|Source','SSH','结果|Result'],[[photos(),'tank/photos','vault/photos',result]],'系统独立保管凭据。中断后核对续传状态。|Credentials are held separately by the host. Check resume state after interruption.'],
+ cloud:[['连接|Remote','方向|Direction','模式|Mode','最近成功|Last success'],[['docs-archive','tank/docs → WebDAV','Copy','03:30']],'Sync 可能删除目标独有文件。系统独立保管凭据。|Sync may delete destination-only files. The host stores credentials separately.'],
+ files:[['授权目录 /srv/photos|Authorized root /srv/photos','所有者|Owner','权限|Mode','大小|Size'],[['2026/','media','0755','—'],['index.txt','media','0644','24 KiB']],'符号链接不可越界，存在 ACL 时保留并只读。|Stay within the authorized root. Existing ACLs are preserved in read-only mode.'],
+ shares:[['受管共享|Managed share','路径|Path','访问|Access','生效状态|Effective'],[['SMB · Photos','/srv/photos','@family · rw','在线|Online'],['NFS · Docs','/srv/docs','192.0.2.0/24 · ro','在线|Online']],'外部配置只读。冲突时停止写入并核对版本，移除共享保留目录。|External definitions are read-only. Resolve conflicts before writing. Removing a share keeps its data.'],
+ users:[['本地 Linux 账户|Linux user','UID','主组|Primary group','附加组|Other groups'],[['media','1050','media','family'],['reader','1051','reader','family']],'自动分配跳过已删除账户的保留编号。|Automatic allocation skips retired IDs.'],
+ groups:[['用户组|Group','GID','主组成员|Primary members','附加成员|Additional members'],[['family','1100','—','media, reader'],['media','1050','media','—']],'复用 GID 可能授予旧文件访问权。|Reusing a GID may grant access to old files.'],
+ tasks:[['定时器|Timer','归属|Owner','下次执行|Next run','调度|Schedule'],[task,['archive.timer','外部|External','17:30','启用|Enabled']],'systemd · 面板停用后独立运行。|systemd schedules run independently of the panel.'],
+ control:[['定时器|Timer','归属|Owner','下次执行|Next run','调度|Schedule'],[task],'停用调度不会停止本次执行。删除任务前核对脚本与依赖。|Disabling a schedule leaves the current run intact. Verify scripts and dependencies before deletion.'],
+ history:[[admin?'执行编号|Run ID':'结果|Result','开始|Started','耗时|Elapsed','退出码|Exit code'],[[admin?'run14':'成功|Success','14:00','8 s','0'],[admin?'run13':'成功|Success','13:00','7 s','0']],'photos.timer · 记录缺失不代表未执行。|photos.timer · Missing records do not rule out execution.'],
+ logs:[['执行编号|Run ID','时间|Time','阶段|Stage','脱敏输出|Redacted output'],[['run14','14:00:00','启动|Start','[REDACTED]'],['run14','14:00:08','结束|Finish','exit 0']],'photos.timer · journald'],
+ importTask:[['原定时器|Original timer','新任务|New task','调度切换|Handoff','原文件|Unit files'],[['archive.timer','archive-copy','停用原调度|Disable original','保留|Keep']],'独立新建，原定时器被重新启用可能导致重复执行。|Import as a separate task. Re-enabling the original can duplicate runs.'],
+ services:[['服务|Unit','运行|Active','子状态|Substate','开机|Boot'],[['smbd.service','active','running','enabled'],['nfs-server.service','active','exited','enabled']],'systemd · 14:00'],
+ processes:!admin?[['资源摘要|Summary','CPU','RSS','采样|Sample'],[['01','2.8%','246 MiB','14:00'],['02','1.3%','86 MiB','14:00']],'14:00 · CPU ↓']:[['PID','CPU','RSS','状态|State'],[['1482','2.8%','246 MiB','S'],['1164','1.3%','86 MiB','R']],'14:00 · CPU ↓'],
+ network:[['接口|Interface','链路|Link','接收|Received','发送|Sent'],[['enp2s0','2.5 GbE','38 MB/s','12 MB/s'],['lo','UP','0 MB/s','0 MB/s']],'IPv4 · 192.0.2.10/24　→　192.0.2.1'],
+ journal:[['单元|Unit','优先级|Priority','时间|Time','原文|Original message'],[['smbd.service','info','13:56','session closed'],['nfs-server.service','info','13:22','started'],['smbd.service','notice','2026-12-12 09:10','reload complete'],['nfs-server.service','info','2026-11-29 16:50','stopped']],'原文及筛选导出可能包含凭据，下载后无法撤回。|Journal text and filtered exports can expose credentials. Downloads cannot be revoked.'],
+ power:[['预约来源|Scheduled by','动作|Action','时间|Time','权限|Access'],[['logind · external','重启|Restart','12-20 05:00','只读|Read-only']],'外部计划占用预约名额，只能在原工具取消。|This external reservation blocks new schedules. Cancel in the originating tool.'],
+ packages:[['软件包|Package','已安装|Installed','目标|Target','动作|Change'],[['demo-lib','1.0','1.1','升级|Upgrade']],'预览可能过期，执行前复核版本、服务中断风险及当前密码。|Recheck versions, service disruption and current password before applying.'],
+ diag:[['检测项|Check','来源|Source','状态|Status','管理范围|Scope'],[['SMART','smartctl','可用|Available','磁盘|Disks'],['OpenZFS','zpool','可用|Available','存储池|Pools']],'Debian 13 · native · Helper online'],
+ accounts:[['面板账户|Account','角色|Role','状态|Status','会话|Sessions'],[['owner','面板管理员|Administrator','启用|Enabled','1'],['viewer','只读用户|Read-only user','启用|Enabled','0'],...added.map(user=>[user,'只读用户|Read-only user','启用|Enabled','0'])],'至少保留一名可登录的面板管理员。角色变化会撤销会话。|Keep one active administrator. Role changes revoke sessions.'],
+ audit:[['动作|Action','操作者|Actor','时间|Time','结果|Result'],[['login','owner','13:54','成功|Success'],['policy_preview','owner','2026-12-12 12:22','成功|Success']],'仅保留脱敏元数据。|Redacted metadata only.'],
+ notify:[['本人通知|Inbox','时间|Time','级别|Severity','状态|Status'],hot&&admin?[[photos(),'02:14','失败|Failed',read?'已读|Read':'未读|Unread'],['sdd · 54 °C','14:00','提醒|Warning',read?'已读|Read':'未读|Unread']]:[],'标记已读不会解除告警。|Reading a notification does not resolve the alert.'],
+ ops:[['操作|Operation','目标|Target','进度|Progress','结果|Result'],[...(job?[['#048','/srv/photos/2026',job===1?'42%':job===2?'100%':'—',jobLabel()]]:[]),['#047','demo-lib','100%','成功|Success']],'断线后先核对实际状态，勿重复提交。|Verify actual state after disconnection before any new request.']
+ }
+}
+function extras(){
+ const list={
+ pools:['datasets'],datasets:['snapshots'],protection:['copy','cloud','plans'],snapshots:['plans'],plans:['snapshots'],copy:['protection'],cloud:['protection'],files:['wizard','shares'],shares:['users','groups'],users:['groups'],groups:['users'],tasks:['create','edit','importTask','control','history'],history:['logs','tasks'],logs:['history'],control:['tasks'],importTask:['tasks'],ops:['audit'],diag:['packages'],packages:['diag'],accounts:['audit'],audit:['accounts'],settings:['backup'],backup:['settings']
+ }[page]||[]
+ const local={home:btn('info','主机与采样|Host & sampling'),accounts:btn('add','新建只读用户|Add read-only user','primary'),notify:admin&&hot&&!read?btn('mark','全部标为已读|Mark all read'):'',journal:btn('export','导出预览|Preview export')}
+ return (local[page]||'')+list.filter(allowed).map((id,i)=>link(id,i===0&&!local[page]?'primary':'outline')).join('')
+}
+function blank(i){
+ return `<section class="blank"><h3>${t(scenarios[i])}</h3><p>${t(['','','','正在读取，暂无法判断状态。|Reading data. Status pending.','没有可显示的记录。|No records to display.','当前角色无法查看，请联系面板管理员。|Contact your panel administrator for access.','采集器连接超时，请检查服务后重新读取。|Collector timed out. Check the service before retrying.'][i])}</p>${i===5?link('home'):btn('retry','重新读取|Reload')}</section>`
+}
+function contextPanels(){
+ switch(page){
+ case 'pools':
+  return group('',capacity()+card('disks','数据 VDEV · raidz2-0|Data VDEV · raidz2-0',item('sda · sdb · sdc','ONLINE')+item('sdd · sde · sdf','ONLINE')+item('READ / WRITE / CKSUM','0 / 0 / 0')))
+ case 'files':
+  return group('',card('clock','回收站与历史版本|Trash and file history',item(t('回收站|Trash'),'2 · 108 MiB')+item(t('历史版本|File history'),'4 · 96 KiB')+notice('恢复时核对原路径，遇到同名项停止。|Verify original paths. Stop on name conflicts.'))+
+   card('folder','局域网传输|Local transfer',item('index.txt · 24 KiB',t('已核实|Verified'))+item(t('同名策略|Name collision'),t('跳过|Skip'))+notice('上传覆盖需单独确认，传输完成后仍需核验。|Confirm overwrites separately. Verify after transfer.')))
+ case 'shares':
+  return group('',card('folder','共享历史版本 · SMB|Previous versions · SMB',item('Photos','Shadow Copy')+item(t('快照来源|Snapshot source'),'tank/photos'))+
+   card('clock','共享配置历史|Share configuration history',item('r17 · 12-15',t('当前生效|Effective'))+item('r16 · 12-13',t('恢复前需重新验证|Revalidate before restoring'))))
+ case 'notify':
+  if(!admin)return ''
+  return group('',card('bell','告警与渠道路由|Alert routing',item(t('温度持续 5 分钟|Temperature for 5 min'),'≥ 50 °C')+item(t('严重告警|Critical alerts'),'SMTP · Webhook')+item(t('重复抑制|Deduplication'),'30 min'))+
+   card('clock','发送记录|Delivery history',hot?item('14:00 · SMTP',t('已送达|Delivered'))+item('02:14 · Webhook','HTTP 204'):item(t('本日|Today'),'0')))
+ case 'copy':
+  return card('shield','上次传输|Last transfer',item('tank/photos → vault/photos','02:00 — 02:14')+notice(hot?'连接超时。保留现场，核对接收令牌与两端快照后决定是否续传。|Timeout. Preserve state and verify the receive token and both snapshots before resuming.':'已核实任务结果，尚未验证恢复。|Task result verified. Recovery untested.',hot?'fail':'good'))
+ case 'control':
+  return group('',card('clock','调度状态|Schedule',item('photos.timer','active')+item(t('下次执行|Next run'),'15:00'))+card('activity','本次执行|Current run',item('photos.service','inactive')+item(t('停止本次执行|Stop this run'),t('无运行实例|No active instance'))))
+ case 'importTask':
+  return card('clock','切换预览|Handoff preview',item('01 · archive-copy',t('新建独立服务和定时器|Create an independent service and timer'))+item('02 · archive.timer',t('停用原调度并核对结果|Disable the original schedule and verify'))+item('03 · 17:30',t('核对下次执行时间|Verify next run')))
+ case 'network':
+  return group('',metric(2)+card('net','默认路由|Default route',item('IPv4','192.0.2.10/24')+item(t('网关|Gateway'),'192.0.2.1')+item(t('接口|Interface'),'enp2s0')))
+ default:return ''
+ }
+}
+// 用固定的演示时钟计算日历日期，避免评审机器的时区改变结果。
+const demoDay=n=>new Date(Date.UTC(2026,11,16-n)).toISOString().slice(0,10)
+const snapshotRows=[]
+// 归属由合成记录明确给出，不能根据快照名称或周期推测。
+const origins={qishu:'栖枢创建|Qishu',external:'外部创建|External',unknown:'归属未知|Unknown'}
+function addSnapshot(dataset,kind,day,time,used,owner){
+ const stamp=day+' '+time
+ snapshotRows.push([dataset+'@'+kind+'-'+stamp.replace(/[-:]/g,'').replace(' ','-'),used+' MiB',origins[owner],stamp])
+}
+for(let i=0;i<48;i++)addSnapshot('tank/photos','hourly',demoDay(Math.floor((9+i)/24)),String((62-i)%24).padStart(2,'0')+':00',[320,412][i]??(48+i*73%490),'qishu')
+for(let i=0;i<180;i++){
+ addSnapshot('tank/photos','daily',demoDay(i),'01:30',280+i*97%750,'qishu')
+ addSnapshot('tank/docs','daily',demoDay(i),'02:30',36+i*17%140,'qishu')
+ if(i%15===0)addSnapshot('tank/docs','manual',demoDay(i),'11:25',12+i%83,['external','unknown','qishu'][i/15%3])
+ if(i%7===3)addSnapshot('tank','weekly',demoDay(i),'04:00',6+i%31,'qishu')
+}
+const isSnapshots=()=>page==='snapshots'
+const times={journal:2,logs:1,history:1,audit:2,notify:1,protection:2,cloud:3}
+const facets={links:[1,2],pools:[1],datasets:[1,2],protection:[1,3],plans:[1],copy:[3],cloud:[2],files:[2],shares:[2,3],users:[2],groups:[2],tasks:[1,3],history:[3],logs:[2],services:[2,3],processes:[3],network:[1],journal:[0,1],power:[1],packages:[3],diag:[2,3],accounts:[1,2],audit:[1,3],notify:[2,3],ops:[3]}
+let criteria={},matched=0
+const escapeInput=s=>String(s??'').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const matches=values=>values.join(' ').toLowerCase().includes((criteria.q||'').trim().toLowerCase())
+const datasetOf=row=>row[0].split('@')[0]
+const datasetNames=['tank','tank/photos','tank/docs','tank/cache']
+const pageSize=20
+function choice(key,label,items){
+ return `<label>${t(label)}<select data-key="${key}">${items.map(([v,s])=>`<option value="${escapeInput(v)}" ${v===(criteria[key]||'')?'selected':''}>${t(s)}</option>`).join('')}</select></label>`
+}
+function tools(head,rows){
+ const snap=isSnapshots(),disk=page==='disks'
+ const placeholder=snap?'快照名称，如 hourly|Snapshot name, e.g. hourly':disk?admin?'设备、类型或序列号|Device, type or serial':'设备或类型|Device or type':page==='files'?'仅筛选已列出的条目|Filter listed entries only':'搜索当前列表|Search this list'
+ let html=`<label class="keyword">${t(snap?'快照名称|Snapshot name':'关键词|Keyword')}<input type="search" autocomplete="off" data-key="q" placeholder="${t(placeholder)}" value="${escapeInput(criteria.q)}"></label>`
+ if(snap)html+=choice('dataset','数据集|Dataset',[['','全部数据集|All datasets'],...datasetNames.map(s=>[s,s]),...(criteria.dataset&&!datasetNames.includes(criteria.dataset)?[[criteria.dataset,escapeInput(criteria.dataset.replaceAll('|','｜'))]]:[])])
+ if(snap||page in times){
+ html+=choice('range',snap?'创建时间|Created':'时间范围|Time range',[['','全部时间|All time'],['today','今天|Today'],['7','近 7 天|Last 7 days'],['30','近 30 天|Last 30 days'],['custom','自定义|Custom']])
+ if(criteria.range==='custom')for(const key of ['from','to'])html+=`<label>${t(key==='from'?'起始日期|From':'截止日期（含）|Through')}<input type="date" data-key="${key}" value="${escapeInput(criteria[key])}"></label>`
+ }
+ if(snap)html+=choice('origin','归属|Origin',[['','全部归属|All origins'],...Object.entries(origins)])+choice('sort','排序|Sort by',[['','最新优先|Newest first'],['asc','最早优先|Oldest first'],['name','名称 A → Z|Name A → Z'],['used','占用从高到低|Largest first']])
+ else if(disk)html+=choice('role','用途|Role',[['','全部|All'],['system','系统盘|System'],['data','数据盘|Data']])
+ else{
+ if(page==='files')html+=choice('kind','类型|Type',[['','全部|All'],['directory','目录|Directory'],['file','文件|File']])
+ if(page==='shares')html+=choice('protocol','协议|Protocol',[['','全部|All'],['SMB','SMB'],['NFS','NFS']])
+ for(const j of facets[page]||[])html+=choice('col'+j,head[j],[['','全部|All'],...[...new Set(rows.map(r=>r[j]))].map(v=>[v,v])])
+ }
+ return '<div class="listTools">'+html+btn('reset','重置|Reset')+'</div>'
+}
+function matchDate(value){
+ if(!criteria.range)return true
+ const day=value.length>=16?value.slice(0,10):value.includes(' ')?'2026-'+value.split(' ')[0]:demoDay(0)
+ if(criteria.range==='custom')return (!criteria.from||day>=criteria.from)&&(!criteria.to||day<=criteria.to)
+ return day>=demoDay((Number(criteria.range)||1)-1)&&day<=demoDay(0)
+}
+function noMatch(){
+ return '<section class="blank"><h3>'+t('当前记录中没有匹配项|No matches in the available records')+'</h3>'+btn('reset','清除筛选|Clear filters')+'</section>'
+}
+function listResults(head,rows){
+ const snap=isSnapshots()
+ if(criteria.range==='custom'&&criteria.from&&criteria.to&&criteria.from>criteria.to){
+ matched=0
+ return notice('截止日期不能早于起始日期。|End date must be on or after start date.','fail')
+ }
+ // 过滤和排序使用原清单的索引，详情及后续操作始终指向选中的资源。
+ const ids=rows.map((_,i)=>i).filter(i=>{
+ const r=rows[i]
+ if(!matches(snap?[r[0]]:r.map(t)))return false
+ if(snap)return (!criteria.dataset||datasetOf(r)===criteria.dataset)&&(!criteria.origin||origins[criteria.origin]===r[2])&&matchDate(r[3])
+ if(criteria.kind&&criteria.kind!==(r[0].endsWith('/')?'directory':'file'))return false
+ return (!criteria.protocol||r[0].startsWith(criteria.protocol))&&(!(page in times)||matchDate(r[times[page]]))&&r.every((v,j)=>!criteria['col'+j]||criteria['col'+j]===v)
+ })
+ if(snap)ids.sort((i,j)=>{
+ const a=rows[i],b=rows[j]
+ if(criteria.sort==='used')return parseInt(b[1])-parseInt(a[1])
+ if(criteria.sort==='name')return a[0].localeCompare(b[0])
+ return a[3].localeCompare(b[3])*(criteria.sort==='asc'?1:-1)
+ })
+ matched=ids.length
+ const pages=Math.ceil(matched/pageSize),current=Math.min(pages,Math.max(1,parseInt(criteria.page)||1)),start=(current-1)*pageSize
+ const pager=pages>1?`<div class="row">${button('previousPage',t('上一页|Previous'),'','class="outline" '+(current===1?'disabled':''))}<select data-key="page" aria-label="${t('页码|Page')}">${Array.from({length:pages},(_,i)=>`<option value="${i+1}" ${current===i+1?'selected':''}>${i+1} / ${pages}</option>`).join('')}</select>${button('nextPage',t('下一页|Next'),'','class="outline" '+(current===pages?'disabled':''))}</div>`:''
+ const summary=`<div class="spread"><span role="status">${t('匹配|Matched')} <b>${matched}</b> / ${rows.length} ${pages>1?'　·　'+(start+1)+'–'+Math.min(matched,start+pageSize):''}</span>${pager}</div>`
+ if(!matched)return summary+noMatch()
+ return summary+`<div class="table ${snap?'snapTable':''}"><div class="record muted">${head.map(s=>'<span>'+t(s)+'</span>').join('')}</div>${ids.slice(start,start+pageSize).map(i=>button('row'+i,rows[i].map((s,j)=>`<span class="${j===0?'legend':s==='失败|Failed'?'fail':''}">${t(s)}</span>`).join('')+icon('next'),'','class="record"')).join('')}</div>`
+}
+function table(){
+ const [head,rows,hint]=models()[page]
+ return notice(hint)+(page==='ops'&&job?jobStatus():'')+
+ (rows.length?tools(head,rows)+'<div id="listed">'+listResults(head,rows)+'</div>':blank(4))+contextPanels()
+}
+function rowDetail(i){
+ const [head,rows,hint]=models()[page]
+ const row=rows[i]
+ if(!i&&['protection','copy','notify'].includes(page))return act('failure')
+ if(page==='notify')return detail(4)
+ const extra={
+ snapshots:item(t('所属数据集|Dataset'),datasetOf(row))+item(t('时区|Time zone'),'UTC+8'),
+ pools:item('raidz2-0','sda · sdb · sdc · sdd · sde · sdf')+item('READ / WRITE / CKSUM','0 / 0 / 0')+(admin?item('ARC','6.2 GiB'):''),
+ services:admin?item('After','network.target')+item('Restart',t('需预览|Preview required')):'',
+ processes:admin?item('UID','1050')+item('Process',i?'media-index':'smbd'):'',
+ network:admin&&!i?item('TCP','445 · 2049'):'',
+ users:admin?item('Samba',t('独立密码 · 已启用|Separate password · enabled')):'',
+ tasks:i?admin?link('importTask'):'' :link('history'),
+ history:admin&&!i?link('logs'):'',
+ files:!i?link('wizard'):'',
+ ops:!i&&job?jobStatus():'',
+ shares:item(t('配置版本|Revision'),'r17 · '+t('已核实|Verified')),
+ datasets:btn('dataset'+i,'查看快照|View snapshots','primary')
+ }
+ show(nameOf(page),head.map((s,j)=>item(t(s),t(row[j]))).join('')+'<p class="muted">'+t(hint)+'</p>'+(extra[page]||''))
+}
+const field=(s,value,attrs='')=>`<label>${t(s)}<input value="${value}" ${attrs}></label>`
+const demoPass=s=>field(s,'••••••••','readonly')
+function config(){
+ const settings=page==='settings'
+ const editor=!settings&&page!=='backup'
+ if(page==='backup')return group('config',card('shield','加密面板备份|Encrypted panel backup',item(t('备份公钥|Backup public key'),'demo-2026 · '+t('已验证|Verified'))+item(t('定时备份|Schedule'),'04:00 · 7 d')+item(t('最近生成|Last generated'),'12-16 04:00')+notice('恢复私钥由管理员离线保管，丢失后无法解密。脱敏配置导出仅供检查和迁移。|Store the recovery key offline. Loss prevents decryption. Redacted exports are for inspection and migration only.'))+
+ card('server','仅本机停服恢复|Offline local recovery','<p>'+t('保留旧状态，撤销会话并重新核对系统资源。另行备份任务、共享配置、用户数据及保护凭据。|Keep previous state, revoke sessions and reconcile resources. Back up tasks, shares, data and protection credentials separately.')+'</p>'))
+ const form=settings?field('会话空闲期限（分钟）|Idle session timeout (minutes)','30','type="number" min="1" required')+field('登录失败次数限制|Failed login limit','5','type="number" min="1" required'):
+ field('任务标识|Task identity',page==='edit'?'photos.timer':'daily-index','readonly')+options('runAs','运行账户|Run as',['media · UID 1050','reader · UID 1051'],0)+field('每日执行|Daily at','15:00','type="time" required')+field('超时（秒）|Timeout (seconds)','300','type="number" min="1" required')+
+ `<label>${t('脚本草稿 · 不执行|Script draft · never executed')}<textarea required rows="5" spellcheck="false"># demo
+printf "index"</textarea></label>`
+ return group('config',card(settings?'settings':'clock',settings?'登录策略 · r17|Sign-in policy · r17':'systemd · '+t('任务配置|Task configuration'),`<div class="column">${form}<div class="actions">${btn('preview','核对草稿|Review draft','primary')}${editor?link('tasks'):btn('reset','重置|Reset')}</div></div>`)+
+ card('shield',settings?'访问配置|Access configuration':'执行边界|Execution boundaries',settings?item('HTTPS','7380')+item(t('可信代理|Trusted proxies'),'—')+notice('修改后 120 秒内经新路径确认，超时恢复旧配置。恢复失败需本机修复。|Confirm via the new route within 120 seconds. Timeout restores prior settings. Repair locally if rollback fails.'):
+ item(t('重试|Retries'),'0')+item(t('并发|Concurrency'),'1')+notice('任务脱离面板运行。root 执行需要单独强确认。|Schedules run independently. Running as root requires additional confirmation.')))
+}
+function jobLabel(){return job===1?'提交中|Submitting':results[job-2]}
+function jobStatus(){
+ return '<div data-job>'+notice('#048 · '+t(jobLabel())+' · '+t(['','已处理 42%，可离页跟踪。|42% processed. Track across pages.','已核实 100 项。|100 entries verified.','第 43 项遇到 ACL，保留前 42 项修改。核对目录权限。|ACL at entry 43. First 42 changes retained. Check permissions.','连接中断。请核对目录与审计，不要重提。|Disconnected. Check folder and audit. Do not resubmit.'][job]),['','','good','fail','hot'][job])+'</div>'
+}
+function wizard(){
+ const target='/srv/photos/2026'
+ const steps=['选择范围|Scope','影响预览|Impact','危险确认|Confirm']
+ const risk=notice('递归更改会影响访问。保留 ACL，中断时保留已生效的变更，不自动回滚。|Access may change. Preserve ACLs. Applied changes remain after interruption without automatic rollback.','hot')
+ return `<div class="steps">${steps.map((s,i)=>`<b ${step===i?'aria-current="step"':''}>0${i+1}　${t(s)}</b>`).join('')}</div>`+
+ group('config',card('folder',steps[step],`<div class="column">${item(t('目录|Directory'),target)}${item(t('目录权限|Directory mode'),'0755 → 0750')}
+ ${step?item(t('预览范围|Preview scope'),t('100 个目录 · 不跨挂载点|100 directories · same mount'))+item(t('所有者|Owner'),'media · UID 1050')+risk:
+ notice('读取目录可能唤醒磁盘。预览锁定目标。|Reading may wake disks. Preview locks the target.')}
+ ${step===2?field('重输完整路径|Retype full path','','id="target" autocomplete="off"')+demoPass('当前密码 · 演示值|Current password · demo value')+'<small>'+t('提交时复核管理员身份、目录与预览，记录审计。|Revalidate administrator, directory and preview. Record an audit event.')+'</small>':''}
+ <div class="actions">${step?btn('prev','上一步|Back'):''}${step===2?button('submit',t('确认递归权限修改|Confirm recursive change'),'','class="danger" disabled'):btn('next',step?'下一步|Next':'允许唤醒并预览|Allow wake & preview','primary')}${link('files')}</div></div>`)+
+ card('shield','核对依据|Verification',item(t('授权目录|Authorized root'),'/srv/photos')+item(t('身份|Role'),role())+item(t('模拟结果|Simulated outcome'),t(results[outcome]))+btn('review','切换评审场景|Review options')))
+}
+function auth(){
+ return `<section class="login column"><div class="brand">${logo} 栖枢 · Qishu</div><h1>${nameOf(page)}</h1>${field('面板账户|Account',admin?'owner':'viewer','readonly')}${demoPass('密码 · 合成演示值|Password · demo only')}${page==='password'?demoPass('新密码|New password')+demoPass('重复新密码|Repeat password'):''}${btn('login',page==='login'?'演示登录|Demo sign-in':'模拟保存|Simulate save','primary')}${btn('review','离线演示 · 评审与索引|Offline demo · Review & index')}</section>`
+}
+function render(focus){
+ const nav=app.querySelector('nav'),scroll=nav?.scrollTop||0
+ document.body.className='A'+(dark?' dark':'')+(fold?' fold':'')
+ document.documentElement.lang=en?'en':'zh-CN'
+ const title=allowed(page)&&scene!==5?nameOf(page):'403'
+ document.title=title+' · Qishu A v2'
+ hot=scene!==1
+ partial=scene===2
+ devices=getDevices()
+ trends()
+ const blocked=!allowed(page)||scene>=3
+ const body=blocked?blank(!allowed(page)?5:scene):page==='home'?overview():page==='disks'?disks():page==='wizard'?wizard():['login','password'].includes(page)?auth():['create','edit','settings','backup'].includes(page)?config():table()
+ app.innerHTML=page==='login'?auth():shell()+`<main><div class="pageTitle"><h1 tabindex="-1">${title}</h1><div class="actions"><small>2026-12-16　14:00　UTC+8</small>${blocked?'':extras()}</div></div>
+ ${message&&!blocked?notice(message,'good'):''}${partial&&!blocked?notice(isSnapshots()?'采集不完整 · 无法核对所有池。数量仅含已核实的快照，请检查采集器。|Partial data · Some pools could not be verified. Counts include verified snapshots only. Check the collector.':'采集不完整 · 磁盘 I/O 缺测，请检查采集器。|Partial data · Disk I/O unavailable. Check the collector.','hot'):''}${body}
+ <small>Qishu A v2　·　${t('离线合成演示，不连接 NAS。仅演示所示入口，表单不会写入系统。|Offline synthetic demo. Only shown interactions are available. No NAS connection or system writes.')}</small></main>`
+ if(app.querySelector('nav'))app.querySelector('nav').scrollTop=scroll
+ if(focus)app.querySelector(`[data-id="${focus}"]`)?.focus({preventScroll:true})
+}
+function route(){
+ modal.close()
+ const path=location.hash.slice(1)
+ criteria={}
+ filter=order=0
+ page=Object.keys(routes).find(id=>routes[id][0]===path||id===path)||'home'
+ if(path.split('?')[0]==='/zfs/snapshots'||page==='filtered'){
+ page='snapshots'
+ const params=new URLSearchParams(path.split('?')[1])
+ for(const key of ['dataset','q'])if(params.get(key))criteria[key]=params.get(key)
+ for(const [key,values] of Object.entries({origin:Object.keys(origins),range:['today','7','30','custom'],sort:['asc','name','used']})){
+ if(values.includes(params.get(key)))criteria[key]=params.get(key)
+ }
+ if(criteria.range==='custom')for(const key of ['from','to']){
+ const input=document.createElement('input')
+ input.type='date'
+ input.value=params.get(key)||''
+ if(input.value)criteria[key]=input.value
+ }
+ if(/^[1-9]\d*$/.test(params.get('page')))criteria.page=params.get('page')
+ if(path==='filtered')criteria.dataset='tank/photos'
+ }
+ if(scene>2)scene=0
+ step=0
+ closed.delete(routes[routes[page][5]||page][3])
+ render()
+ message=''
+ window.scrollTo(0,0)
+ if(document.activeElement!==document.body||location.hash)app.querySelector('h1')?.focus({preventScroll:true})
+ app.querySelector('nav [aria-current]')?.scrollIntoView({block:'nearest'})
+}
+function go(id){
+ const hash='#'+(routes[id][0].includes(' ')?id:routes[id][0])
+ if(location.hash!==hash)history.pushState(null,'',hash)
+ route()
+}
+function search(q=''){
+ const matches=visible().filter(id=>id!=='login'&&routes[id][1].toLowerCase().includes(q)).map(id=>link(id,'item'))
+ if(scene<3&&allowed(page)){
+ if(q&&admin&&/登录|超时|策略|timeout|policy|idle/.test(q))matches.push(btn('go-settings','登录策略 · 会话空闲期限|Sign-in policy · idle session timeout','item'))
+ if(q&&'tank/photos'.includes(q))matches.push(btn('go-filtered','tank/photos · '+nameOf('snapshots'),'item'))
+ for(const d of devices)if(q&&[d.name,admin?d.serial:''].join(' ').toLowerCase().includes(q))matches.push(btn('disk'+d.i,d.name+' · '+(admin?d.serial:d.type),'item'))
+ if(q&&photos().toLowerCase().includes(q))matches.push(btn('failure',photos(),'item'))
+ }
+ document.querySelector('#results').innerHTML=matches.join('')||t('无结果|No matches')
+}
+let pending
+function act(id){
+ if(id.startsWith('go-'))return go(id.slice(3))
+ if(/^disk\d$/.test(id))return detail(+id.slice(-1))
+ if(/^dataset\d$/.test(id)){
+ const dataset=models().datasets[1][+id.slice(-1)][0].replace('↳ ','')
+ history.pushState(null,'','#/zfs/snapshots?dataset='+dataset)
+ return route()
+ }
+ if(id==='reset'){criteria={};filter=order=0;saveList();render();return app.querySelector('[data-key="q"]')?.focus()}
+ if(id==='previousPage'||id==='nextPage'){
+ const current=Number(app.querySelector('[data-key="page"]').value)
+ return updateList('page',String(current+(id==='previousPage'?-1:1)),id)
+ }
+ if(/^row\d+$/.test(id))return rowDetail(+id.slice(3))
+ if(id==='close')return modal.close()
+ if(id==='review')return review()
+ if(id==='search'&&page!=='login'){
+ show(t('搜索页面与资源|Search pages and resources'),field('关键词|Keyword','','id="query"')+'<div id="results"></div>','menu')
+ return search()
+ }
+ if(id==='account')return show(role(),btn('language',en?'简体中文':'English','item')+btn('dark',dark?'浅色|Light mode':'深色|Dark mode','item')+link('password','item')+btn('logout','退出登录|Sign out','item'),'menu')
+ if(id==='info')return show(t('主机与采样|Host & sampling'),item('OS','Debian 13 · Linux 6.12')+item('CPU','Intel Core i5-12500')+item('RAM','32 GiB')+item('LAN','2.5 GbE')+item('SMART','15 min')+item(t('趋势|Trends'),'30 min · UTC+8'))
+ if(id==='failure')return show(photos(),notice(hot?'02:14 复制失败，远端连接超时。核对两端快照与续传状态。|02:14 Replication failed. Remote timeout. Check snapshots and resume state.':'02:14 复制成功|02:14 Replication succeeded',hot?'fail':'good')+item(t('源|Source'),'tank/photos')+(admin?item(t('目标|Destination'),'vault/photos'):'')+item(t('最近成功|Last success'),hot?'12-15 02:26':'12-16 02:14')+'<p>'+disclaimer()+'</p>'+link(admin?'copy':'protection'))
+ if(id==='locate'){
+ filter=0
+ go('disks')
+ return app.querySelector(`[data-id="disk${selected}"]`)?.focus()
+ }
+ if(id==='login'||id==='logout'){
+ if(id==='login')message=page==='login'?'演示登录成功|Demo signed in':'模拟改密成功|Demo password changed'
+ return go(id==='login'?'home':'login')
+ }
+ if(id==='add'&&admin)return show(t('新建只读用户|Add read-only user'),field('面板账户|Panel account','','id="newName" maxlength="24" placeholder="viewer2"')+demoPass('初始密码 · 演示值|Initial password · demo only')+'<p id="error" class="fail" role="alert"></p>'+btn('save','模拟创建|Simulate creation','primary'),'')
+ if(id==='save'){
+ const value=document.querySelector('#newName').value
+ if(!/^[a-z][a-z0-9_]{2,23}$/.test(value)||['viewer','owner',...added].includes(value))return document.querySelector('#error').textContent=t('名称重复或格式错误。用小写字母开头，3 至 24 位。|Duplicate or invalid name. Use 3–24 lowercase letters, digits or underscores, starting with a letter.')
+ added.push(value)
+ message='已模拟创建 '+value+'|Demo account created · '+value
+ return go('accounts')
+ }
+ if(id==='export')return show(t('筛选导出|Filtered export'),notice(matched+' 条匹配记录。原文可能包含凭据。演示不下载文件。|'+matched+' matches. Raw messages can contain credentials. Downloads disabled in demo.','hot'),'')
+ if(id==='preview'){
+ const inputs=[...app.querySelectorAll('input,select,textarea')]
+ if(inputs.some(el=>!el.reportValidity()))return
+ show(t('草稿预览 · 未提交|Draft preview · not submitted'),'<div id="draft"></div>'+btn('close','返回编辑|Back to editor'),'')
+ for(const el of inputs){
+ const p=document.createElement('p')
+ p.textContent=el.parentElement.firstChild.textContent+' · '+(el.selectedOptions?.[0]?.textContent||el.value)
+ modal.querySelector('#draft').append(p)
+ }
+ return
+ }
+ if(id==='submit'&&admin&&step===2&&document.querySelector('#target').value==='/srv/photos/2026'){
+ job=1
+ const final=outcome+2
+ go('ops')
+ clearTimeout(pending)
+ pending=setTimeout(()=>{
+ job=final
+ if(admin&&['home','ops'].includes(page)){
+ render(document.activeElement.dataset.id)
+ if(modal.open&&modal.querySelector('[data-job]'))rowDetail(0)
+ }
+ },4000)
+ return
+ }
+ if(id==='next')step++
+ if(id==='prev')step--
+ if(id==='retry'){filter=0;if(scene>=3)scene=0}
+ if(id==='mark')read=true
+ if(id==='fold')fold=!fold
+ if(id==='dark')dark=!dark
+ if(id==='language')en=!en
+ if(id.startsWith('group')){
+ const n=+id.slice(-1)
+ if(closed.has(n))closed.delete(n)
+ else closed.add(n)
+ }
+ if(id.startsWith('filter'))filter=+id.slice(-1)
+ if(id==='sort')order=(order+1)%3
+ modal.close()
+ render(['next','prev'].includes(id)?'next':id)
+}
+document.onclick=e=>{
+ const trigger=e.target.closest('button')
+ if(trigger)act(trigger.dataset.id)
+}
+// 只在快照页保存路由条件，文件、日志等敏感筛选仅留在当前视图。
+function saveList(){
+ if(page!=='snapshots')return
+ const params=new URLSearchParams(criteria).toString().replaceAll('%2F','/')
+ history.replaceState(null,'','#/zfs/snapshots'+(params?'?'+params:''))
+}
+function updateList(key,value,focus){
+ delete criteria.page
+ if(value)criteria[key]=value
+ else delete criteria[key]
+ if(key==='range'){delete criteria.from;delete criteria.to}
+ saveList()
+ if(key==='range'){
+ render()
+ return app.querySelector('[data-key="range"]').focus()
+ }
+ const [head,rows]=models()[page]||[]
+ app.querySelector('#listed').innerHTML=page==='disks'?diskResults():listResults(head,rows)
+ if(key==='page'){
+ const target=app.querySelector('[data-id="'+focus+'"]:enabled')||app.querySelector('[data-key="page"]')
+ target?.focus()
+ }
+}
+app.onchange=e=>{
+ const key=e.target.dataset.key
+ if(key&&key!=='q')updateList(key,e.target.value)
+}
+document.oninput=e=>{
+ if(e.target.dataset.key==='q')updateList('q',e.target.value)
+ if(e.target.id==='query')search(e.target.value.trim().toLowerCase())
+ if(e.target.id==='target')document.querySelector('[data-id="submit"]').disabled=e.target.value!=='/srv/photos/2026'
+}
+modal.onchange=e=>{
+ if(!e.target.matches("select"))return
+ const {id,value}=e.target
+ if(id==='theme')dark=!!+value
+ if(id==='lang')en=!!+value
+ if(id==='role'){admin=!+value;step=0;if(!isSnapshots())criteria={}}
+ if(id==='scenario'){scene=+value;filter=0;read=false;if(scene>=3&&!isSnapshots())criteria={}}
+ if(id==='outcome')outcome=+value
+ const y=modal.scrollTop
+ render('review')
+ review()
+ document.getElementById(id).focus()
+ modal.scrollTop=y
+}
+modal.onclose=()=>{
+ if(!modal.open&&document.activeElement===document.body){
+  if(origin?.isConnected)origin.focus()
+  else app.querySelector('[data-id="review"]')?.focus({preventScroll:true})
+ }
+}
+window.onhashchange=route
+route()
+</script>
+</body>
+</html>
