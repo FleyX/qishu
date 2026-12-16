@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { storageMessages } from "../zfs/storageMessages";
 import { poolDisks } from "./poolDisks";
 import "element-plus/theme-chalk/el-input.css";
 import "element-plus/theme-chalk/el-select.css";
@@ -20,6 +21,7 @@ const props = defineProps<{
   capacity: (n?: number) => string;
 }>();
 const emit = defineEmits<{ refresh: [] }>();
+const { t: label } = useI18n({ messages: storageMessages });
 const { t, te } = useI18n();
 const name = ref(""),
   password = ref(""),
@@ -174,6 +176,22 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
 <template>
   <details :aria-busy="busy">
     <summary>{{ t("expandPool") }}</summary>
+    <ol
+      class="stages"
+      v-if="!busy && (!report || report.code === 'inspected' || preview)"
+    >
+      <li
+        v-for="(step, index) in ['inspect', 'choose', 'confirm']"
+        :key="step"
+        :aria-current="
+          step === (preview ? 'confirm' : report ? 'choose' : 'inspect')
+            ? 'step'
+            : undefined
+        "
+      >
+        {{ index + 1 }} · {{ label(step) }}
+      </li>
+    </ol>
     <p>{{ t("expandRules") }}</p>
     <p v-if="notice" role="alert">{{ t(notice) }}</p>
     <p v-if="busy" role="status">{{ t("fetching") }}</p>
@@ -181,7 +199,7 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
       <label
         >{{ t("poolName") }}<ElInput v-model="name" maxlength="63"
       /></label>
-      <ElButton :disabled="!name" @click="run('inspect')">{{
+      <ElButton type="primary" :disabled="!name" @click="run('inspect')">{{
         t("expandRead")
       }}</ElButton>
     </template>
@@ -229,7 +247,7 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
         <p v-else>
           {{
             t("expandImpact", {
-              size: capacity(report.capacity ?? 0),
+              size: capacity(report.capacity),
               count: report.tolerance,
             })
           }}
@@ -321,13 +339,14 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
                   [
                     d.name,
                     d.model,
-                    capacity(d.capacity),
+                    label('raw') + ' ' + capacity(d.capacity),
                     d.fingerprint?.slice(0, 12),
                   ].join(' · ')
                 "
               />
             </ElSelect>
             <ElButton
+              type="primary"
               :disabled="
                 (mode === 'add' && !homogeneous) ||
                 selected.length !== width ||
@@ -343,7 +362,8 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
     </template>
   </details>
 </template>
-<style scoped>
+<style scoped lang="scss">
+@use "./poolStages";
 details {
   margin-block: 1rem;
   overflow-wrap: anywhere;

@@ -1,0 +1,38 @@
+export const storageMessages = {
+  "zh-CN": {
+    topology: "数据 VDEV",
+    free: "池未分配",
+    scan: "扫描",
+    poolSearch: "池名、VDEV、位置或成员盘",
+    scope:
+      "池未分配量按总量减已分配量计算。原始容量见物理磁盘，实际可用空间见数据集。",
+    datasetSearch: "数据集全名或压缩方式",
+    compression: "压缩 / 来源",
+    type: "类型",
+    copy: "复制完整名称",
+    copied: "已复制",
+    manual: "无法访问剪贴板，请选中完整名称手动复制。",
+    choose: "选择成员",
+    inspect: "核对池",
+    confirm: "复核并确认",
+    raw: "整盘原始容量",
+  },
+  en: {
+    topology: "Data VDEVs",
+    free: "Unallocated",
+    scan: "Scan",
+    poolSearch: "Pool, VDEV, position or disk",
+    scope:
+      "Unallocated space is total minus allocated. See Physical disks for raw capacity and Datasets for available space.",
+    datasetSearch: "Dataset path or compression",
+    compression: "Compression / source",
+    type: "Type",
+    copy: "Copy full name",
+    copied: "Copied",
+    manual: "Clipboard unavailable. Select the full name and copy it manually.",
+    choose: "Select members",
+    inspect: "Inspect pool",
+    confirm: "Review and confirm",
+    raw: "Raw disk capacity",
+  },
+};

@@ -45,7 +45,7 @@ it.each(["add", "convert", "extend", "replace", "widen"])(
         ...state,
         code: "preview",
         ticket: "once",
-        capacity: 100,
+        capacity: mode === "add" ? 100 : undefined,
         check: "proof",
         tolerance: 1,
       });
@@ -63,7 +63,7 @@ it.each(["add", "convert", "extend", "replace", "widen"])(
               nodes: [{ name: "sda", kind: "disk", mounts: [], targets: [] }],
             },
           ],
-          capacity: String,
+          capacity: (n) => (n === undefined ? "未知" : String(n)),
         },
         global: { plugins: [i18n] },
       });
@@ -98,6 +98,9 @@ it.each(["add", "convert", "extend", "replace", "widen"])(
         expect(page.text()).toContain("冗余不变");
         expect(page.text()).not.toContain("预计新增可用容量");
       }
+      if (mode === "extend" || mode === "convert")
+        expect(page.text()).toContain("预计新增可用容量 未知");
+      expect(page.get('[aria-current="step"]').text()).toContain("复核并确认");
       expect(page.text()).toContain(target);
       const [name, password] = page.findAll("input");
       await password.setValue("synthetic");

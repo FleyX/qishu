@@ -14,8 +14,12 @@ import { request, ApiError } from "../../api";
 import type { paths } from "../../openapi";
 type Inventory =
   paths["/api/zfs/pools"]["get"]["responses"][200]["content"]["application/json"]["data"];
+import ResourceList from "../../components/ResourceList.vue";
+import { storageMessages } from "./storageMessages";
+type Row = Inventory["items"][number];
 import { useCapacity } from "./capacity";
 const capacity = useCapacity();
+const { t: label } = useI18n({ messages: storageMessages });
 const { t } = useI18n();
 const { data, error, isFetching, refetch } = useQuery({
   queryKey: ["zfs/pools"],
@@ -42,6 +46,44 @@ const failure = computed(() => {
   }
   return "poolError";
 });
+
+function unallocated(p: Row) {
+  if (
+    p.capacity !== undefined &&
+    p.allocated !== undefined &&
+    p.capacity >= p.allocated
+  )
+    return p.capacity - p.allocated;
+}
+function topology(p: Row) {
+  const groups = new Map<string, number>();
+  for (const n of p.nodes) {
+    if (!/^data\.\d+\.\d+$/.test(n.position)) continue;
+    const kind = n.kind === "unknown" ? t("unknown") : n.kind;
+    groups.set(kind, (groups.get(kind) ?? 0) + 1);
+  }
+  return (
+    Array.from(groups, ([kind, count]) =>
+      count > 1 ? kind + " × " + count : kind,
+    ).join(" · ") || t("unknown")
+  );
+}
+function search(p: Row) {
+  return [p.name, ...p.nodes.flatMap((n) => [n.kind, n.position, n.disk])].join(
+    " ",
+  );
+}
+const filters = computed(() => [
+  {
+    key: "state",
+    label: t("state"),
+    options: Array.from(
+      new Set(data.value?.items.map((p) => p.state)),
+      (value) => ({ value, label: value }),
+    ),
+    matches: (row: Row, value: string) => row.state === value,
+  },
+]);
 </script>
 <template>
   <section :aria-busy="isFetching">
@@ -57,89 +99,140 @@ const failure = computed(() => {
       <p v-if="data.mode === 'mock'">{{ t("mock") }}</p>
       <p v-if="!data.available" role="status">{{ t("poolMissing") }}</p>
       <p v-else-if="!data.items.length">{{ t("poolEmpty") }}</p>
-      <details
-        v-for="pool in data.items"
-        :data-search-target="pool.name"
-        :key="pool.name"
+      <ResourceList
+        v-if="data.items.length"
+        :rows="data.items"
+        :search-target="(p) => p.name"
+        :search-text="search"
+        :filters="filters"
+        :placeholder="label('poolSearch')"
+        v-slot="{ rows }"
       >
-        <summary>
-          <strong>{{ pool.name }}</strong> · {{ pool.state }} ·
-          {{ t("poolUsage") }} {{ capacity(pool.allocated) }} /
-          {{ capacity(pool.capacity) }}
-        </summary>
-        <Scrub
-          v-if="pool.scan"
-          :scan="pool.scan"
-          :pool="pool.name"
-          :admin="admin"
-          @refresh="refetch()"
-        />
-        <Features v-if="admin && data.mode === 'native'" :name="pool.name" />
-        <Replacement
-          v-if="admin && data.mode === 'native'"
-          :pool="pool"
-          @refresh="refetch()"
-        />
-        <p v-if="!pool.nodes.length">{{ t("poolNoTree") }}</p>
-        <div
-          v-else
-          class="tree"
-          tabindex="0"
-          role="region"
-          :aria-label="pool.name"
-        >
-          <table>
-            <thead>
-              <tr>
-                <th>{{ t("poolPosition") }}</th>
-                <th>VDEV</th>
-                <th>{{ t("state") }}</th>
-                <th>{{ t("disks") }}</th>
-                <th>{{ t("poolRead") }}</th>
-                <th>{{ t("poolWrite") }}</th>
-                <th>{{ t("poolChecksum") }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="node in pool.nodes" :key="node.position">
-                <td>{{ node.position }}</td>
-                <td
-                  :style="{
-                    paddingInlineStart:
-                      (node.position.split('.').length - 2) * 1.25 +
-                      0.75 +
-                      'rem',
-                  }"
+        <div>{{ label("scope") }}</div>
+        <div class="inventory">
+          <div class="columns">
+            <span>{{ t("poolName") }} / {{ t("state") }}</span
+            ><span>{{ label("topology") }}</span
+            ><span>{{ t("poolUsage") }}</span
+            ><span>{{ label("free") }}</span
+            ><span>{{ label("scan") }}</span>
+          </div>
+          <details
+            v-for="pool in rows"
+            :data-search-target="pool.name"
+            :key="pool.name"
+          >
+            <summary>
+              <span class="row">
+                <span
+                  ><strong>{{ pool.name }}</strong
+                  ><br /><span :class="{ warn: pool.state !== 'ONLINE' }">{{
+                    pool.state
+                  }}</span></span
                 >
-                  {{ node.kind === "unknown" ? t("unknown") : node.kind }}
-                </td>
-                <td
-                  :class="{
-                    warn: !['ONLINE', 'AVAIL', 'INUSE'].includes(node.state),
-                  }"
+                <span>{{ topology(pool) }}</span>
+                <span
+                  >{{ capacity(pool.allocated) }} / {{ capacity(pool.capacity)
+                  }}<progress
+                    v-if="pool.capacity && unallocated(pool) !== undefined"
+                    :max="pool.capacity"
+                    :value="pool.allocated"
+                    :aria-label="t('poolUsage')"
+                /></span>
+                <span>{{ capacity(unallocated(pool)) }}</span>
+                <span v-if="pool.scan && pool.scan.state !== 'NONE'"
+                  >{{ pool.scan.kind }} · {{ t("scan_" + pool.scan.state)
+                  }}<small v-if="pool.scan.total"
+                    >{{ capacity(pool.scan.examined) }} /
+                    {{ capacity(pool.scan.total) }}</small
+                  ></span
                 >
-                  {{ node.state }}
-                </td>
-                <td>
-                  {{
-                    node.disk ??
-                    (["disk", "missing", "unknown", "file"].includes(node.kind)
-                      ? t("poolUnlinked")
-                      : "—")
-                  }}
-                </td>
-                <td
-                  v-for="key in ['read', 'write', 'checksum'] as const"
-                  :key="key"
-                  :class="{ warn: node[key] }"
-                >
-                  {{ node[key] ?? t("unknown") }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </details>
+                <span v-else>{{
+                  pool.scan ? t("scrubNone") : t("unknown")
+                }}</span>
+              </span>
+            </summary>
+            <p v-if="!pool.nodes.length">{{ t("poolNoTree") }}</p>
+            <div
+              v-else
+              class="tree"
+              tabindex="0"
+              role="region"
+              :aria-label="pool.name"
+            >
+              <table class="q-table">
+                <thead>
+                  <tr>
+                    <th>{{ t("poolPosition") }}</th>
+                    <th>VDEV</th>
+                    <th>{{ t("state") }}</th>
+                    <th>{{ t("disks") }}</th>
+                    <th>{{ t("poolRead") }}</th>
+                    <th>{{ t("poolWrite") }}</th>
+                    <th>{{ t("poolChecksum") }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="node in pool.nodes" :key="node.position">
+                    <td>{{ node.position }}</td>
+                    <td
+                      :style="{
+                        paddingInlineStart:
+                          (node.position.split('.').length - 2) * 1.25 +
+                          0.75 +
+                          'rem',
+                      }"
+                    >
+                      {{ node.kind === "unknown" ? t("unknown") : node.kind }}
+                    </td>
+                    <td
+                      :class="{
+                        warn: !['ONLINE', 'AVAIL', 'INUSE'].includes(
+                          node.state,
+                        ),
+                      }"
+                    >
+                      {{ node.state }}
+                    </td>
+                    <td>
+                      {{
+                        node.disk ??
+                        (["disk", "missing", "unknown", "file"].includes(
+                          node.kind,
+                        )
+                          ? t("poolUnlinked")
+                          : "—")
+                      }}
+                    </td>
+                    <td
+                      v-for="key in ['read', 'write', 'checksum'] as const"
+                      :key="key"
+                      :class="{ warn: node[key] }"
+                    >
+                      {{ node[key] ?? t("unknown") }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <Scrub
+              v-if="pool.scan"
+              :scan="pool.scan"
+              :pool="pool.name"
+              :admin="admin"
+              @refresh="refetch()"
+            />
+            <Features
+              v-if="admin && data.mode === 'native'"
+              :name="pool.name"
+            />
+            <Replacement
+              v-if="admin && data.mode === 'native'"
+              :pool="pool"
+              @refresh="refetch()"
+            />
+          </details></div
+      ></ResourceList>
     </template>
     <Monitoring v-if="admin" />
     <Transfer
@@ -148,40 +241,22 @@ const failure = computed(() => {
     />
   </section>
 </template>
-<style scoped>
-.tools {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-summary {
-  cursor: pointer;
-  padding: 14px 0;
-  overflow-wrap: anywhere;
-}
-details,
-td {
-  border-bottom: 1px solid var(--el-border-color);
+<style scoped lang="scss">
+@use "./storage";
+.inventory {
+  --layout: 1.1fr 1fr 1.4fr 1fr 1.3fr;
 }
 .tree {
   overflow: auto;
-  max-height: 60vh;
+  max-height: 45vh;
+  margin-top: 12px;
 }
 table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
   white-space: nowrap;
-}
-th,
-td {
-  padding: 10px 12px;
 }
 th {
   position: sticky;
   top: 0;
-  background: var(--el-bg-color);
 }
 .warn {
   color: var(--el-color-danger);

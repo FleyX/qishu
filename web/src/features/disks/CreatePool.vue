@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { storageMessages } from "../zfs/storageMessages";
 import { poolDisks } from "./poolDisks";
 import "element-plus/theme-chalk/el-input.css";
 import "element-plus/theme-chalk/el-select.css";
@@ -20,6 +21,7 @@ const props = defineProps<{
   capacity: (n?: number) => string;
 }>();
 const emit = defineEmits<{ refresh: [] }>();
+const { t: label } = useI18n({ messages: storageMessages });
 const { t } = useI18n();
 const kinds = [
   "single",
@@ -123,6 +125,17 @@ async function act(confirmed: boolean) {
 <template>
   <details :aria-busy="busy">
     <summary>{{ t("createPool") }}</summary>
+    <ol class="stages" v-if="!busy">
+      <li
+        v-for="(step, index) in ['choose', 'confirm']"
+        :key="step"
+        :aria-current="
+          step === (preview ? 'confirm' : 'choose') ? 'step' : undefined
+        "
+      >
+        {{ index + 1 }} · {{ label(step) }}
+      </li>
+    </ol>
     <p>{{ t("poolRules") }}</p>
     <p v-if="busy" role="status">{{ t("fetching") }}</p>
     <template v-else-if="preview && report">
@@ -202,7 +215,7 @@ async function act(confirmed: boolean) {
               [
                 d.name,
                 d.model,
-                capacity(d.capacity),
+                label('raw') + ' ' + capacity(d.capacity),
                 d.fingerprint?.slice(0, 12),
               ].join(' · ')
             "
@@ -221,14 +234,15 @@ async function act(confirmed: boolean) {
         @click="groups.push({ kind: groups[0].kind, ids: [] })"
         >{{ t("poolAdd") }}</ElButton
       >
-      <ElButton :disabled="!ready" @click="act(false)">{{
+      <ElButton type="primary" :disabled="!ready" @click="act(false)">{{
         t("poolPreview")
       }}</ElButton>
     </template>
     <p v-if="notice" role="alert">{{ t(notice) }}</p>
   </details>
 </template>
-<style scoped>
+<style scoped lang="scss">
+@use "./poolStages";
 summary {
   cursor: pointer;
   font-weight: 600;

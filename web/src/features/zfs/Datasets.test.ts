@@ -44,9 +44,20 @@ it("shows datasets and distinguishes unavailable, empty and failed reads", async
   try {
     expect(page.text()).toContain(i18n.global.t("fetching"));
     await flushPromises();
+    expect(page.get("summary").text()).toContain("lz4 · 继承自 tank");
+    await page.get("input[type=search]").setValue("private");
+    expect(page.find("[data-search-target]").exists()).toBe(false);
+    await page.get("input[type=search]").setValue("LZ4");
+    await page.get("select").setValue("volume");
+    expect(page.find("[data-search-target]").exists()).toBe(false);
+    await page.get("select").setValue("filesystem");
+    expect(fetch).toHaveBeenCalledTimes(1);
     await page.get("summary").trigger("click");
     expect(page.get("details").element.open).toBe(true);
     await page.get("details").trigger("toggle");
+    await page.get(".inventory button").trigger("click");
+    await flushPromises();
+    expect(page.text()).toContain("手动复制");
     expect(page.text()).toContain("0 B");
     expect(page.text()).toContain("1 KiB");
     expect(page.text()).toContain("/private");

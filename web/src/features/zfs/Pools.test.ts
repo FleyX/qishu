@@ -44,6 +44,14 @@ it("shows topology and distinguishes unavailable, empty and failed reads", async
     expect(page.get("details").element.open).toBe(true);
     expect(page.text()).toContain("0 B / 1 KiB");
     expect(page.text()).toContain("未关联");
+    expect(page.get("summary progress").attributes("value")).toBe("0");
+    await page.get("input[type=search]").setValue(" SDA ");
+    expect(page.get("summary").text()).toContain("DEGRADED");
+    await page.get("select").setValue("DEGRADED");
+    await page.get("input[type=search]").setValue("missing disk");
+    expect(page.find("[data-search-target]").exists()).toBe(false);
+    await page.get("input[type=search]").setValue("data.0.100");
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(page.text()).toContain("data.0.100");
     expect(page.get('[role="region"]').attributes("tabindex")).toBe("0");
     document.documentElement.classList.add("dark");

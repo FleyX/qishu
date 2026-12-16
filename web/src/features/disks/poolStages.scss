@@ -1,0 +1,26 @@
+details[open] {
+  max-width: 710px;
+  padding-bottom: 16px;
+}
+.stages {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  gap: 8px;
+  li {
+    flex: 1;
+    padding: 8px;
+    border-bottom: 2px solid var(--el-border-color);
+    color: var(--el-text-color-regular);
+  }
+  [aria-current] {
+    font-weight: 600;
+    color: var(--el-color-primary);
+    border-color: currentColor;
+    background: var(--q-soft);
+  }
+}
+[role="alert"] {
+  border-inline-start: 3px solid var(--el-color-warning);
+  padding-inline-start: 12px;
+}

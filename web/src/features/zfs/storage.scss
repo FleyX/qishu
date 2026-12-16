@@ -1,0 +1,56 @@
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.inventory {
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-border-radius-base);
+  background: var(--el-bg-color);
+  overflow-wrap: anywhere;
+}
+.inventory > details {
+  border-top: 1px solid var(--el-border-color);
+  padding: 0 14px;
+}
+.inventory > details[open] {
+  padding-bottom: 14px;
+}
+.inventory > details > summary {
+  cursor: pointer;
+  padding-block: 12px;
+}
+.inventory > details[open] > summary,
+.inventory > details > summary:hover {
+  background: var(--q-soft);
+}
+.columns,
+.row {
+  display: inline-grid;
+  vertical-align: middle;
+  grid-template-columns: var(--layout);
+  gap: 12px;
+  align-items: center;
+}
+.columns {
+  background: var(--el-bg-color-page);
+  color: var(--el-text-color-regular);
+  padding: 9px 40px 9px 34px;
+  width: 100%;
+  font-weight: 600;
+}
+.row {
+  width: calc(100% - 26px);
+}
+.row small {
+  display: block;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+}
+.inventory progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: var(--el-color-primary);
+}
