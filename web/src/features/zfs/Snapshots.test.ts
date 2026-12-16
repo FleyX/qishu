@@ -5,7 +5,10 @@ import { it, expect, vi } from "vitest";
 import { i18n } from "../../i18n";
 import Snapshots from "./Snapshots.vue";
 
-vi.mock("vue-router", () => ({ useRoute: () => ({ query: {} }) }));
+vi.mock("vue-router", () => ({
+  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ replace: vi.fn() }),
+}));
 it("distinguishes incomplete reads and consumes wake permission only on confirmation", async () => {
   const client = new QueryClient();
   const locale = i18n.global.locale.value;
@@ -69,8 +72,8 @@ it("distinguishes incomplete reads and consumes wake permission only on confirma
       ticket: "one",
       allowWake: true,
     });
-    await page.get("summary").trigger("click");
-    expect(page.get("details").element.open).toBe(true);
+    await page.get(".detail").trigger("click");
+    expect(page.find(".el-drawer").exists()).toBe(true);
     expect(page.text()).toContain("归属未知");
     document.documentElement.classList.add("dark");
     i18n.global.locale.value = "en";
@@ -142,6 +145,70 @@ it("allows only read-only recovery for admins after a failed inventory fetch", a
     page.unmount();
     client.clear();
     sessionStorage.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("combines date, dataset, origin and name without waking pools or carrying hidden selection", async () => {
+  const client = new QueryClient();
+  const items = Array.from({ length: 240 }, (_, i) => ({
+    name: "tank/" + (i % 2 ? "docs" : "photos") + "@daily-" + i,
+    dataset: i % 2 ? "tank/docs" : "tank/photos",
+    origin: i % 3 ? "qishu" : "external",
+    createdAt: new Date(2026, 0, 1 + Math.floor(i / 2), 23, 59).getTime(),
+    used: i,
+  }));
+  const fetch = vi.fn().mockResolvedValueOnce(
+    Response.json({
+      data: {
+        mode: "native",
+        available: true,
+        items,
+        failed: ["badpool"],
+        skipped: [{ pool: "coldpool", ticket: "sealed" }],
+      },
+    }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Snapshots, {
+    props: { admin: true },
+    global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
+  });
+  try {
+    await flushPromises();
+    const [dataset, range, origin, sort] = page.findAll(".conditions select");
+    expect(page.findAll("tbody tr")).toHaveLength(20);
+    await page.get("tbody input").setValue(true);
+    await dataset!.setValue("tank/photos");
+    expect(page.find("tbody input:checked").exists()).toBe(false);
+    await page.get("input[type=search]").setValue("DAILY");
+    await origin!.setValue("external");
+    await sort!.setValue("used");
+    expect(page.get(".detail").text()).toBe("tank/photos@daily-234");
+    await page.get("tbody input").setValue(true);
+    await page.get(".pager select").setValue("2");
+    expect(page.find("tbody input:checked").exists()).toBe(false);
+    expect(page.find(".el-button--danger").exists()).toBe(false);
+    await range!.setValue("custom");
+    const [from, to] = page.findAll("input[type=date]");
+    await from!.setValue("2026-01-04");
+    await to!.setValue("2026-01-07");
+    expect(page.findAll(".detail").map((el) => el.text())).toEqual([
+      "tank/photos@daily-12",
+      "tank/photos@daily-6",
+    ]);
+    await to!.setValue("2026-01-01");
+    expect(page.find(".conditions [role=alert]").exists()).toBe(true);
+    expect(page.find("tbody").exists()).toBe(false);
+    expect(page.text()).toContain("coldpool");
+    expect(page.text()).toContain("badpool");
+    await page.get(".conditions button").trigger("click");
+    expect(page.findAll("tbody tr")).toHaveLength(20);
+    expect(page.find("input[type=date]").exists()).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    page.unmount();
+    client.clear();
     vi.unstubAllGlobals();
   }
 });

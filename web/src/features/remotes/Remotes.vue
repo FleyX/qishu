@@ -8,11 +8,15 @@ import "element-plus/theme-chalk/el-input.css";
 import "element-plus/theme-chalk/el-select.css";
 import { ApiError, request } from "../../api";
 import { message, write } from "../auth/session";
+import { protectionMessages } from "../zfs/protectionMessages";
+import TransferRuns from "../zfs/TransferRuns.vue";
+import ResourceList from "../../components/ResourceList.vue";
 import type { paths } from "../../openapi";
 type Endpoint = paths["/api/remotes"]["post"];
 type Query = Endpoint["requestBody"]["content"]["application/json"];
 type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type Item = Result["items"][number];
+const { t: label } = useI18n({ messages: protectionMessages });
 const props = defineProps<{ admin: boolean }>();
 const { t } = useI18n();
 const providers = ["s3", "webdav", "sftp", "onedrive", "drive"] as const;
@@ -200,52 +204,75 @@ async function submit() {
       @click="open('create')"
       >{{ t("remote_create") }}</ElButton
     >
+    <p>{{ label("credential") }} {{ t("cloud_sync") }}</p>
+    <TransferRuns cloud />
     <p role="status" v-if="notice">{{ t(notice, { unit }) }}</p>
     <p v-if="isFetching">{{ t("remoteLoading") }}</p>
     <p v-else-if="error" role="alert">{{ t(failure(error)) }}</p>
     <p v-else-if="!data?.length">{{ t("empty") }}</p>
-    <table v-else>
-      <thead>
-        <tr>
-          <th>{{ t("remoteName") }}</th>
-          <th>{{ t("remoteProvider") }}</th>
-          <th>{{ t("remoteTasks") }}</th>
-          <th>{{ t("remoteActions") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="item in data" :key="item.name">
-          <td>{{ item.name }}</td>
-          <td>{{ t("remote_" + item.provider) }}</td>
-          <td>{{ item.tasks.join(", ") || "—" }}</td>
-          <td>
-            <template v-if="item.external">
-              {{ t("remoteReadOnly") }}
-              <ElButton @click="open('transfer', item)">{{
-                t("remote_transfer")
-              }}</ElButton> </template
-            ><template v-else>
-              <ElButton
-                v-for="action in [
-                  'test',
-                  'transfer',
-                  'update',
-                  'unlink',
-                ] as const"
-                :key="action"
-                @click="open(action, item)"
-                >{{ t("remote_" + action) }}</ElButton
-              >
-            </template>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+    <ResourceList
+      v-else
+      :rows="data"
+      :search-target="(item) => item.name"
+      :search-text="(item) => [item.name, ...item.tasks].join(' ')"
+      :filters="[
+        {
+          key: 'provider',
+          label: t('remoteProvider'),
+          options: [...new Set(data.map((item) => item.provider))].map(
+            (value) => ({ value, label: t('remote_' + value) }),
+          ),
+          matches: (item, v) => item.provider === v,
+        },
+      ]"
+      v-slot="{ rows }"
+      ><table class="q-table">
+        <thead>
+          <tr>
+            <th>{{ t("remoteName") }}</th>
+            <th>{{ t("remoteProvider") }}</th>
+            <th>{{ t("remoteTasks") }}</th>
+            <th>{{ t("remoteActions") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="item in rows"
+            :data-search-target="item.name"
+            :key="item.name"
+          >
+            <td>{{ item.name }}</td>
+            <td>{{ t("remote_" + item.provider) }}</td>
+            <td>{{ item.tasks.join(", ") || "—" }}</td>
+            <td>
+              <template v-if="item.external">
+                {{ t("remoteReadOnly") }}
+                <ElButton @click="open('transfer', item)">{{
+                  t("remote_transfer")
+                }}</ElButton> </template
+              ><template v-else>
+                <ElButton
+                  v-for="action in [
+                    'test',
+                    'transfer',
+                    'update',
+                    'unlink',
+                  ] as const"
+                  :key="action"
+                  @click="open(action, item)"
+                  >{{ t("remote_" + action) }}</ElButton
+                >
+              </template>
+            </td>
+          </tr>
+        </tbody>
+      </table></ResourceList
+    >
     <ElDialog
       v-if="draft"
       :model-value="true"
       :title="t('remote_' + draft.action)"
-      width="560px"
+      width="680px"
       :show-close="!busy"
       :close-on-click-modal="false"
       :close-on-press-escape="!busy"
@@ -440,20 +467,8 @@ async function submit() {
 p {
   overflow-wrap: anywhere;
 }
-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 16px;
-}
-td,
-th {
-  text-align: left;
-  padding: 12px 6px;
-  border-bottom: 1px solid var(--el-border-color);
-  overflow-wrap: anywhere;
-}
-td:last-child {
-  white-space: nowrap;
+td:last-child .el-button {
+  margin: 4px;
 }
 label {
   display: block;

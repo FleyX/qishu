@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { VueQueryPlugin } from "@tanstack/vue-query";
 import { mount, flushPromises } from "@vue/test-utils";
 import { it, expect, vi } from "vitest";
 import { i18n } from "../../i18n";
@@ -10,7 +11,7 @@ it("requires explicit wake, clears confirmation on cancel and denies readers", a
   const locale = i18n.global.locale.value;
   const page = mount(Replication, {
     props: { admin: true },
-    global: { plugins: [i18n] },
+    global: { plugins: [i18n, VueQueryPlugin] },
   });
   const reply = (data: object) =>
     fetch
@@ -74,7 +75,7 @@ it("separates pending, empty and conflicting inventories", async () => {
   vi.stubGlobal("fetch", fetch);
   const page = mount(Replication, {
     props: { admin: true },
-    global: { plugins: [i18n] },
+    global: { plugins: [i18n, VueQueryPlugin] },
   });
   try {
     fetch
@@ -136,7 +137,7 @@ it.each(["push", "pull"])(
     vi.stubGlobal("fetch", fetch);
     const page = mount(Replication, {
       props: { admin: true },
-      global: { plugins: [i18n] },
+      global: { plugins: [i18n, VueQueryPlugin] },
     });
     try {
       await page.get("select").setValue(direction);
@@ -163,7 +164,7 @@ it("binds candidate creation to the remote target and consumes the preview once"
   vi.stubGlobal("fetch", fetch);
   const page = mount(Replication, {
     props: { admin: true },
-    global: { plugins: [i18n] },
+    global: { plugins: [i18n, VueQueryPlugin] },
   });
   const reply = (data: object) =>
     fetch
@@ -202,7 +203,7 @@ it("binds candidate creation to the remote target and consumes the preview once"
     await page.get("details select").setValue("activate");
     expect(page.find("textarea").exists()).toBe(false);
     await page.setProps({ admin: false });
-    expect(page.find("details").exists()).toBe(false);
+    expect(page.find(".replica details").exists()).toBe(false);
   } finally {
     page.unmount();
     vi.unstubAllGlobals();
@@ -221,7 +222,7 @@ it.each([
   vi.stubGlobal("fetch", fetch);
   const page = mount(Replication, {
     props: { admin: true },
-    global: { plugins: [i18n] },
+    global: { plugins: [i18n, VueQueryPlugin] },
   });
   try {
     await page.get("select").setValue("push");

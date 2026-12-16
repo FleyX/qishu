@@ -9,12 +9,15 @@ import "element-plus/theme-chalk/el-input.css";
 import { ElButton, ElDialog, ElCheckbox, ElInputNumber } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { ApiError, request } from "../../api";
+import { protectionMessages } from "./protectionMessages";
+import ResourceList from "../../components/ResourceList.vue";
 import type { paths } from "../../openapi";
 import ProtectionPlans from "./ProtectionPlans.vue";
 type Overview =
   paths["/api/protection"]["get"]["responses"][200]["content"]["application/json"]["data"];
 type Change =
   paths["/api/protection"]["post"]["requestBody"]["content"]["application/json"];
+const { t: label } = useI18n({ messages: protectionMessages });
 const props = defineProps<{ admin?: boolean }>();
 const draft = ref<Change>(),
   busy = ref(false),
@@ -141,107 +144,176 @@ function date(ms: number) {
         {{ t("snapshotFailed", { names: data.failed.join(", ") }) }}
       </p>
       <p v-if="!data.rows.length && !data.partial">{{ t("empty") }}</p>
-      <table v-if="data.rows.length">
-        <thead>
-          <tr>
-            <th>{{ t("datasets") }}</th>
-            <th>{{ t("poPoints") }}</th>
-            <th>{{ t("poPlans") }}</th>
-            <th>{{ t("drill") }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in data.rows" :key="r.dataset">
-            <td>
-              <strong>{{ r.dataset }}</strong>
-              <div>{{ t("po_" + r.state) }}</div>
-              <strong v-if="r.goal?.excluded">{{ t("goal_excluded") }}</strong>
-              <template v-else>
-                <div
-                  v-for="(check, i) in r.checks"
-                  :key="check.kind"
-                  :class="{ danger: check.state === 'overdue' }"
+      <ResourceList
+        v-if="data.rows.length"
+        :rows="data.rows"
+        :search-text="
+          (r) =>
+            [
+              r.dataset,
+              r.latest,
+              ...r.copies,
+              ...r.plans.flatMap((p) => [p.timer, p.target]),
+            ].join(' ')
+        "
+        :search-target="(r) => r.dataset"
+        :filters="[
+          {
+            key: 'goal',
+            label: label('gap'),
+            options: [
+              'overdue',
+              'missing',
+              'unknown',
+              'met',
+              'excluded',
+              'disabled',
+            ].map((value) => ({ value, label: t('goal_' + value) })),
+            matches: (r, v) =>
+              v === 'excluded'
+                ? r.goal?.excluded
+                : r.checks?.some((c) => c.state === v),
+          },
+          {
+            key: 'kind',
+            label: label('method'),
+            options: ['snapshot', 'local', 'push', 'pull', 'drill'].map(
+              (value) => ({ value, label: t('poKind_' + value) }),
+            ),
+            matches: (r, v) => r.plans.some((p) => p.kind === v),
+          },
+          {
+            key: 'result',
+            label: label('result'),
+            options: ['failed', 'success', 'stopped', 'unknown'].map(
+              (value) => ({
+                value,
+                label: t(value === 'stopped' ? 'runStopped' : value),
+              }),
+            ),
+            matches: (r, v) => r.plans.some((p) => p.result === v),
+          },
+        ]"
+        :matches="
+          (r, f) =>
+            !f.kind ||
+            !f.result ||
+            r.plans.some((p) => p.kind === f.kind && p.result === f.result)
+        "
+        v-slot="{ rows }"
+        ><table class="q-table">
+          <thead>
+            <tr>
+              <th>{{ t("datasets") }}</th>
+              <th>{{ t("poPoints") }}</th>
+              <th>{{ t("poPlans") }}</th>
+              <th>{{ t("drill") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="r in rows"
+              :data-search-target="r.dataset"
+              :key="r.dataset"
+            >
+              <td>
+                <strong>{{ r.dataset }}</strong>
+                <div>{{ t("po_" + r.state) }}</div>
+                <strong v-if="r.goal?.excluded">{{
+                  t("goal_excluded")
+                }}</strong>
+                <template v-else>
+                  <div
+                    v-for="(check, i) in r.checks"
+                    :key="check.kind"
+                    :class="{ danger: check.state === 'overdue' }"
+                  >
+                    {{ t("goal_" + check.kind) }} ·
+                    <template v-if="r.goal.hours[i]"
+                      >{{ t("goalHours", { n: r.goal.hours[i] }) }} · </template
+                    >{{ t("goal_" + check.state) }}
+                  </div>
+                </template>
+                <ElButton
+                  v-if="admin && r.identity"
+                  link
+                  type="primary"
+                  @click="edit(r)"
+                  >{{ t("goalEdit") }}</ElButton
                 >
-                  {{ t("goal_" + check.kind) }} ·
-                  <template v-if="r.goal.hours[i]"
-                    >{{ t("goalHours", { n: r.goal.hours[i] }) }} · </template
-                  >{{ t("goal_" + check.state) }}
+                <strong
+                  v-if="
+                    r.plans.some(
+                      (p) =>
+                        ['local', 'push', 'pull'].includes(p.kind) &&
+                        p.result === 'failed',
+                    )
+                  "
+                  class="danger"
+                  >{{ t("poFailure") }}</strong
+                >
+              </td>
+              <td>
+                <RouterLink
+                  v-if="r.count"
+                  :to="{
+                    path: '/zfs/snapshots',
+                    query: { dataset: r.dataset },
+                  }"
+                  >{{ r.count }} · {{ r.latest }}</RouterLink
+                >
+                <span v-else>{{
+                  r.state === "unknown" ? t("unknown") : 0
+                }}</span>
+                <div v-if="r.latest">{{ date(r.created) }}</div>
+                <div v-if="r.offsite">
+                  {{ t("goal_offsite") }} · {{ date(r.offsite) }}
                 </div>
-              </template>
-              <ElButton
-                v-if="admin && r.identity"
-                link
-                type="primary"
-                @click="edit(r)"
-                >{{ t("goalEdit") }}</ElButton
-              >
-              <strong
-                v-if="
-                  r.plans.some(
-                    (p) =>
-                      ['local', 'push', 'pull'].includes(p.kind) &&
-                      p.result === 'failed',
-                  )
-                "
-                class="danger"
-                >{{ t("poFailure") }}</strong
-              >
-            </td>
-            <td>
-              <RouterLink
-                v-if="r.count"
-                :to="{ path: '/zfs/snapshots', query: { dataset: r.dataset } }"
-                >{{ r.count }} · {{ r.latest }}</RouterLink
-              >
-              <span v-else>{{ r.state === "unknown" ? t("unknown") : 0 }}</span>
-              <div v-if="r.latest">{{ date(r.created) }}</div>
-              <div v-if="r.offsite">
-                {{ t("goal_offsite") }} · {{ date(r.offsite) }}
-              </div>
-              <details v-if="r.copies.length">
-                <summary>{{ t("po_copy") }} · {{ r.copies.length }}</summary>
-                <div v-for="copy in r.copies" :key="copy">{{ copy }}</div>
-              </details>
-            </td>
-            <td>
-              <ProtectionPlans :plans="r.plans" /><span
-                v-if="!r.plans.length"
-                >{{ t(data.partial ? "unknown" : "poNoPlans") }}</span
-              >
-            </td>
-            <td>
-              <strong
-                v-if="
-                  !r.drills.some(
-                    (d) => d.current && d.end && d.result === 'verified',
-                  )
-                "
-                >{{ t("poUnverified") }}</strong
-              >
-              <article v-for="d in r.drills" :key="d.point + d.at + d.end">
-                <b>{{ d.point }}</b>
-                <div>{{ t("poStart") }} · {{ date(d.at) }}</div>
-                <div>
-                  {{ t("poEnd") }} · {{ d.end ? date(d.end) : t("unknown") }}
-                </div>
-                <div>
-                  {{ t("drill_" + d.result) }} ·
-                  {{ t(d.readable ? "drillReadable" : "drillUnread") }}
-                </div>
-                <div>
-                  {{ t("sample_" + d.integrity) }} · {{ t("poSamples") }}
-                  {{ d.samples }}
-                </div>
-                <strong v-if="!d.current">{{ t("drillPast") }}</strong>
-              </article>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+                <details v-if="r.copies.length">
+                  <summary>{{ t("po_copy") }} · {{ r.copies.length }}</summary>
+                  <div v-for="copy in r.copies" :key="copy">{{ copy }}</div>
+                </details>
+              </td>
+              <td>
+                <ProtectionPlans :admin="admin" :plans="r.plans" /><span
+                  v-if="!r.plans.length"
+                  >{{ t(data.partial ? "unknown" : "poNoPlans") }}</span
+                >
+              </td>
+              <td>
+                <strong
+                  v-if="
+                    !r.drills.some(
+                      (d) => d.current && d.end && d.result === 'verified',
+                    )
+                  "
+                  >{{ t("poUnverified") }}</strong
+                >
+                <article v-for="d in r.drills" :key="d.point + d.at + d.end">
+                  <b>{{ d.point }}</b>
+                  <div>{{ t("poStart") }} · {{ date(d.at) }}</div>
+                  <div>
+                    {{ t("poEnd") }} · {{ d.end ? date(d.end) : t("unknown") }}
+                  </div>
+                  <div>
+                    {{ t("drill_" + d.result) }} ·
+                    {{ t(d.readable ? "drillReadable" : "drillUnread") }}
+                  </div>
+                  <div>
+                    {{ t("sample_" + d.integrity) }} · {{ t("poSamples") }}
+                    {{ d.samples }}
+                  </div>
+                  <strong v-if="!d.current">{{ t("drillPast") }}</strong>
+                </article>
+              </td>
+            </tr>
+          </tbody>
+        </table></ResourceList
+      >
       <template v-if="data.cloud.length"
         ><h3>{{ t("cloud") }}</h3>
         <p>{{ t("poCloud") }}</p>
-        <ProtectionPlans :plans="data.cloud"
+        <ProtectionPlans :admin="admin" :plans="data.cloud"
       /></template>
     </template>
   </section>
@@ -259,16 +331,10 @@ header {
   margin-bottom: 16px;
 }
 table {
-  width: 100%;
   table-layout: fixed;
-  border-collapse: collapse;
 }
-th,
 td {
-  text-align: left;
   vertical-align: top;
-  padding: 12px;
-  border-bottom: 1px solid var(--el-border-color);
 }
 th:first-child {
   width: 24%;
@@ -291,6 +357,7 @@ article + article {
   margin: 12px 0;
 }
 .danger {
+  display: block;
   color: var(--el-color-danger);
 }
 </style>

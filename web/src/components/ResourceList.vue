@@ -18,6 +18,7 @@ const props = defineProps<{
   searchTarget?: (row: T) => string;
   searchText: (row: T) => string;
   placeholder?: string;
+  originalLabel?: string;
   filters?: readonly {
     key: string;
     label: string;
@@ -149,7 +150,7 @@ function reset() {
                 update({ sort: ($event.target as HTMLSelectElement).value })
               "
             >
-              <option value="">{{ t("original") }}</option>
+              <option value="">{{ originalLabel || t("original") }}</option>
               <option v-for="sort in sorts" :key="sort.key" :value="sort.key">
                 {{ sort.label }}
               </option>

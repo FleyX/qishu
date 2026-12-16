@@ -3,7 +3,7 @@ import { useI18n } from "vue-i18n";
 import type { paths } from "../../openapi";
 type Plans =
   paths["/api/protection"]["get"]["responses"][200]["content"]["application/json"]["data"]["cloud"];
-defineProps<{ plans: Plans }>();
+defineProps<{ plans: Plans; admin?: boolean }>();
 const { t, locale, te } = useI18n();
 function state(value: string) {
   if (value === "readFailed") return t("ioFailed");
@@ -17,8 +17,14 @@ function date(ms: number) {
   <article v-for="p in plans" :key="p.timer">
     <b>{{ t("poKind_" + p.kind) }} · {{ state(p.active) }}</b>
     <div>{{ t("taskBoot") }} · {{ state(p.boot) }}</div>
-    <div>{{ p.timer }} {{ p.target }}</div>
-    <div>{{ p.rules.join(" · ") }}</div>
+    <div>
+      <RouterLink
+        v-if="admin"
+        :to="{ path: '/tasks', query: { timer: p.timer } }"
+        >{{ p.timer }}</RouterLink><span v-else>{{ p.timer }}</span>
+      {{ p.target }}
+    </div>
+    <div>{{ (p.rules ?? []).join(" · ") }}</div>
     <div>
       {{ t("poRun") }} · {{ date(p.at) }} ·
       {{

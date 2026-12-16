@@ -8,9 +8,12 @@ import { request, ApiError } from "../../api";
 import { write, message } from "../auth/session";
 import RecoveryDrill from "./RecoveryDrill.vue";
 import ReplicationCredential from "./ReplicationCredential.vue";
+import { protectionMessages } from "./protectionMessages";
+import TransferRuns from "./TransferRuns.vue";
 import type { paths } from "../../openapi";
 type Endpoint = paths["/api/tasks/editor"]["post"];
 type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
+const { t: label } = useI18n({ messages: protectionMessages });
 const props = defineProps<{ admin: boolean }>();
 const { t } = useI18n();
 const form = reactive({
@@ -94,8 +97,9 @@ async function submit(kind: "preview" | "review" | "confirm") {
 }
 </script>
 <template>
-  <section class="replica">
-    <h2>{{ t("replication") }}</h2>
+  <TransferRuns v-if="admin" />
+  <section class="replica q-panel">
+    <h2>{{ t("repDirection") }}</h2>
     <p v-if="!admin" role="alert">{{ t("adminOnly") }}</p>
     <template v-else>
       <p>{{ t("repHelp") }}</p>
@@ -128,15 +132,15 @@ async function submit(kind: "preview" | "review" | "confirm") {
         >{{ t("repPeer") }}
         <ElInput v-model="form.peer" :disabled="busy || !!result" />
       </label>
-      <p v-if="form.direction">{{ t("repSSH") }}</p>
+      <p v-if="form.direction">{{ t("repSSH") }} {{ label("credential") }}</p>
       <p v-if="busy" role="status">{{ t("repBusy") }}</p>
-      <p v-if="failure">{{ failure }}</p>
+      <p v-if="failure" role="alert">{{ failure }}</p>
       <p v-if="notice" role="status">{{ t(notice) }}</p>
       <template v-if="result">
         <p v-if="result.times?.length">
           {{ result.zone }} · {{ result.times.join(" · ") }}
         </p>
-        <table>
+        <table class="q-table">
           <thead>
             <tr>
               <th
@@ -197,7 +201,8 @@ async function submit(kind: "preview" | "review" | "confirm") {
 </template>
 <style scoped>
 .replica {
-  max-width: 64rem;
+  max-width: 710px;
+  overflow-wrap: anywhere;
 }
 .fields {
   display: grid;
@@ -213,14 +218,12 @@ select {
   margin: 0.5rem;
 }
 table {
-  width: 100%;
-  text-align: left;
-  margin: 1rem 0;
-  overflow-wrap: anywhere;
+  margin: var(--q-gap) 0;
 }
-td,
-th {
-  padding: 0.65rem;
-  border-bottom: 1px solid var(--el-border-color);
+.replica :deep(.el-button) {
+  height: auto;
+  white-space: normal;
+  line-height: 1.5;
+  margin: 4px;
 }
 </style>
