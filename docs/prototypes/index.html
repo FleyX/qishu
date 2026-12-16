@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>栖枢 · 离线演示</title>
+<style>
+*{box-sizing:border-box}
+body{--bg:#f0f4f8;--paper:white;--line:#dce3ea;--ink:#192d44;--sub:#566a80;--accent:#185ec1;--soft:#eaf2ff;--second:#008987;--gap:14px;--pad:18px;--radius:5px;--rail:202px;--bar:58px;--ok:#057053;--warn:#a34e00;--bad:#bb313a;margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,"Segoe UI",Arial,"PingFang SC","Microsoft Yahei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}
+.B{--bg:white;--line:#e5e5e2;--ink:#1e201e;--sub:#666962;--accent:#20241f;--soft:#efefec;--second:#838c82;--gap:30px;--pad:0px;--radius:0px;--rail:216px;--bar:64px}
+.C{--bg:#f2f6f4;--line:#dde8e4;--ink:#173932;--sub:#55716c;--accent:#0b7865;--soft:#dbf1e8;--second:#7661c9;--gap:20px;--pad:23px;--radius:20px;--rail:218px;--bar:68px;font-size:15px}
+body.fold{--rail:68px}
+button,input,select{font:inherit;color:inherit;border:0;background:none;padding:0}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:min(var(--radius),14px);padding:6px 9px}
+button:hover:not(:disabled){background:var(--soft);color:var(--accent)}
+button:disabled{cursor:default;opacity:.55}
+:focus-visible{outline:3px solid #3576ea;outline-offset:2px;z-index:1}
+h1,h2,h3,p{margin:0}
+h1{font-size:23px;letter-spacing:-.5px}
+.B h1{font-size:32px;font-weight:500}
+.C h1{font-size:27px}
+h2{font-size:16px;display:flex;align-items:center;gap:9px;min-height:28px}
+.C h2{font-size:17px}
+small,.muted{color:var(--sub);font-weight:400}
+small{font-size:13px}
+.A small{font-size:12px}
+.ico{width:18px;height:18px;flex-shrink:0;vertical-align:middle}
+.row,.spread,.brand,header,.pageTitle,.strip,.filters,.item{display:flex;align-items:center;gap:12px}
+.spread,.item,.pageTitle{justify-content:space-between}
+.end{margin-left:auto}
+.good{color:var(--ok)}
+.hot{color:var(--warn)}
+.fail{color:var(--bad)}
+.dot:before{content:"";display:inline-block;background:currentColor;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:2px}
+aside{position:fixed;inset:0 auto 0 0;width:var(--rail);display:flex;flex-direction:column;border-right:1px solid var(--line);background:#fafaf9;color:#4f534e}
+.A aside{background:#132338;color:#c6d3e4;border:0}
+.C aside{background:white}
+.brand{height:var(--bar);padding-left:18px;font-size:20px;color:var(--ink);flex-shrink:0}
+.brand svg{width:34px;background:#183434;border-radius:9px}
+.A .brand svg{background:none;width:40px}
+.A .brand{color:white}
+.brand b+span{font-size:15px;opacity:.75;letter-spacing:.5px}
+nav{overflow:auto;padding:14px 11px;flex:1}
+nav button,.dock button{width:100%;justify-content:flex-start;gap:13px;min-height:38px;padding-left:14px}
+.B nav button,.C nav button{min-height:43px}
+nav .group{font-size:12px;margin-top:11px;opacity:.78}
+.group svg{width:14px;margin-left:auto}
+nav [aria-current]{background:var(--soft);color:var(--accent);font-weight:bold}
+.A aside button:hover{background:#253e59;color:white}
+.A nav [aria-current]{background:#235eb2;color:white}
+.B nav [aria-current]{border-left:3px solid}
+.C nav [aria-current]{border-radius:24px}
+.dock{border-top:1px solid #87949940;padding:10px}
+.dock p{font-size:12px;margin:10px 6px}
+.switch{display:flex;gap:5px}
+.switch button{justify-content:center;border:1px solid #8496a75c;padding:4px;min-height:30px}
+.switch [aria-pressed=true],.primary{background:var(--accent);color:white;font-weight:bold}
+.A .switch [aria-pressed=true]{background:white;color:var(--ink)}
+.fold aside span,.fold .group,.fold .brand b,.fold .dock p{display:none}
+.fold aside button{justify-content:center;padding:7px}
+.fold .brand{padding:0;justify-content:center}
+.fold .switch{flex-direction:column}
+header{position:sticky;top:0;margin-left:var(--rail);height:var(--bar);padding:0 22px;background:white;border-bottom:1px solid var(--line);z-index:4;gap:8px}
+.C header{background:var(--bg);border:0}
+.search{min-width:220px;justify-content:flex-start;background:var(--bg);border:1px solid var(--line);color:var(--sub);margin-right:10px;font-size:13px}
+.C .search{background:white;border:0;border-radius:22px;padding:10px 16px}
+kbd{font-family:inherit;font-size:12px;margin-left:auto}
+.avatar{display:grid;place-items:center;border-radius:50%;width:30px;height:30px;background:var(--soft);color:var(--accent);font-weight:700}
+.count{background:var(--bad);color:white;border-radius:9px;min-width:17px;font-size:11px}
+main{margin-left:var(--rail);padding:20px 24px 48px;display:grid;gap:var(--gap)}
+.B main{padding:30px 4vw 64px}
+.C main{padding:14px 32px 48px}
+.outline,select,input{background:white;border:1px solid var(--line);border-radius:min(var(--radius),22px);padding:7px 12px}
+.grid{display:grid;gap:var(--gap);grid-template-columns:repeat(2,minmax(0,1fr))}
+.trio{grid-template-columns:repeat(3,minmax(0,1fr))}
+.quad{grid-template-columns:repeat(4,minmax(0,1fr))}
+section{background:white;border:1px solid var(--line);border-radius:var(--radius);padding:var(--pad);min-width:0}
+.A section h2{margin:-12px -18px 12px;padding:4px 16px 9px;border-bottom:1px solid var(--line);font-size:14px}
+.A section h2 svg{color:var(--sub)}
+.B section{border:0;border-top:1px solid var(--line);padding-top:20px}
+.B section h2{margin-bottom:14px}
+.B h2>.ico{display:none}
+.C section{border:0;box-shadow:0 3px 10px #17473609}
+.C h2{margin-bottom:12px}
+.C h2>.ico{color:var(--accent);width:22px;height:22px}
+.item{width:100%;padding:9px 0;border-radius:0}
+.item+.item{border-top:1px solid var(--line)}
+.item span:first-child{text-align:left}
+.alerts .item{justify-content:flex-start}
+.alerts .item b{min-width:105px}
+.alerts .item small{margin-left:auto}
+.A .alerts{display:flex;background:white;border:1px solid var(--line);border-radius:5px;align-items:center}
+.A .alerts .item{padding:12px 18px;border:0;border-left:1px solid var(--line);flex:1}
+.alerts strong{padding:0 18px;white-space:nowrap}
+.C .alerts .item{padding:12px;border:0;border-radius:14px}
+.C .alerts .item+.item{margin-top:8px}
+.C .alerts .fail{background:#fff0ef}
+.C .alerts .hot{background:#fff5e3}
+.strip{gap:18px;font-size:13px}
+.C .host{background:#dceee6;display:flex;align-items:center;justify-content:space-between}
+.machine{width:36%;max-width:215px}
+.host b{font-size:23px}
+.host p{margin-top:9px}
+.B .host b{font-size:34px;font-weight:500;letter-spacing:-1px}
+.value{font-size:29px;font-weight:600;line-height:1.3;letter-spacing:-1px}
+.B .value{font-weight:400;font-size:34px}
+.value small{letter-spacing:0;margin-left:4px}
+.meter{height:9px;background:var(--line);margin:13px 0;border-radius:10px;overflow:hidden;display:block}
+.meter i{height:100%;display:block;background:var(--accent)}
+.A .meter{height:14px;border-radius:0;mask:repeating-linear-gradient(90deg,#000 0 calc(2% - 2px),transparent calc(2% - 2px) 2%)}
+.ring{width:128px;position:relative;flex-shrink:0}
+.ring strong{position:absolute;inset:0;display:grid;place-items:center;font-size:24px}
+.plot{position:relative;margin-top:12px;cursor:crosshair}
+.plot>svg{display:block;width:100%;height:85px;overflow:visible}
+.B .plot>svg{height:74px}
+.C .plot>svg{height:96px}
+.axis{font-size:12px;color:var(--sub);margin-top:6px}
+.readout{position:absolute;bottom:75%;background:#132338;color:white;padding:7px 10px;font-size:12px;pointer-events:none;border-radius:5px;white-space:nowrap;z-index:2;line-height:1.8}
+.legend{color:var(--accent)}
+.other{color:var(--second)}
+.thermal{margin:14px 0 10px;display:flex;gap:7px}
+.thermal button{flex:1;flex-direction:column;padding:8px 1px;gap:4px;background:var(--bg)}
+.thermal button.hot{background:#fff1da}
+.B .thermal button{border-bottom:2px solid var(--line)}
+.B .thermal button.hot{border-color:currentColor;background:none}
+.C .thermal button{border-radius:24px;padding:14px 2px}
+.thermal b{font-size:16px}
+.B .pool{display:flex;align-items:center;gap:30px}
+.B .pool div:last-child{flex:1}
+.B .meter{height:6px;border-radius:0}
+.B .pool h2{margin:0}
+@media(max-width:1340px){body:not(.fold){--rail:184px}.C main,.B main{padding-left:22px;padding-right:22px}.C{--pad:18px}.strip,.alerts .item{gap:9px}.B .value{font-size:29px}.ring{width:104px}}
+
+.filters{gap:5px}
+.filters button[aria-pressed=true]{background:var(--soft);color:var(--accent);font-weight:700}
+.B .filters button[aria-pressed=true]{background:none;border-bottom:2px solid}
+.C .filters button[aria-pressed=true]{background:var(--accent);color:white}
+.filters button{padding:7px 14px;border-radius:18px}
+.A .filters button,.B .filters button{border-radius:3px}
+.table{background:white}
+.line{display:grid;grid-template-columns:1.2fr 1.6fr 1fr 1fr 1fr 1.3fr 1fr 1fr 1fr 24px;gap:9px;align-items:center;padding:17px 15px;border-top:1px solid var(--line);text-align:left;width:100%;border-radius:0}
+.A .table{border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.A .line:first-child{background:#f7f9fc;border:0}
+.A .line b,.A .line code{font-family:Consolas,monospace}
+.line .meter{margin:0;height:5px;width:42px;mask:none}
+.line .hot i,.hot .meter i{background:#db771c}
+.B .line{grid-template-columns:1.45fr 1.3fr 1fr 1.1fr 1fr 1fr 24px;padding:16px 2px}
+.line small{display:block}
+.B .line b{font-weight:500;font-size:17px}
+.line.muted{font-size:13px;padding-block:8px}
+.line.muted button{justify-content:flex-start;padding-left:0}
+.device{display:block;text-align:left;background:white;border-radius:20px;padding:20px;box-shadow:0 3px 10px #17473609}
+.device .value{font-size:24px}
+.device hr{border:0;border-top:1px solid var(--line);margin:15px 0}
+.device .art{width:56px;height:60px}
+.device .spread+.spread{margin-top:8px}
+.device.attention{background:#fff7e9;box-shadow:inset 0 0 0 1px #edca91}
+.attention{background:#fff8ec}
+.B .attention{background:none}
+.line[aria-pressed=true],.device[aria-pressed=true]{background:var(--soft);box-shadow:inset 3px 0 var(--accent)}
+.device[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+.line:focus-visible{outline-offset:-3px}
+dialog{background:white;color:inherit;border:0;padding:24px;box-shadow:0 12px 46px #172a4030;border-radius:var(--radius);width:510px}
+dialog::backdrop{background:#12253842}
+dialog h2{margin-bottom:20px}
+dialog p{margin:14px 0}
+dialog.drawer{height:100%;max-height:none;margin:0 0 0 auto;border-radius:0;width:450px;padding:30px}
+dialog.menu{margin:0;position:fixed;top:var(--bar);left:auto;right:20px;width:max-content;min-width:260px;max-width:540px}
+dialog.menu::backdrop{background:transparent}
+dialog.review{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;border-radius:0;text-align:center;padding-top:32vh}
+dialog input{width:100%;margin-bottom:14px}
+body:has(dialog[open]){overflow:hidden}
+@media(prefers-reduced-motion:no-preference){button{transition:background-color .14s,color .14s}}
+.readings{align-items:flex-end;justify-content:space-between}
+.readings .value{white-space:nowrap}
+.B .readings{height:65px;justify-content:flex-start;gap:29px}
+.B .readings .dot{display:block;margin:0}
+.A .readings{justify-content:flex-start}
+.A dialog .alerts{display:block;border:none}
+.A dialog .alerts .item{border:0}
+.A dialog .alerts .item+.item{border-top:1px solid var(--line)}
+.B main:has(.table){gap:18px}
+.B .line{padding-block:12px}
+@media(max-width:1380px){
+ .A .readings{gap:8px}
+ .A .readings .value{font-size:25px}
+ .A .readings .value small{margin-left:1px;font-size:11px}
+ .A .readings .dot:before{margin-right:3px}
+}
+@media(max-height:780px){
+ .C{--bar:58px;--gap:15px;--pad:17px}
+ .C main{padding-top:9px}
+ .C .plot>svg{height:75px}
+ .C h2{margin-bottom:8px}
+ nav{padding-block:5px}
+ nav button,.B nav button,.C nav button{min-height:31px;padding-block:4px}
+ nav .group{margin-top:4px}
+ .dock{padding-block:4px}
+ .dock p{margin:4px 6px}
+}
+</style>
+<body>
+<div id="app"></div>
+<dialog aria-labelledby="modalTitle"></dialog>
+<script>
+const paths={
+ overview:'M3 3h7v9H3z M14 3h7v5h-7z M3 16h7v5H3z M14 12h7v9h-7z',
+ disks:'M3 13l3-9h12l3 9v6H3z M3 13h18M6 16h1m3 0h1',
+ pool:'M3 6a9 3.5 0 1 0 18 0a9 3.5 0 1 0-18 0v12a9 3.5 0 0 0 18 0V6 M3 12a9 3.5 0 0 0 18 0',
+ folder:'M3 5h7l2 3h9v12H3z',
+ share:'M5 13l11 5M5 11l11-5M16 5a3 3 0 1 0 6 0a3 3 0 1 0-6 0M16 19a3 3 0 1 0 6 0a3 3 0 1 0-6 0M2 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+ shield:'M12 2L3 6v5q0 7 9 11q9-4 9-11V6z M8 12l3 3 5-6',
+ clock:'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M12 6v6l4 2',
+ activity:'M2 12h5l3-9 4 18 3-9h5',
+ settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+ search:'M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0M15 15l6 6',
+ bell:'M4 17q2-2 2-8a6 6 0 0 1 12 0q0 6 2 8zM10 20q2 3 4 0',
+ fold:'M3 4h18v16H3zM9 4v16',
+ next:'M9 6l6 6-6 6',down:'M6 9l6 6 6-6',up:'M6 15l6-6 6 6',
+ full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+ close:'M6 6l12 12M6 18L18 6',
+ fail:'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M9 9l6 6M9 15l6-6',
+ hot:'M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0M12 9v8',
+ cpu:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+ ram:'M2 6h20v11H2zM6 10v3m4-3v3m4-3v3m4-3v3M6 17v2m4-2v2m4-2v2m4-2v2',
+ net:'M7 20V4L2 9M7 4l5 5m5-5v16l-5-5m5 5l5-5',
+ star:'M12 2l3 7 7 .5-5.5 5 1.5 7-6-4-6 4 1.5-7-5.5-5L9 9z',
+ users:'M8 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8M1 21v-2q0-5 7-5t7 5v2M16 3q7 4 0 8m1 3q5 1 5 7',
+ server:'M3 4h18v6H3zM3 14h18v6H3zM6 7h1m-1 10h1'
+}
+const icon=id=>`<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="${paths[id]}"/></svg>`
+const button=(id,label='',title='',extra='')=>`<button data-id="${id}" ${title?`title="${title}" aria-label="${title}"`:''} ${extra}>${label||icon(id)}</button>`
+const heading=(id,label,after='')=>`<h2>${icon(id)}${label}${after}</h2>`
+const item=(left,right)=>`<div class="item"><span>${left}</span><span>${right}</span></div>`
+const meter=p=>`<span class="meter"><i style="width:${p}%"></i></span>`
+const app=document.querySelector('#app'), modal=document.querySelector('dialog')
+const devices=[41,34,36,35,54,37,33].map((temp,i)=>({
+ i,temp,name:i?'sd'+'abcdef'[i-1]:'nvme0n1',serial:i?'QS8T-27A'+i:'QS51-NV01',
+ type:i?'HDD':'NVMe',size:i?'8 TB':'512 GB',role:i?'数据盘':'系统盘',
+ status:i===4?'温度偏高':'正常',power:i===6?'运行时挂起':'活动',sample:i===6?'13:45':'14:00'
+}))
+const schemes={A:'专业运维',B:'现代极简',C:'精致家用'}
+const pages={overview:'概览',disks:'物理磁盘'}
+const groups=[['存储与共享','disks','pool','folder','share'],['自动化','shield','clock'],['系统管理','users','server','activity']]
+const names={...pages,pool:'存储池',folder:'文件管理',share:'网络共享',shield:'数据保护',clock:'计划任务',users:'账户与组',server:'系统服务',activity:'后台操作',settings:'面板设置',bell:'通知中心'}
+let scheme,page,fold=false,selected=-1,filter=0,order=0,closed=new Set(),timer,origin
+const logo=`
+<svg font-family="-apple-system-body, ui-sans-serif, -apple-system, system-ui, &quot;Segoe UI&quot;, Helvetica, &quot;Apple Color Emoji&quot;, Arial, sans-serif, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;" font-weight="400" data-d-component="svg" fill="currentColor" style="color:rgb(237, 237, 237)" viewBox="0 0 200 170" width="180px" xmlns="http://www.w3.org/2000/svg"><path d="M38 77 L100 25 L162 77" fill="none" stroke="#D6B77D" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M52 76 V139 H148 V76" fill="none" stroke="#B7DCCB" stroke-width="8" stroke-linejoin="round"/><circle cx="100" cy="92" r="17" fill="#D6B77D"/><circle cx="69" cy="119" r="7" fill="#B7DCCB"/><circle cx="131" cy="119" r="7" fill="#B7DCCB"/><path d="M100 109 L69 119 M100 109 L131 119" stroke="#B7DCCB" stroke-width="4" stroke-linecap="round"/></svg>`
+function navigation(){
+ const link=id=>button(id,icon(id)+`<span>${names[id]}</span>`,names[id],page===id?'aria-current="page"':'')
+ return `<aside><div class="brand">${logo}<b>栖枢</b><span>Qishu</span></div><nav>${link('overview')}
+ ${groups.map(([group,...links],i)=>button('group'+i,group+icon(closed.has(i)?'next':'down'),'',`class="group" aria-expanded="${!closed.has(i)}"`)+(!fold&&closed.has(i)?'':links.map(link).join(''))).join('')}</nav>
+ <div class="dock">${link('bell')}${link('settings')}<p>离线演示 · ${schemes[scheme]}</p>
+ <div class="switch">${Object.keys(schemes).map(s=>button(s,s,schemes[s],`aria-pressed="${scheme===s}"`)).join('')}</div>
+ ${button('review',icon('clock')+'<span>三秒评审</span>','三秒评审')}</div></aside>
+ <header>${button('fold','',fold?'展开导航':'收起导航')}<span class="muted">Qishu-NAS</span>${icon('next')}${page==='disks'?'存储与共享'+icon('next'):''}<b>${pages[page]}</b><small>· 合成演示</small>
+ ${button('search',icon('search')+'搜索页面与资源<kbd>Ctrl K</kbd>','全局搜索','class="search end"')}
+ ${button('full','','切换全屏')+button('activity','','后台操作')+button('bell',icon('bell')+'<span class="count">2</span>','2 项通知')+button('account','<span class="avatar">Q</span>管理员'+icon('down'),'账户')}</header>`
+}
+const alerts=`<div class="alerts">
+ ${button('failure',icon('fail')+'<b>异地复制失败</b><span>相册异地备份</span><small>02:14</small>'+icon('next'),'','class="item fail"')}
+ ${button('disk4',icon('hot')+'<b>磁盘温度偏高</b><span>sdd · 54 °C</span><small>14:00</small>'+icon('next'),'','class="item hot"')}</div>`
+const machine=`<svg class="machine" viewBox="0 0 200 138" aria-hidden="true">
+ <ellipse cx="101" cy="120" rx="92" ry="10" fill="#bddbcf"/>
+ <path fill="#8bb6a8" d="M15 30L150 31l33-21v91l-33 20H15z"/>
+ <path fill="#f9fffc" d="M15 30l32-21h136l-33 21z"/>
+ <rect x="12" y="29" width="142" height="92" rx="7" fill="#f5fffb"/>
+ <rect x="20" y="38" width="109" height="75" rx="4" fill="#203c39"/>
+ ${Array.from({length:6},(_,i)=>`<g transform="translate(${24+i*17.4},42)"><rect width="14" height="67" rx="3" fill="#46625e"/><rect x="3" y="17" width="8" height="45" rx="2" fill="#294641"/><circle cx="7" cy="7" r="2.2" fill="${i===3?'#ffb452':'#93edbb'}"/></g>`).join('')}
+ <circle cx="141" cy="46" r="5" fill="#82c8a5"/><path stroke="#94aeac" stroke-width="3" d="M137 97h8m-8 6h8"/>
+ </svg>`
+function host(){
+ const details=`<p>Debian 13　·　Intel Core i5-12500</p><p class="muted">运行 26 天 8 小时　·　SMB / NFS 在线</p>`
+ if(scheme==='A')return `<div class="strip">${icon('server')}<b>Qishu-NAS</b><span class="dot good">在线</span> Debian 13　 Intel Core i5-12500　 运行 26 天 8 小时　 SMB / NFS 在线</div>`+alerts.replace('alerts">','alerts"><strong>2 项待处理</strong>')
+ return `<div class="grid"><section class="host"><div><div class="row"><b>Qishu-NAS</b><small class="dot good">在线</small></div>${details}</div>${scheme==='C'?machine:''}</section><section>${heading('bell','2 项待处理')}${alerts}</section></div>`
+}
+function capacity(){
+ const title=heading('pool','存储池 · tank','<small class="good dot end">健康</small>')
+ const amount='<div class="value">16.8<small>/ 28.0 TiB 已用</small></div>'
+ const info='<small>RAIDZ2　·　6 × 8 TB 原始容量</small>'
+ const free='<span>可用 11.2 TiB</span>'
+ if(scheme==='B')return `<section class="pool"><div>${title}${info}</div>${amount}<div>${meter(60)}<div class="spread"><small>已用 60%</small><small>${free}</small></div></div></section>`
+ if(scheme==='C')return `<section>${title}<div class="row"><div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--soft)" stroke-width="13"/><circle cx="60" cy="60" r="50" fill="none" stroke="var(--accent)" stroke-width="13" stroke-linecap="round" stroke-dasharray="188.5 314" transform="rotate(-90 60 60)"/></svg><strong>60%</strong></div><div>${amount}${free}</div></div>${info}</section>`
+ return `<section>${title}${amount}${meter(60)}<div class="spread">已用 60%${free}</div><br>${info}</section>`
+}
+// 共用同一时间轴，凌晨备份和白天访问分别影响四条曲线。
+const load=[15,9,28,31,17,25,9,15,25,13,21,9,14,8,5,6,13,6,8,13,6,5,9,17,76,88,69,45,12,5,4,6,4,5,6,7,19,12,18,29,14,41,27,12,22,14,21,29,24]
+const metrics=[
+ ['cpu','CPU 使用率','%',100,['使用率'],[18]],
+ ['ram','内存使用率','%',100,['使用率'],[45]],
+ ['net','网络吞吐','MB/s',250,['接收','发送'],[38,12]],
+ ['disks','磁盘 I/O','MB/s',320,['读取','写入'],[52,31]]
+].map(([id,title,unit,max,keys,current],m)=>({id,title,unit,max,keys,current,series:current.map((v,j)=>load.map((x,i)=>i===48?v:Math.round(m===1?38+x*.37+Math.sin(i)*2:m===0?x*.68+4:x*(m===2?2.4:3.1)*(j?0.35+0.2*Math.cos(i):1))))}))
+function plot(m){
+ const {max,series,title,unit}=metrics[m]
+ const seriesSvg=series.map((data,j)=>{
+ const color=j?'var(--second)':'var(--accent)'
+ const points=data.map((n,i)=>[i*10,100-n/max*100])
+ if(scheme==='C'&&m>=2)return points.map(([x,y])=>`<rect x="${x-4+j*4.5}" y="${y}" width="4" height="${100-y}" rx="2" fill="${color}"/>`).join('')
+ const d=points.map(([x,y],i)=>i?scheme==='C'?`C${x-5} ${points[i-1][1]} ${x-5} ${y} ${x} ${y}`:`L${x} ${y}`:`M${x} ${y}`).join('')
+ return `<path d="${d}L480 100H0Z" fill="${color}" opacity="${scheme==='B'?0:.10}"/><path d="${d}" fill="none" stroke="${color}" stroke-width="${scheme==='C'?2.6:1.7}" vector-effect="non-scaling-stroke"/>`
+ }).join('')
+ return `<div class="plot" data-index="${m}" role="slider" tabindex="0" aria-label="${title}，左右键逐点查看" aria-valuemin="0" aria-valuemax="48" aria-valuenow="48" aria-valuetext="${reading(m,48)}">
+ <svg viewBox="0 0 480 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100H480M0 50H480M0 0H480" stroke="var(--line)" stroke-dasharray="5 4"/>${seriesSvg}<path class="cursor" stroke="var(--sub)" stroke-width="2"/></svg>
+ <div class="readout" hidden></div></div><div class="spread axis"><span>昨日 14:00</span><span>02:00</span><span>14:00</span></div>`
+}
+function reading(m,i){
+ const {series,unit,keys}=metrics[m]
+ const half=28+i
+ return `${half<48?'昨日':'今日'} ${String(Math.floor(half/2)%24).padStart(2,'0')}:${half%2?'30':'00'}　${series.map((data,j)=>keys[j]+' '+data[i]+' '+unit).join(' · ')}`
+}
+function metric(m){
+ const {title,id,unit,current,keys}=metrics[m]
+ const hint=['6 核','14.4 / 32 GiB','2.5 GbE','全部设备'][m]
+ return `<section>${heading(id,title,`<small class="end">${hint}</small>`)}
+ <div class="row readings">${current.map((v,j)=>`<div class="value">${m>=2?`<small class="dot ${j?'other':'legend'}">${keys[j]}</small> `:''}${v}<small>${unit}</small></div>`).join('')}</div>${plot(m)}</section>`
+}
+function overview(){
+ const trends=[0,1,2,3].map(metric)
+ const heat=`<section>${heading('hot','磁盘健康',button('disks','物理磁盘 '+icon('next'),'','class="end muted"'))}
+ <div class="thermal">${devices.map(d=>button('disk'+d.i,`<small>${d.name}</small><b>${d.temp}°</b>`,`${d.sample} · ${d.status} · ${d.temp} °C`,d.i===4?'class="hot"':'')).join('')}</div>
+ <small>SMART 7 块通过　·　sdf 为 13:45 历史读数（°C）</small></section>`
+ const protection=`<section>${heading('shield','数据保护','<small class="end">仅任务结果，未验证可恢复性</small>')}
+ ${button('failure','异地复制 · 相册异地备份<span class="end">02:14　失败</span>'+icon('next'),'','class="fail item"')}
+ ${item('定期快照 · tank/photos','<span class="good">14:00　成功</span>')+item('云同步 · tank/docs','<span class="good">03:30　成功</span>')}</section>`
+ const group=(cls,content)=>`<div class="grid ${cls}">${content}</div>`
+ const summary=scheme==='A'?group('quad',capacity()+trends.slice(0,3).join(''))+group('trio',trends[3]+heat+protection):
+ scheme==='B'?capacity()+group('quad',trends.join(''))+group('',heat+protection):
+ group('trio',capacity()+trends.slice(0,2).join(''))+group('trio',trends.slice(2).join('')+heat)+group('',protection+schedule())
+ return host()+`<div class="spread"><b>资源趋势　<small>过去 24 小时 · 每 30 分钟</small></b><small>02:00 夜间备份　/　08:00 起日常访问</small></div>`+summary+
+ group(scheme==='C'?'':'trio',(scheme==='C'?'':schedule())+`<section>${heading('activity','后台操作')}${item('执行中','0 项')}</section><section>${heading('star','个人收藏')}${item('应用快捷入口','<small>相册　·　影音库（仅展示）</small>')}</section>`)
+}
+function schedule(){
+ return `<section>${heading('clock','近期任务','<small class="end">下次执行</small>')}${item('定期快照','今日 15:00')+item('相册异地备份','明日 02:00')+item('云同步','明日 03:00')}</section>`
+}
+
+function art(d){
+ return `<svg class="art" aria-hidden="true" viewBox="0 0 56 60">${d.i?`<rect x="6" y="1" width="44" height="57" rx="6" fill="#314f4e"/><rect x="8" y="2" width="40" height="52" rx="5" fill="${d.i===4?'#f5cd89':'#b5d6cb'}"/><circle cx="28" cy="24" r="17" fill="#fff" opacity=".7"/><circle cx="28" cy="24" r="7" fill="#63938b"/><circle cx="28" cy="24" r="3" fill="white"/><path d="M40 47l-7-18 12 15z" fill="#395d55"/><path d="M13 48h9m-9-4h6" stroke="#34534f" stroke-width="2"/>`:
+ `<rect x="1" y="17" width="54" height="25" rx="3" fill="#527a69"/><path d="M7 23h12v13H7zm16 0h12v13H23z" fill="#173633"/><path d="M49 20v19" stroke="#e0b766" stroke-width="6"/>`}</svg>`
+}
+const sorts=['温度排序','温度从高到低','温度从低到高']
+function disks(){
+ let list=devices.filter(d=>filter===0||(filter===1?d.i===4:d.i!==4))
+ if(order)list.sort((a,b)=>order===1?b.temp-a.temp:a.temp-b.temp)
+ const controls=`<div class="filters">${['全部 7','温度偏高 1','正常 6'].map((s,i)=>button('filter'+i,s,'',`aria-pressed="${filter===i}"`)).join('')}
+ <small class="end">显示 ${list.length} 块</small>${button('sort',sorts[order]+icon(['net','down','up'][order]),'','class="outline"')}</div>`
+ const summary=`<div class="spread"><span>1 块系统盘　·　6 块数据盘　<small>tank / RAIDZ2　原始 48 TB　可用 11.2 TiB</small></span>${button('disk4',icon('hot')+'sdd 温度偏高 · 54 °C'+icon('next'),'','class="hot"')}</div>`
+ const head=scheme==='A'?['设备','序列号','用途','原始容量','健康','温度','运行时电源','SMART','采样','']:['设备 / 序列号','用途 / 原始容量','健康','温度','运行时电源','SMART / 采样','']
+ return summary+controls+(scheme==='C'?'<div class="grid quad">':`<div class="table"><div class="line muted">${head.map(h=>h==='温度'?button('sort','温度'+icon(['net','down','up'][order])):'<span>'+h+'</span>').join('')}</div>`)+list.map(d=>{
+ const {name,i,temp,type,serial,size,power,status,sample,role}=d
+ const state=`<span class="dot ${i===4?'hot':'good'}">${status}</span>`
+ const temperature=`<span class="row ${i===4?'hot':''}">${temp} °C${scheme==='A'?meter(temp/65*100):''}</span>`
+ const content=scheme==='A'?`<b>${name}</b><code>${serial}</code><span>${role}</span><span>${size}</span>${state}${temperature}<span>${power}</span><span>通过</span><span>${sample}</span>${icon('next')}`:
+ scheme==='B'?`<span><b>${name}</b><small>${serial}</small></span><span>${role}<small>${type}　${size}</small></span>${state}${temperature}<span>${power}</span><span>通过<small>${sample}</small></span>${icon('next')}`:
+ `<span class="row">${art(d)}<span><b style="font-size:19px">${name}</b><br><small>${role} · ${type}</small></span><span class="end">${icon('next')}</span></span><hr>
+ <span class="spread"><b>${size}</b><span class="value ${i===4?'hot':''}">${temp} °C</span></span>
+ <span class="spread">${state}<small>${power}</small></span><span class="spread"><small>SMART 通过</small><small>采样 ${sample}</small></span>`
+ return button('disk'+i,content,'',`class="${scheme==='C'?'device':'line'} ${i===4?'attention':''}" aria-pressed="${selected===i}"`)
+ }).join('')+`</div><small>温度、健康和 SMART 取自所示采样时间。sdf 为历史读数，运行时挂起不能确认磁盘休眠。查看详情不会唤醒磁盘。</small>`
+}
+function render(focus){
+ document.body.className=scheme+(fold?' fold':'')
+ document.title=`${pages[page]} · ${schemes[scheme]} · 栖枢离线演示`
+ app.innerHTML=navigation()+`<main><div class="pageTitle"><h1>${pages[page]}</h1><div class="row"><small>2026-12-16　14:00　UTC+8</small>${button('info',icon('settings')+'主机与采样','','class="outline"')}</div></div>
+ ${page==='overview'?overview():disks()}<small>离线合成环境 · 仅演示概览、物理磁盘及相关详情。其余功能仅展示，不连接 NAS 或执行操作。</small></main>`
+ if(focus)app.querySelector(`[data-id="${focus}"]`)?.focus({preventScroll:true})
+}
+function route(){
+ app.inert=false
+ clearTimeout(timer)
+ if(modal.open)modal.close()
+ const [,s,p]=location.hash.match(/^#([ABC])\/(overview|disks|review)$/)||[]
+ scheme=s||'A'
+ page=p==='disks'?'disks':'overview'
+ if(page==='disks')closed.delete(0)
+ render()
+ scrollTo(0,0)
+ if(p==='review')review()
+}
+function show(title,content,cls='drawer'){
+ if(!modal.open)origin=document.activeElement
+ modal.className=cls
+ modal.innerHTML=`<h2 id="modalTitle">${title}${button('close','','关闭','class="end"')}</h2>${content}`
+ if(!modal.open)modal.showModal()
+ else modal.querySelector('button')?.focus()
+ modal.querySelector('input, [autofocus]')?.focus()
+}
+function detail(i){
+ selected=i
+ app.querySelectorAll('.line[data-id],.device').forEach(el=>el.setAttribute('aria-pressed',el.dataset.id==='disk'+i))
+ const d=devices[i]
+ show('物理磁盘 · '+d.name,`<p class="${i===4?'hot':'good'}">${d.status}　${d.temp} °C</p>`+
+ item('设备','/dev/'+d.name)+item('序列号',d.serial)+item('稳定标识',(i?'ata-Qishu_HDD_':'nvme-Qishu_SSD_')+d.serial)+item('用途',i?'数据盘 · tank / RAIDZ2':'系统盘 · Debian 13')+
+ item('类型 / 原始容量',d.type+' · '+d.size)+item('运行时电源',d.power)+item('盘片休眠',i?'未核实':'不适用')+
+ item('SMART 健康检查','通过')+item('健康与温度采样','2026-12-16 '+d.sample)+
+ (i===4?'<p class="hot">高于 50 °C 提醒阈值。请核对散热与风道。</p>':'')+
+ (i===6?'<p>当前展示历史读数。运行时挂起不能确认盘片已停转。</p>':'')+
+ '<p class="muted">仅显示合成记录，未发起检测或唤醒。</p>'+ (page==='overview'?button('locate','在物理磁盘页查看','','class="primary"'):''))
+}
+function review(){
+ fold=false
+ closed.clear()
+ render('review')
+ show('方案 '+scheme+' · 三秒评审','<p>开始后概览将显示三秒，请凭第一印象回答。</p>'+button('start','开始','','class="primary" autofocus'),'review')
+}
+function finish(){
+ app.inert=false
+ show('三秒已到','<p>现在需要处理吗？请说出你记得的异常类别。</p><p>回答后返回概览，定位涉及的具体设备和任务。</p>'+button('close','返回核对','','class="primary" autofocus'),'review')
+}
+function search(q=''){
+ const entries=[['overview','概览'],['disks','物理磁盘'],['info','主机与采样 Qishu-NAS'],['failure','异地复制 · 相册异地备份'],...devices.map(d=>['disk'+d.i,d.name+'　'+d.serial])]
+ modal.querySelector('#results').innerHTML=entries.filter(([,s])=>s.toLowerCase().includes(q.trim().toLowerCase())).map(([id,s])=>button(id,s+icon('next'),'','class="item"')).join('')||'<p>未找到演示资源</p>'
+}
+async function act(id,trigger){
+ if(id==='close'){modal.close();return}
+ if(id==='start'){
+ modal.close()
+ scrollTo(0,0)
+ app.inert=true
+ timer=setTimeout(finish,3000)
+ return
+ }
+ if(id==='review'){
+ if(page==='disks'){location.hash=scheme+'/review';return}
+ review();return
+ }
+ if(id==='full'){
+ try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+ catch{show('全屏不可用','请使用浏览器的全屏命令。','menu')}
+ return
+ }
+ if(id in schemes||id in pages||id==='locate'){
+ modal.close()
+ if(id==='locate'){filter=0;closed.delete(0)}
+ const target=(id in schemes?id:scheme)+'/'+(id==='locate'?'disks':id in pages?id:page)
+ if(location.hash!=='#'+target){history.pushState(null,'','#'+target);route()}
+ if(id==='locate'){
+ const el=app.querySelector(`.line[data-id="disk${selected}"],.device[data-id="disk${selected}"]`)
+ el?.focus();el?.scrollIntoView({block:'center'})
+ }else app.querySelector(`[data-id="${id}"]`)?.focus({preventScroll:true})
+ return
+ }
+ if(/^disk\d$/.test(id)){detail(+id.at(-1));return}
+ if(id==='info')show('主机与采样',item('主机','Qishu-NAS')+item('操作系统','Debian 13 · Linux 6.12')+item('处理器','Intel Core i5-12500')+item('内存','32 GiB')+item('网络','2.5 GbE · SMB / NFS')+item('系统盘','nvme0n1 · 512 GB')+item('存储池','tank · RAIDZ2 · 6 × 8 TB')+'<p>资源趋势每 30 分钟采样一次，磁盘健康每 15 分钟采样一次。挂起时保留最近读数。所有时间均为 UTC+8。</p>')
+ else if(id==='failure')show('异地复制 · 相册异地备份','<p class="fail">复制失败　2026-12-16 02:14</p>'+item('源数据集','tank/photos')+item('异地目标','vault/photos')+item('开始时间','2026-12-16 02:00')+item('上次成功','2026-12-15 02:26')+'<p>传输中断，远端连接超时。请检查网络及目标主机，核对两端快照和续传状态。</p><p class="muted">成功记录不能证明副本可恢复。</p>')
+ else if(id==='account')show('管理员 · 仅展示',['语言　简体中文','主题　浅色','修改密码','退出登录'].map(s=>button('',s,'','disabled class="item"')).join(''),'menu')
+ else if(id==='bell')show('通知中心 · 2 项待处理',alerts,'menu')
+ else if(id==='activity')show('后台操作','当前没有执行中的操作。','menu')
+ else if(id==='search'){
+ show('搜索演示页面与资源','<input aria-label="搜索" placeholder="输入页面、设备或任务名称"><div id="results"></div>','menu')
+ search()
+ }
+ else if(id in names)show(names[id],'<p>此入口仅展示。当前可体验概览与物理磁盘。</p>','menu')
+ else{
+ if(id==='fold')fold=!fold
+ if(id.startsWith('group')){const i=+id.at(-1);closed.has(i)?closed.delete(i):closed.add(i)}
+ if(id.startsWith('filter'))filter=+id.at(-1)
+ if(id==='sort')order=(order+1)%3
+ const second=id==='sort'&&trigger.closest('.line')
+ render(id)
+ if(second)app.querySelector('.line button')?.focus({preventScroll:true})
+ }
+}
+document.addEventListener('click',e=>{
+
+ const btn=e.target.closest('button')
+ if(btn)act(btn.dataset.id,btn)
+ else if(e.target===modal){
+ const r=modal.getBoundingClientRect()
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()
+ }
+})
+modal.onclose=()=>{if(!modal.open&&origin?.isConnected)origin.focus({preventScroll:true})}
+modal.oninput=e=>search(e.target.value)
+function inspect(plot,i){
+ const box=plot.querySelector('.readout'),value=reading(+plot.dataset.index,i)
+ plot.setAttribute('aria-valuenow',i)
+ plot.setAttribute('aria-valuetext',value)
+ box.textContent=value
+ box.hidden=false
+ box.style.left=Math.max(-10,Math.min(plot.clientWidth-box.offsetWidth+10,plot.clientWidth*i/48-box.offsetWidth/2))+'px'
+ plot.querySelector('.cursor').setAttribute('d',`M${i*10} 0v100`)
+}
+function hide(plot){
+ plot.querySelector('.readout').hidden=true
+ plot.querySelector('.cursor').removeAttribute('d')
+}
+app.onpointermove=e=>{
+ const p=e.target.closest('.plot')
+ if(p)inspect(p,Math.max(0,Math.min(48,Math.round((e.clientX-p.getBoundingClientRect().left)*48/p.clientWidth))))
+}
+app.onpointerout=e=>{
+ const p=e.target.closest('.plot')
+ if(p&&!p.contains(e.relatedTarget))hide(p)
+}
+app.onfocusin=e=>{if(e.target.matches('.plot'))inspect(e.target,+e.target.getAttribute('aria-valuenow'))}
+app.onfocusout=e=>{if(e.target.matches('.plot'))hide(e.target)}
+document.onkeydown=e=>{
+ if(e.ctrlKey&&e.key.toLowerCase()==='k'&&!modal.open&&!app.inert){e.preventDefault();act('search')}
+ if(e.target.matches('.plot')&&['ArrowRight','ArrowLeft'].includes(e.key)){
+ e.preventDefault();inspect(e.target,Math.max(0,Math.min(48,+e.target.getAttribute('aria-valuenow')+(e.key==='ArrowRight'?1:-1))))
+ }
+ if(e.target.matches('input')&&e.key==='Enter')modal.querySelector('#results button')?.click()
+}
+window.onhashchange=route
+route()
+</script>
+</body>
+</html>
