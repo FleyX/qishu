@@ -202,8 +202,10 @@ async function save() {
 </template>
 <style scoped>
 fieldset {
-  border: 1px solid var(--el-border-color);
-  border-radius: 6px;
+  border: 0;
+  border-top: 1px solid var(--el-border-color);
+  padding: 8px 0;
+  font-weight: normal;
   margin: 12px 0;
   min-width: 0;
 }
@@ -215,7 +217,7 @@ fieldset {
   margin: 6px 0;
 }
 .rule > :first-child {
-  min-width: 150px;
+  min-width: 210px;
   margin-right: 0;
 }
 textarea,

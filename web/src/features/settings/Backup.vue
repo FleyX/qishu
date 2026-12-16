@@ -143,7 +143,7 @@ function toggle(e: Event) {
 }
 </script>
 <template>
-  <details @toggle="toggle">
+  <details class="q-panel" @toggle="toggle">
     <summary>{{ t("backupTitle") }}</summary>
     <p>{{ t("backupScope") }}</p>
     <ElButton :disabled="busy" @click="run('list')">{{
@@ -218,11 +218,18 @@ function toggle(e: Event) {
 </template>
 <style scoped>
 details {
-  margin: 20px 0;
-  padding: 16px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 6px;
+  margin-top: var(--q-gap);
   overflow-wrap: anywhere;
+}
+p {
+  max-width: 710px;
+}
+.copy {
+  border-top: 1px solid var(--el-border-color);
+  padding-top: 12px;
+}
+.copy span {
+  margin-right: auto;
 }
 summary {
   cursor: pointer;

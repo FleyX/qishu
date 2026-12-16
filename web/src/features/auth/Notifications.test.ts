@@ -218,7 +218,7 @@ it("shows alert suppression and clears the policy on permission loss", async () 
   expect(page.text()).toContain("[warning] load");
   expect(page.text()).toContain("等待结果");
   expect(page.text()).toContain("未知");
-  expect(page.findAll("select")).toHaveLength(9);
+  expect(page.findAll("fieldset select")).toHaveLength(9);
   expect(page.find("textarea").element.value).toBe("demo.service");
   await page.findAll("textarea")[1]!.setValue("demo.service");
   await page.find("form:has(textarea)").trigger("submit");
@@ -266,5 +266,56 @@ it("localizes backup failures without interpreting other content", async () => {
   expect(page.text()).toContain("Scheduled panel backup");
   expect(page.text()).toContain("Manual panel backup");
   expect(page.text()).toContain("backup_create");
+  page.unmount();
+});
+
+it("combines local inbox filters and keeps focus when a read row disappears", async () => {
+  let read = false;
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/api/csrf") return Response.json({ data: { csrf: "test" } });
+    if (init?.method === "POST") {
+      read = true;
+      return Response.json({ data: { status: "ok" } });
+    }
+    return Response.json({
+      data: {
+        unread: read ? 1 : 2,
+        items: [
+          {
+            id: 3,
+            createdAt: 3,
+            read,
+            content: "[warning] cpu 恢复 / recovered",
+          },
+          {
+            id: 2,
+            createdAt: 2,
+            read: false,
+            content: "[critical] cpu 异常 / alert (99.00)",
+          },
+          { id: 1, createdAt: 1, read: true, content: "cpu" },
+        ],
+      },
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  const page = setup(false);
+  await flushPromises();
+  expect(page.get("tbody").text()).toContain("恢复通知");
+  expect(page.get("tbody").text()).toContain("普通通知");
+  expect(page.get("tbody").text()).toContain("告警通知");
+  await page.get('input[type="search"]').setValue("CPU");
+  const [status, kind, level] = page.findAll("select");
+  await status!.setValue("unread");
+  await kind!.setValue("recovered");
+  await level!.setValue("warning");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(page.findAll("tbody tr")).toHaveLength(1);
+  const button = page.get("tbody button");
+  (button.element as HTMLElement).focus();
+  await button.trigger("click");
+  await flushPromises();
+  expect(page.text()).toContain("没有匹配项");
+  expect(document.activeElement).toBe(page.get("h2").element);
   page.unmount();
 });

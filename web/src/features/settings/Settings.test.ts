@@ -207,6 +207,8 @@ it("requires L3, shows the new URL and confirms only after reading pending setti
     expect(page.get("a").attributes("href")).toContain(
       "127.0.0.1:8380/settings",
     );
+    expect(page.text()).toContain("120 秒内通过新路径确认");
+    expect(page.text()).toContain("通过命令行修复");
     expect(page.get('[role="status"]').text()).toContain("117");
     expect(page.findAll("button")).toHaveLength(1);
     await page.get("button").trigger("click");
@@ -314,6 +316,9 @@ it("rejects incomplete, unexpected and forbidden export responses without downlo
   const page = mount(Settings, { global: { plugins: [VueQueryPlugin, i18n] } });
   try {
     await flushPromises();
+    expect(page.text()).toContain("仅本机停服恢复");
+    expect(page.text()).toContain("恢复私钥由管理员离线保管");
+    expect(page.text()).toContain("恢复后所有会话失效");
     const button = page
       .findAll("button")
       .find((b) => b.text() === i18n.global.t("downloadSettings"))!;

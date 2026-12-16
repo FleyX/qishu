@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { settingsMessages } from "./settingsMessages";
 import Backup from "./Backup.vue";
 import { ref, computed, watch, onUnmounted } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
@@ -62,6 +63,8 @@ function valid(p: Policy) {
   );
 }
 const { t, locale } = useI18n();
+const { t: local } = useI18n({ messages: settingsMessages });
+const editor = ref<HTMLElement>();
 const client = useQueryClient();
 const { data, error, isPending, isFetching, refetch } = useQuery({
   queryKey: ["settings"],
@@ -189,6 +192,7 @@ function select(v: Settings["history"][number]) {
   base.value = data.value;
   clear();
   restore.value = v.id;
+  editor.value?.focus();
   access.value = display(v.access ?? data.value?.access);
   draft.value = { ...v.policy };
   notice.value = "";
@@ -330,7 +334,7 @@ async function save() {
 }
 </script>
 <template>
-  <section>
+  <section class="settings">
     <ElButton :disabled="busy || isFetching" @click="refetch()">{{
       t("refresh")
     }}</ElButton>
@@ -344,7 +348,8 @@ async function save() {
       {{ t(reason(error)) }}
     </p>
     <template v-else-if="data && base && draft">
-      <template v-if="pending">
+      <section v-if="pending" class="q-panel">
+        <p>{{ local("rollback") }}</p>
         <h3>{{ t("pendingAccess") }}</h3>
         <p role="status">
           {{ t(seconds ? "remainingAccess" : "expiredAccess", { seconds }) }}
@@ -370,7 +375,7 @@ async function save() {
           >{{ t("confirmAccess") }}</ElButton
         >
         <p v-if="notice" role="alert">{{ t(notice) }}</p>
-      </template>
+      </section>
       <template v-else>
         <p v-if="!data.writable" role="alert">{{ t("settings_readonly") }}</p>
         <p v-else-if="staleRestore" role="alert">{{ t("previewAgain") }}</p>
@@ -381,126 +386,140 @@ async function save() {
         >
           {{ t(notice) }}
         </p>
-        <form @submit.prevent="save">
-          <table>
-            <thead>
-              <tr>
-                <th>{{ t("settings") }}</th>
-                <th>{{ t("baseline") }}</th>
-                <th>{{ t("latestPolicy") }}</th>
-                <th>{{ t("draftPolicy") }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="k in keys" :data-search-target="k" :key="k">
-                <th>
-                  <label :for="k">{{ t(k) }}</label>
-                </th>
-                <td>{{ base.policy[k] }}</td>
-                <td>{{ data.policy[k] }}</td>
-                <td>
-                  <ElInput
-                    :id="k"
-                    :model-value="draft[k]"
-                    type="number"
-                    required
-                    :min="1"
-                    :max="fields[k]"
-                    :disabled="busy || !data.writable || !!restore"
-                    @input="
-                      draft[k] = Number($event);
-                      notice = '';
-                    "
-                  />
-                </td>
-              </tr>
-              <template v-if="data.access"
-                ><tr v-for="k in accessKeys" :data-search-target="k" :key="k">
-                  <th>
-                    <label :for="k">{{ t(k) }}</label>
-                  </th>
-                  <td>{{ display(base.access)[k] || t("defaultAccess") }}</td>
-                  <td>{{ display(data.access)[k] || t("defaultAccess") }}</td>
-                  <td>
-                    <ElInput
-                      :id="k"
-                      v-model="access[k]"
-                      :required="k === 'listen'"
-                      :disabled="busy || !data.writable || !!restore"
-                    />
-                  </td></tr
-              ></template>
-            </tbody>
-          </table>
-          <template v-if="data.writable && !staleRestore">
-            <p>{{ t("policyImpact") }}</p>
-            <p v-if="data.access">{{ t("accessImpact") }}</p>
-            <div v-if="restore || changed" class="strong">
-              <ElInput
-                v-model="target"
-                required
-                :disabled="busy"
-                autocomplete="off"
-                :aria-label="
-                  t(restore ? 'versionCheck' : 'listenCheck', {
-                    id: strongTarget,
-                  })
-                "
-                ><template #prepend>{{
-                  t(restore ? "versionCheck" : "listenCheck", {
-                    id: strongTarget,
-                  })
-                }}</template></ElInput
+        <form @submit.prevent="save" ref="editor" tabindex="-1">
+          <div class="q-grid">
+            <section class="q-panel">
+              <h2>{{ local("policy") }}</h2>
+              <table class="q-table">
+                <thead>
+                  <tr>
+                    <th>{{ t("settings") }}</th>
+                    <th>{{ t("baseline") }}</th>
+                    <th>{{ t("latestPolicy") }}</th>
+                    <th>{{ t("draftPolicy") }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="k in keys" :data-search-target="k" :key="k">
+                    <th>
+                      <label :for="k">{{ t(k) }}</label>
+                      <small v-if="draft[k] !== data.policy[k]">{{
+                        local("modified")
+                      }}</small>
+                    </th>
+                    <td>{{ base.policy[k] }}</td>
+                    <td>{{ data.policy[k] }}</td>
+                    <td>
+                      <ElInput
+                        :id="k"
+                        :model-value="draft[k]"
+                        type="number"
+                        required
+                        :min="1"
+                        :max="fields[k]"
+                        :disabled="busy || !data.writable || !!restore"
+                        @input="
+                          draft[k] = Number($event);
+                          notice = '';
+                        "
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p>{{ t("policyImpact") }}</p>
+            </section>
+            <section v-if="data.access" class="q-panel">
+              <h2>{{ local("access") }}</h2>
+              <div
+                class="access"
+                v-for="k in accessKeys"
+                :key="k"
+                :data-search-target="k"
               >
-              <ElInput
-                v-model="password"
-                required
-                :disabled="busy"
-                type="password"
-                autocomplete="current-password"
-                :placeholder="t('password')"
-                :aria-label="t('password')"
-              />
-            </div>
-            <label
-              ><input
-                v-model="confirmed"
-                type="checkbox"
-                required
-                :disabled="busy"
-              />{{ t(conflict ? "overwritePolicy" : "confirm") }}</label
-            >
-            <ElButton
-              type="primary"
-              native-type="submit"
-              :loading="busy"
-              :disabled="
-                isFetching ||
-                !confirmed ||
-                !valid(draft) ||
-                ((!!restore || changed) &&
-                  (!strongTarget || target !== strongTarget || !password))
-              "
-              >{{ t(restore ? "restoreSettings" : "savePolicy") }}</ElButton
-            >
-          </template>
-          <ElButton :disabled="busy" @click="reset">{{
-            t("discardPolicy")
-          }}</ElButton>
+                <label :for="k"
+                  >{{ t(k) }}
+                  <small
+                    v-if="display(proposed)[k] !== display(data.access)[k]"
+                    >{{ local("modified") }}</small
+                  ></label
+                >
+                <ElInput
+                  :id="k"
+                  v-model="access[k]"
+                  :required="k === 'listen'"
+                  :disabled="busy || !data.writable || !!restore"
+                />
+                <div>
+                  {{ t("baseline") }} ·
+                  {{ display(base.access)[k] || t("defaultAccess") }}　{{
+                    t("latestPolicy")
+                  }}
+                  · {{ display(data.access)[k] || t("defaultAccess") }}
+                </div>
+              </div>
+              <p>{{ t("accessImpact") }}</p>
+            </section>
+          </div>
+          <div class="controls">
+            <template v-if="data.writable && !staleRestore">
+              <div v-if="restore || changed" class="strong">
+                <ElInput
+                  v-model="target"
+                  required
+                  :disabled="busy"
+                  autocomplete="off"
+                  :aria-label="
+                    t(restore ? 'versionCheck' : 'listenCheck', {
+                      id: strongTarget,
+                    })
+                  "
+                  ><template #prepend>{{
+                    t(restore ? "versionCheck" : "listenCheck", {
+                      id: strongTarget,
+                    })
+                  }}</template></ElInput
+                >
+                <ElInput
+                  v-model="password"
+                  required
+                  :disabled="busy"
+                  type="password"
+                  autocomplete="current-password"
+                  :placeholder="t('password')"
+                  :aria-label="t('password')"
+                />
+              </div>
+              <label
+                ><input
+                  v-model="confirmed"
+                  type="checkbox"
+                  required
+                  :disabled="busy"
+                />{{ t(conflict ? "overwritePolicy" : "confirm") }}</label
+              >
+              <ElButton
+                type="primary"
+                native-type="submit"
+                :loading="busy"
+                :disabled="
+                  isFetching ||
+                  !confirmed ||
+                  !valid(draft) ||
+                  ((!!restore || changed) &&
+                    (!strongTarget || target !== strongTarget || !password))
+                "
+                >{{ t(restore ? "restoreSettings" : "savePolicy") }}</ElButton
+              >
+            </template>
+            <ElButton :disabled="busy" @click="reset">{{
+              t("discardPolicy")
+            }}</ElButton>
+          </div>
         </form>
-        <Backup />
-        <h3>{{ t("settings_export") }}</h3>
-        <p>{{ t("exportScope") }}</p>
-        <ElButton
-          :loading="exporting"
-          :disabled="busy || isFetching"
-          @click="downloadSettings"
-          >{{ t("downloadSettings") }}</ElButton
-        >
-        <p v-if="exportError" role="alert">{{ t(exportError) }}</p>
         <h3>{{ t("policyHistory") }}</h3>
         <p v-if="!data.history.length">{{ t("empty") }}</p>
-        <table v-else>
+        <table v-else class="q-table">
           <thead>
             <tr>
               <th>{{ t("time") }}</th>
@@ -524,33 +543,91 @@ async function save() {
             </tr>
           </tbody>
         </table>
+        <div class="q-grid">
+          <section class="q-panel">
+            <h2>{{ t("settings_export") }}</h2>
+            <p>{{ t("exportScope") }}</p>
+            <ElButton
+              :loading="exporting"
+              :disabled="busy || isFetching"
+              @click="downloadSettings"
+              >{{ t("downloadSettings") }}</ElButton
+            >
+            <p v-if="exportError" role="alert">{{ t(exportError) }}</p>
+          </section>
+          <section class="q-panel">
+            <h2>{{ local("recovery") }}</h2>
+            <p>{{ local("verify") }}</p>
+            <p>{{ local("reconcile") }}</p>
+          </section>
+        </div>
+        <Backup />
       </template>
     </template>
   </section>
 </template>
 <style scoped>
-section {
-  max-width: 1040px;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--el-bg-color);
-  margin: 12px 0;
-}
-th,
-td {
+.settings {
+  max-width: 1480px;
   overflow-wrap: anywhere;
-  text-align: left;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.q-grid {
+  margin-top: var(--q-gap);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+p {
+  margin: 10px 0 0;
+  color: var(--el-text-color-regular);
+}
+p[role="alert"] {
+  color: var(--el-color-danger);
+}
+small {
+  color: var(--el-color-primary);
+  margin-inline-start: 6px;
+}
+.access {
+  display: grid;
+  grid-template-columns: minmax(120px, 38%) 1fr;
+  align-items: center;
+  gap: 2px 8px;
+  margin-block: 8px;
+}
+.access div:last-child {
+  grid-column: 1/-1;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+form .q-table th,
+form .q-table td {
   padding: 8px;
 }
+form td:last-child {
+  width: 27%;
+}
+.controls,
 .strong {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-top: 12px;
 }
-label {
-  margin-right: 12px;
+.controls .el-button {
+  margin: 0;
+}
+.strong {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+.strong .el-input {
+  max-width: 710px;
+}
+.strong :deep(.el-input-group__prepend) {
+  white-space: normal;
+  max-width: 400px;
+}
+.q-panel .el-button {
+  margin-top: 12px;
 }
 </style>

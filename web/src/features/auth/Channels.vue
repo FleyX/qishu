@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { externalKinds } from "./channelKinds";
-import { ref } from "vue";
+import { ref, computed, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { ElButton, ElInput, ElDialog } from "element-plus";
 import "element-plus/theme-chalk/el-dialog.css";
 import "element-plus/theme-chalk/el-input.css";
 import { useI18n } from "vue-i18n";
-import ResultList from "../../components/ResultList.vue";
+import ResourceList from "../../components/ResourceList.vue";
+import { notificationMessages } from "./notificationMessages";
 import { request } from "../../api";
 import { message, write } from "./session";
 import type { paths } from "../../openapi";
@@ -16,6 +17,25 @@ type Change = API["post"]["requestBody"]["content"]["application/json"];
 type Outcome =
   API["post"]["responses"][200]["content"]["application/json"]["data"];
 const { t } = useI18n();
+const { t: local } = useI18n({ messages: notificationMessages });
+const filters = computed(() => [
+  {
+    key: "channel",
+    label: t("channel"),
+    options: externalKinds.map((value) => ({ value, label: t(value) })),
+    matches: (row: Rows[number], value: string) => row.kind === value,
+  },
+  {
+    key: "status",
+    label: t("status"),
+    options: ["enabled", "disabled"].map((value) => ({
+      value,
+      label: t(value),
+    })),
+    matches: (row: Rows[number], value: string) =>
+      row.enabled === (value === "enabled"),
+  },
+]);
 const emit = defineEmits<{ tested: [] }>();
 const { data, error, isPending, isFetching, refetch } = useQuery({
   queryKey: ["channels"],
@@ -42,6 +62,13 @@ const draft = ref<Change>({ action: "create" }),
   busy = ref(false),
   failure = ref(""),
   outcome = ref<Outcome>();
+watch(error, (e) => {
+  if (e) {
+    open.value = false;
+    draft.value = { action: "create" };
+    outcome.value = undefined;
+  }
+});
 function begin(change: Change) {
   draft.value = change;
   failure.value = "";
@@ -87,49 +114,61 @@ async function submit() {
         : ""
     }}
   </p>
-  <ResultList
+  <p v-if="outcome?.result === 'failed' && !error" role="alert">
+    {{ local("troubleshoot") }}
+  </p>
+  <ResourceList
+    :rows="data ?? []"
+    :search-text="(row) => t(row.kind) + ' #' + row.id"
+    :filters="filters"
     :pending="isPending"
-    :error="error"
-    :empty="!data?.length"
-    :refreshing="isFetching || busy"
-    @refresh="refetch()"
+    :error="error ? t(message(error)) : undefined"
   >
-    <template #actions>
-      <ElButton
-        v-for="kind in externalKinds"
-        :key="kind"
-        :disabled="busy || !!error || isPending"
-        @click="begin({ action: 'create', kind })"
-        >{{ t("channel_create") }} · {{ t(kind) }}</ElButton
-      >
-    </template>
-    <thead>
-      <tr>
-        <th>{{ t("channel") }}</th>
-        <th>{{ t("status") }}</th>
-        <th>{{ t("operation") }}</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr v-for="row in data" :key="row.id">
-        <td>{{ t(row.kind) }} #{{ row.id }}</td>
-        <td>{{ t(row.enabled ? "enabled" : "disabled") }}</td>
-        <td>
-          <ElButton
-            v-for="action in [
-              row.enabled ? 'disable' : 'enable',
-              'test',
-              'delete',
-            ] as const"
-            :key="action"
-            :disabled="busy"
-            @click="begin({ action, id: row.id, confirmed: true })"
-            >{{ t("channel_" + action) }}</ElButton
-          >
-        </td>
-      </tr>
-    </tbody>
-  </ResultList>
+    <template #actions
+      ><div class="actions">
+        <ElButton
+          v-for="kind in externalKinds"
+          :key="kind"
+          :disabled="busy || !!error || isPending"
+          @click="begin({ action: 'create', kind })"
+          >{{ t("channel_create") }} · {{ t(kind) }}</ElButton
+        >
+        <ElButton :disabled="isFetching || busy" @click="refetch()">{{
+          t("refresh")
+        }}</ElButton>
+      </div></template
+    >
+    <template #default="{ rows }"
+      ><table class="q-table">
+        <thead>
+          <tr>
+            <th>{{ t("channel") }}</th>
+            <th>{{ t("status") }}</th>
+            <th>{{ t("operation") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in rows" :key="row.id">
+            <td>{{ t(row.kind) }} #{{ row.id }}</td>
+            <td>{{ t(row.enabled ? "enabled" : "disabled") }}</td>
+            <td>
+              <ElButton
+                v-for="action in [
+                  row.enabled ? 'disable' : 'enable',
+                  'test',
+                  'delete',
+                ] as const"
+                :key="action"
+                :disabled="busy"
+                @click="begin({ action, id: row.id, confirmed: true })"
+                >{{ t("channel_" + action) }}</ElButton
+              >
+            </td>
+          </tr>
+        </tbody>
+      </table></template
+    ></ResourceList
+  >
   <ElDialog
     v-model="open"
     width="480px"
@@ -202,7 +241,9 @@ async function submit() {
         /></label>
       </template>
       <p v-else>{{ t("impact_" + draft.action) }}</p>
-      <p v-if="failure" role="alert">{{ t(failure) }}</p>
+      <p v-if="failure" role="alert">
+        {{ t(failure) }} {{ local("troubleshoot") }}
+      </p>
       <ElButton :disabled="busy" @click="open = false">{{
         t("cancel")
       }}</ElButton>
@@ -213,11 +254,12 @@ async function submit() {
   >
 </template>
 <style scoped>
-:deep(.actions) {
+.actions {
+  display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-:deep(.actions .el-button) {
+.actions .el-button {
   margin-left: 0;
 }
 label {
