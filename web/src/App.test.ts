@@ -33,12 +33,19 @@ it("switches theme, language and navigation without a server", async () => {
   try {
     await flushPromises();
     expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(page.find('a[href="/zfs/schedules"]').exists()).toBe(false);
+    expect(page.find('.tools a[href="/operations"]').exists()).toBe(false);
+    expect(page.get(".dock a").attributes("href")).toBe("/notifications");
+    await page.get(".group").trigger("click");
+    expect(page.find('a[href="/disks"]').exists()).toBe(false);
+    expect(localStorage.getItem("closedGroups")).toContain("storageGroup");
     await page.get('[aria-label="收起导航"]').trigger("click");
     expect(page.get(".shell").classes()).toContain("collapsed");
     const link = page.get<HTMLAnchorElement>('a[href="/network"]').element;
     link.focus();
     expect(document.activeElement).toBe(link);
     expect(link.getAttribute("aria-label")).toBe("网络状态");
+    await page.get(".account > button").trigger("click");
     await page.get('[title="切换主题"]').trigger("click");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     await page
@@ -46,6 +53,10 @@ it("switches theme, language and navigation without a server", async () => {
       .find((button) => button.text() === "English")!
       .trigger("click");
     expect(page.get("header").text()).toContain("Overview");
+    await page.get(".menu button").trigger("keydown", { key: "Escape" });
+    expect(document.activeElement).toBe(page.get(".account > button").element);
+    expect(page.get(".menu").isVisible()).toBe(false);
+    localStorage.clear();
   } finally {
     page.unmount();
     vi.unstubAllGlobals();
@@ -109,6 +120,12 @@ it("checks access before rendering a refreshed password page and submits keyboar
       const fields = page.findAll("input");
       await fields[0].setValue(a);
       await fields[1].setValue(b);
+      if (a !== "test") {
+        await fields[2].setValue("mismatch");
+        await page.get("form").trigger("submit");
+        expect(page.get('[role="alert"]').text()).toContain("不一致");
+        await fields[2].setValue(b);
+      }
       expect(page.get("form button").attributes("type")).toBe("submit");
       await page.get("form").trigger("submit");
       await flushPromises();
@@ -136,7 +153,7 @@ it("checks access before rendering a refreshed password page and submits keyboar
   }
 });
 
-it.each(["diagnostics", "packages"])(
+it.each(["diagnostics", "packages", "zfs/schedules", "operations"])(
   "denies a reader opening %s before loading details",
   async (name) => {
     i18n.global.locale.value = "zh-CN";

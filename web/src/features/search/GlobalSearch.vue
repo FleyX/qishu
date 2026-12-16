@@ -11,8 +11,8 @@ import "element-plus/theme-chalk/el-input.css";
 import { request, ApiError } from "../../api";
 import { pages, sources, match, type Hit, type User } from "./catalog";
 
-const props = defineProps<{ user: User; adminPages: string[] }>();
-const emit = defineEmits<{ service: [string] }>();
+const props = defineProps<{ user: User }>();
+const emit = defineEmits<{ service: [string]; target: [string] }>();
 const { t } = useI18n({ useScope: "global" });
 const client = useQueryClient(),
   router = useRouter();
@@ -118,10 +118,7 @@ async function start() {
     );
     if (signal.aborted || !(await verify(signal))) return;
     missing.value = all.filter((s) => s.partial).map((s) => s.category);
-    hits.value = [
-      ...pages(admin ? [...props.adminPages, "shares", "fileManager"] : []),
-      ...all.flatMap((s) => s.hits),
-    ];
+    hits.value = [...pages(admin), ...all.flatMap((s) => s.hits)];
     loading.value = false;
   } catch (e) {
     fail(signal, e);
@@ -132,6 +129,7 @@ function locate(hit: Hit) {
   stopFocus();
   if (!hit.target) return;
   if (hit.category === "services") emit("service", hit.target);
+  emit("target", hit.target);
   const observer = new MutationObserver(find);
   const timer = setTimeout(() => {
     stopFocus();
@@ -140,6 +138,7 @@ function locate(hit: Hit) {
     observer.disconnect();
     clearTimeout(timer);
     emit("service", "");
+    emit("target", "");
   };
   function find() {
     if (router.currentRoute.value.path !== hit.path) return stopFocus();
@@ -227,7 +226,7 @@ onUnmounted(() => {
     aria-keyshortcuts="Control+k"
     :aria-label="t('globalSearch')"
     @click="start"
-    >Ctrl+K</ElButton
+    >{{ t("globalSearch") }} <kbd>Ctrl+K</kbd></ElButton
   >
   <ElDialog
     v-model="open"
@@ -244,7 +243,7 @@ onUnmounted(() => {
       v-model="query"
       :placeholder="t('searchHint')"
       :aria-label="t('globalSearch')"
-      role="combobox"
+      container-role="combobox"
       aria-controls="search-options"
       aria-expanded="true"
       :aria-activedescendant="results.length ? 'search-' + selected : undefined"

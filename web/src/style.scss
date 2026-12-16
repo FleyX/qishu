@@ -86,3 +86,151 @@ main [data-search-target]:focus {
   outline: 2px solid var(--el-color-primary);
   outline-offset: -2px;
 }
+.shell.guest {
+  grid-template-columns: minmax(0, 1fr);
+  > header {
+    background: transparent;
+    border: none;
+  }
+  main {
+    padding-top: min(4vh, 28px);
+  }
+}
+.shell > aside {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  .brand {
+    flex: none;
+    font-size: 17px;
+  }
+  nav {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    padding: 0;
+  }
+  .links {
+    flex: 1;
+    overflow: auto;
+    scrollbar-width: thin;
+    padding: 10px;
+    scrollbar-color: #566a80 transparent;
+  }
+  .group {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: none;
+    color: inherit;
+    width: 100%;
+    font: inherit;
+    font-size: 12px;
+    border: 0;
+    cursor: pointer;
+    padding: 8px 9px;
+    margin-top: 8px;
+    &:hover,
+    &.current {
+      color: white;
+      background: #253e59;
+    }
+  }
+  .dock {
+    border-top: 1px solid #87949940;
+    padding: 10px;
+  }
+}
+.shell > header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 0 22px;
+  gap: 8px;
+  .root-link {
+    color: var(--el-text-color-regular);
+    text-decoration: none;
+  }
+  .tools,
+  .tools > a,
+  .account > button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tools > a,
+  .account > button {
+    color: inherit;
+    background: none;
+    border: none;
+    border-radius: 5px;
+    padding: 5px 8px;
+    cursor: pointer;
+    &:hover,
+    &[aria-expanded="true"],
+    &.router-link-active {
+      background: var(--q-soft);
+      color: var(--el-color-primary);
+    }
+  }
+  .tools > a {
+    font-size: 20px;
+  }
+  .account > button {
+    font: inherit;
+  }
+  .avatar {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    background: var(--q-soft);
+    color: var(--el-color-primary);
+    font-weight: bold;
+  }
+  [aria-keyshortcuts] {
+    background: var(--el-bg-color-page);
+    border: 1px solid var(--el-border-color);
+    color: var(--el-text-color-regular);
+    min-width: 220px;
+    justify-content: flex-start;
+    span {
+      flex: 1;
+    }
+    kbd {
+      margin-left: auto;
+      font: inherit;
+      font-size: 12px;
+    }
+  }
+  .account {
+    position: relative;
+  }
+  .menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    display: grid;
+    width: 220px;
+    padding: 8px;
+    background: var(--el-bg-color);
+    border-radius: 5px;
+    box-shadow: var(--q-shadow);
+    border: 1px solid var(--el-border-color);
+    strong {
+      padding: 8px 12px;
+      overflow-wrap: anywhere;
+    }
+    .el-button {
+      margin: 0;
+      justify-content: flex-start;
+    }
+  }
+}
+html {
+  scroll-padding-top: calc(var(--q-bar) + 10px);
+}

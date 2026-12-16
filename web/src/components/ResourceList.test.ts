@@ -85,3 +85,24 @@ it("applies custom conditions and discards them when reset", async () => {
   await list.get("button").trigger("click");
   expect(list.get("output").text()).toBe("tank/c,tank/a");
 });
+
+it("locates a late result beyond page one only after the list grants access", async () => {
+  const rows = Array.from({ length: 24 }, (_, i) => "volume-" + i);
+  const list = mount(ResourceList<string>, {
+    global: { plugins: [i18n], provide: { searchTarget: () => "volume-20" } },
+    props: {
+      rows,
+      error: "denied",
+      searchText: (name) => name,
+      searchTarget: (name) => name,
+    },
+    slots: { default: '<output>{{params.rows.join(",")}}</output>' },
+  });
+  expect(list.emitted("update:criteria")).toBeUndefined();
+  expect(list.text()).not.toContain("volume-20");
+  await list.setProps({ error: "", pending: true });
+  expect(list.emitted("update:criteria")).toBeUndefined();
+  await list.setProps({ pending: false });
+  expect(list.get("output").text()).toContain("volume-20");
+  expect(list.emitted("update:criteria")).toEqual([[{ page: 2 }]]);
+});

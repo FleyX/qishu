@@ -1,3 +1,4 @@
+import { navigation, visiblePages } from "../../navigation";
 import { request } from "../../api";
 import type { paths } from "../../openapi";
 import { write } from "../auth/session";
@@ -8,24 +9,9 @@ type Data<T> = T extends {
   ? D
   : never;
 export type User = Data<paths["/api/session"]["get"]>;
-const routes: Record<string, string> = {
-  home: "/",
-  navigation: "/navigation",
-  services: "/services",
-  processes: "/processes",
-  disks: "/disks",
-  pools: "/zfs/pools",
-  datasets: "/zfs/datasets",
-  protection: "/protection",
-  snapshots: "/zfs/snapshots",
-  schedules: "/zfs/schedules",
-  linuxUsers: "/linux/users",
-  linuxGroups: "/linux/groups",
-  tasks: "/tasks",
-  networkStatus: "/network",
-  notifications: "/notifications",
-  change: "/password",
-};
+const routes = Object.fromEntries(
+  navigation.map((item) => [item.category, item.path]),
+);
 export type Hit = {
   category: string;
   path: string;
@@ -34,14 +20,8 @@ export type Hit = {
   target?: string;
   page?: number;
 };
-export function pages(admin: string[]): Hit[] {
-  return [
-    ...Object.entries(routes).map(([category, path]) => ({ category, path })),
-    ...admin.map((category) => ({
-      category,
-      path: category === "fileManager" ? "/files" : "/" + category,
-    })),
-  ];
+export function pages(admin: boolean): Hit[] {
+  return visiblePages(admin).map(({ category, path }) => ({ category, path }));
 }
 export function match(query: string, terms: string[]) {
   const needle = query.trim().toLowerCase();

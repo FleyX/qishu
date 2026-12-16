@@ -87,6 +87,13 @@ it.each([true, false])(
         expect.arrayContaining(["owner", "files", "/srv/docs"]),
       );
       expect(hits.some((x) => x.key === "trustedNetworks")).toBe(true);
-    } else expect(pages([]).map((x) => x.path)).not.toContain("/settings");
+    } else expect(pages(false).map((x) => x.path)).not.toContain("/settings");
   },
 );
+
+it("reserves snapshot policies and background operations for admins", () => {
+  for (const path of ["/zfs/schedules", "/operations", "/files", "/shares"]) {
+    expect(pages(false).map((hit) => hit.path)).not.toContain(path);
+    expect(pages(true).map((hit) => hit.path)).toContain(path);
+  }
+});

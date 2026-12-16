@@ -7,7 +7,7 @@ export type ListCriteria = {
 };
 </script>
 <script setup lang="ts" generic="T">
-import { computed, ref } from "vue";
+import { computed, ref, inject, watch } from "vue";
 import { ElButton, ElInput } from "element-plus";
 import "element-plus/theme-chalk/el-input.css";
 import { useI18n } from "vue-i18n";
@@ -15,6 +15,7 @@ import { listMessages } from "./listMessages";
 
 const props = defineProps<{
   rows: readonly T[];
+  searchTarget?: (row: T) => string;
   searchText: (row: T) => string;
   placeholder?: string;
   filters?: readonly {
@@ -61,6 +62,22 @@ const page = computed(() =>
 const start = computed(() => (page.value - 1) * size.value);
 const visible = computed(() =>
   matched.value.slice(start.value, start.value + size.value),
+);
+// 全局搜索只在当前页面允许显示的结果中定位，不把资源标识写入地址或偏好。
+const target = inject<() => string>("searchTarget", () => "");
+watch(
+  () => {
+    const key = target();
+    if (!key || !props.searchTarget || props.pending || props.error) return;
+    const index = matched.value.findIndex(
+      (row) => props.searchTarget!(row) === key,
+    );
+    if (index >= 0) return Math.floor(index / size.value) + 1;
+  },
+  (next) => {
+    if (next && next !== page.value) update({ page: next });
+  },
+  { immediate: true },
 );
 function update(change: ListCriteria) {
   criteria.value = { ...criteria.value, page: 1, ...change };

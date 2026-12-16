@@ -26,7 +26,7 @@ it("withdraws old results on session change and never navigates to the selected 
     return Response.json({ error: { code: "unavailable" } }, { status: 503 });
   });
   const wrapper = mount(GlobalSearch, {
-    props: { user, adminPages: ["accounts"] },
+    props: { user },
     attachTo: document.body,
     global: { plugins: [router, i18n, [VueQueryPlugin, { queryClient }]] },
   });
