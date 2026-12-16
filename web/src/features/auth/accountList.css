@@ -1,0 +1,15 @@
+.account-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--q-gap);
+  align-items: center;
+  justify-content: flex-end;
+}
+.account-tools > span {
+  flex: 1 1 280px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+.account-tools .el-button + .el-button {
+  margin: 0;
+}

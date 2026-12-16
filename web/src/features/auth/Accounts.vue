@@ -9,16 +9,19 @@ import { useI18n } from "vue-i18n";
 import { request } from "../../api";
 import type { paths } from "../../openapi";
 import { write, message } from "./session";
-import AdminList from "../../components/ResultList.vue";
+import ResourceList from "../../components/ResourceList.vue";
+import { accountMessages, accountFilter } from "./accountList";
+import "./accountList.css";
+const { t: copy } = useI18n({ messages: accountMessages });
 type API = paths["/api/accounts"];
 type Accounts =
   API["get"]["responses"][200]["content"]["application/json"]["data"];
 type Mutation = API["post"]["requestBody"]["content"]["application/json"];
 type Status =
   API["post"]["responses"][200]["content"]["application/json"]["data"];
-const { t } = useI18n();
+const { t } = useI18n({ useScope: "global" });
 const client = useQueryClient();
-const { data, error, isPending, refetch } = useQuery({
+const { data, error, isPending, isFetching, refetch } = useQuery({
   queryKey: ["accounts"],
   retry: false,
   gcTime: 0,
@@ -39,6 +42,33 @@ const { data, error, isPending, refetch } = useQuery({
     return rows;
   },
 });
+const filters = computed(() => {
+  const rows = data.value ?? [];
+  return [
+    accountFilter(
+      rows,
+      "role",
+      t("role"),
+      (r) => r.role,
+      (v) => t(v),
+    ),
+    accountFilter(
+      rows,
+      "state",
+      t("state"),
+      (r) => (r.disabled ? "disabled" : "enabled"),
+      (v) => t(v),
+    ),
+  ];
+});
+const enabledAdmins = computed(
+  () => data.value?.filter((r) => r.role === "admin" && !r.disabled) ?? [],
+);
+function lastAdmin(row: Accounts[number]) {
+  return (
+    enabledAdmins.value.length === 1 && enabledAdmins.value[0]?.id === row.id
+  );
+}
 const draft = ref<Mutation>(),
   busy = ref(false),
   failure = ref(""),
@@ -94,55 +124,80 @@ async function save() {
 </script>
 <template>
   <p v-if="saved" role="status">{{ t("saved") }}</p>
-  <AdminList
+  <ResourceList
+    :rows="data ?? []"
+    :filters="filters"
     :pending="isPending"
-    :error="error"
-    :empty="!data?.length"
-    @refresh="refetch()"
+    :error="error ? t(message(error)) : undefined"
+    :search-target="(row) => row.username"
+    :search-text="(row) => row.username"
   >
-    <template #actions>
-      <template v-if="!error && !isPending">
-        <ElButton type="primary" @click="open('create', 'reader')">{{
-          t("create_reader")
-        }}</ElButton>
-        <ElButton @click="open('create', 'admin')">{{
-          t("create_admin")
-        }}</ElButton>
-      </template>
-    </template>
-    <thead>
-      <tr>
-        <th
-          v-for="col in ['username', 'role', 'state', 'operation']"
-          :key="col"
-        >
-          {{ t(col) }}
-        </th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr v-for="row in data" :data-search-target="row.username" :key="row.id">
-        <td>{{ row.username }}</td>
-        <td>{{ t(row.role) }}</td>
-        <td>{{ t(row.disabled ? "disabled" : "enabled") }}</td>
-        <td>
-          <ElButton @click="open('switch', row.role, row)">{{
-            t("switch_" + row.role)
+    <template #actions
+      ><div class="account-tools">
+        <span>{{ copy("panelNote") }} {{ t("last_admin") }}</span>
+        <template v-if="!error && !isPending">
+          <ElButton type="primary" @click="open('create', 'reader')">{{
+            t("create_reader")
           }}</ElButton>
-          <ElButton
-            @click="open(row.disabled ? 'enable' : 'disable', row.role, row)"
-            >{{ t(row.disabled ? "enable" : "disable") }}</ElButton
+          <ElButton @click="open('create', 'admin')">{{
+            t("create_admin")
+          }}</ElButton>
+        </template>
+        <ElButton :loading="isFetching" @click="refetch()">{{
+          t("refresh")
+        }}</ElButton>
+      </div></template
+    >
+    <template #default="{ rows }"
+      ><table class="q-table">
+        <thead>
+          <tr>
+            <th
+              v-for="col in ['username', 'role', 'state', 'operation']"
+              :key="col"
+            >
+              {{ t(col) }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="row in rows"
+            :data-search-target="row.username"
+            :key="row.id"
           >
-          <ElButton
-            type="danger"
-            plain
-            @click="open('delete', row.role, row)"
-            >{{ t("remove") }}</ElButton
-          >
-        </td>
-      </tr>
-    </tbody>
-  </AdminList>
+            <td>
+              <strong>{{ row.username }}</strong>
+            </td>
+            <td>{{ t(row.role) }}</td>
+            <td :class="{ enabled: !row.disabled }">
+              {{ t(row.disabled ? "disabled" : "enabled") }}
+            </td>
+            <td>
+              <span v-if="lastAdmin(row)">{{ t("last_admin") }}</span>
+              <div v-else class="row-actions">
+                <ElButton @click="open('switch', row.role, row)">{{
+                  t("switch_" + row.role)
+                }}</ElButton>
+                <ElButton
+                  @click="
+                    open(row.disabled ? 'enable' : 'disable', row.role, row)
+                  "
+                  >{{ t(row.disabled ? "enable" : "disable") }}</ElButton
+                >
+                <ElButton
+                  type="danger"
+                  plain
+                  @click="open('delete', row.role, row)"
+                  >{{ t("remove") }}</ElButton
+                >
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table></template
+    ></ResourceList
+  >
   <ElDialog
     :model-value="!!draft"
     :title="draft ? t(operation) : ''"
@@ -230,6 +285,17 @@ async function save() {
   </ElDialog>
 </template>
 <style scoped>
+.enabled {
+  color: var(--el-color-success);
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.row-actions .el-button {
+  margin: 0;
+}
 form {
   display: grid;
   gap: 16px;

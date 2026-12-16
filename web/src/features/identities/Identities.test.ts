@@ -219,7 +219,7 @@ it.each(["zh-CN", "en"] as const)(
       .setValue("synthetic-admin");
     await p.get("form").trigger("submit");
     expect(calls).toHaveLength(2);
-    await p.get('[autocomplete="off"]').setValue("alex");
+    await p.get('form [autocomplete="off"]').setValue("alex");
     await p.get("form").trigger("submit");
     await flushPromises();
     expect(calls[2]).toMatchObject({
@@ -234,3 +234,50 @@ it.each(["zh-CN", "en"] as const)(
     p.unmount();
   },
 );
+
+it("shows retained ownership and requires the exact group name before ID reuse", async () => {
+  const requests: unknown[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init: RequestInit) => {
+      if (path === "/api/csrf")
+        return Response.json({ data: { csrf: "test" } });
+      const q = JSON.parse(String(init.body));
+      requests.push(q);
+      return Response.json({
+        data:
+          q.action === "list"
+            ? {
+                code: "ok",
+                users: [user],
+                groups: [{ id: 1001, name: "family", members: [] }],
+              }
+            : { code: "preview", id: 1100, reuse: true, ticket: "preview" },
+      });
+    }),
+  );
+  const p = page(true, true);
+  try {
+    await flushPromises();
+    await p.get("input[type=search]").setValue("alex");
+    expect(p.get("tbody").text()).toContain("family");
+    await p.get("tbody button").trigger("click");
+    expect(p.get("form").text()).toContain(i18n.global.t("li_keep"));
+    await p.get("form button").trigger("click");
+    await p.get(".account-tools .el-button--primary").trigger("click");
+    const fields = p.findAll("form input");
+    await fields[0]!.setValue("demo");
+    await fields[1]!.setValue("1100");
+    await p.get("form").trigger("submit");
+    await flushPromises();
+    expect(p.get('[role="alert"]').text()).toContain(i18n.global.t("li_reuse"));
+    const confirmation = p.findAll("form input");
+    await confirmation[0]!.setValue("other");
+    await confirmation[1]!.setValue("synthetic");
+    await p.get("form").trigger("submit");
+    expect(requests).toHaveLength(2);
+    expect(p.get('button[type="submit"]').attributes("disabled")).toBeDefined();
+  } finally {
+    p.unmount();
+  }
+});

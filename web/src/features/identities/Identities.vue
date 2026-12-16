@@ -16,6 +16,9 @@ import "element-plus/theme-chalk/el-select.css";
 import "element-plus/theme-chalk/el-checkbox.css";
 import { request, ApiError } from "../../api";
 import { message, write } from "../auth/session";
+import ResourceList from "../../components/ResourceList.vue";
+import { accountFilter, accountMessages } from "../auth/accountList";
+import "../auth/accountList.css";
 import SambaAccount from "./SambaAccount.vue";
 import type { paths } from "../../openapi";
 
@@ -24,7 +27,8 @@ type Query = Endpoint["requestBody"]["content"]["application/json"];
 type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type User = NonNullable<Result["users"]>[number];
 const props = defineProps<{ admin: boolean; groups: boolean }>();
-const { t } = useI18n();
+const { t } = useI18n({ useScope: "global" });
+const { t: copy } = useI18n({ messages: accountMessages });
 async function send(q: Query) {
   return request<Result>("identities", await write(q));
 }
@@ -38,6 +42,50 @@ const { data, error, isFetching, refetch } = useQuery({
     return list;
   },
 });
+
+const groupRows = computed(() => {
+  const members = new Map<number, string[]>();
+  for (const user of data.value?.users ?? []) {
+    const names = members.get(user.gid) ?? [];
+    names.push(user.name);
+    members.set(user.gid, names);
+  }
+  return (data.value?.groups ?? []).map((g) => ({
+    ...g,
+    primaryMembers: members.get(g.id) ?? [],
+  }));
+});
+const groupFilters = computed(() => [
+  {
+    key: "primary",
+    label: t("li_primaryMembers"),
+    options: groupRows.value.flatMap((g) =>
+      g.primaryMembers.map((value) => ({ value, label: value })),
+    ),
+    matches: (g: { primaryMembers: string[] }, value: string) =>
+      g.primaryMembers.includes(value),
+  },
+]);
+const userFilters = computed(() => {
+  const rows = data.value?.users ?? [];
+  const filters = [
+    accountFilter(rows, "primary", t("li_primary"), (u) => u.primary ?? ""),
+  ];
+  if (props.admin)
+    filters.push(
+      accountFilter(
+        rows,
+        "samba",
+        t("li_samba"),
+        (u) => u.samba ?? "unknown",
+        (v) => t("li_samba_" + v),
+      ),
+    );
+  return filters;
+});
+function userSearch(u: User) {
+  return [u.name, u.id, u.primary, u.gid, ...u.extra].join(" ");
+}
 const draft = ref<Query>(),
   preview = ref<Result>(),
   report = ref<Result>();
@@ -65,6 +113,12 @@ watch(
     report.value = undefined;
   },
 );
+watch(error, (value) => {
+  if (value) {
+    reset();
+    report.value = undefined;
+  }
+});
 onUnmounted(reset);
 function edit(u?: User) {
   reset();
@@ -179,8 +233,11 @@ function fields(items: string[]) {
 </script>
 <template>
   <section class="identities">
-    <div class="toolbar">
-      <span>{{ t("li_note") }}</span>
+    <div class="account-tools">
+      <span
+        >{{ t("li_note") }}
+        {{ groups ? copy("ownership") : copy("linuxNote") }}</span
+      >
       <ElButton :loading="isFetching" @click="refetch()">{{
         t("refresh")
       }}</ElButton>
@@ -202,94 +259,118 @@ function fields(items: string[]) {
     <p v-else-if="!(groups ? data.groups : data.users)?.length">
       {{ t("li_empty") }}
     </p>
-    <table v-else-if="groups">
-      <thead>
-        <tr>
-          <th>{{ t("li_group") }}</th>
-          <th>GID</th>
-          <th>{{ t("li_primaryMembers") }}</th>
-          <th>{{ t("li_extraMembers") }}</th>
-          <th v-if="admin">{{ t("li_status") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="(g, i) in data.groups" :data-search-target="g.name" :key="i">
-          <td>{{ g.name }}</td>
-          <td>{{ g.id }}</td>
-          <td>
-            {{
-              names(
-                data.users?.filter((u) => u.gid === g.id).map((u) => u.name),
-              )
-            }}
-          </td>
-          <td>{{ names(g.members) }}</td>
-          <td v-if="admin">
-            {{ t("li_" + (g.reason || "ordinary")) }}
-            <ElButton
-              v-if="!g.reason"
-              link
-              type="danger"
-              :aria-label="t('identity_deleteGroup') + ' ' + g.name"
-              @click="access('deleteGroup', g)"
-              >{{ t("identity_deleteGroup") }}</ElButton
-            >
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <table v-else>
-      <thead>
-        <tr>
-          <th>{{ t("li_user") }}</th>
-          <th>UID</th>
-          <th>{{ t("li_primary") }} · GID</th>
-          <th>{{ t("li_extra") }}</th>
-          <th v-if="admin">{{ t("li_directory") }} · Shell</th>
-          <th v-if="admin">{{ t("li_status") }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="(u, i) in data.users" :data-search-target="u.name" :key="i">
-          <td>{{ u.name }}</td>
-          <td>{{ u.id }}</td>
-          <td>{{ u.primary || "—" }} · {{ u.gid }}</td>
-          <td>{{ names(u.extra) }}</td>
-          <td v-if="admin">
-            {{ u.directory }}<br />{{ u.shell }}
-            <div>{{ t("li_password_" + (u.passwordState ?? "unknown")) }}</div>
-            <div>{{ t("li_login_" + login(u)) }}</div>
-          </td>
-          <td v-if="admin">
-            <span v-if="u.reason">{{ t("li_" + u.reason) }}</span><ElButton
-              v-else
-              link
-              type="primary"
-              :aria-label="t('identity_membership') + ' ' + u.name"
-              @click="edit(u)"
-              >{{ t("identity_membership") }}</ElButton
-            >
-            <div v-if="!u.reason" class="access">
+    <ResourceList
+      v-else-if="groups"
+      :key="String(admin)"
+      :rows="groupRows"
+      :filters="groupFilters"
+      :search-target="(g) => g.name"
+      :search-text="
+        (g) => [g.name, g.id, ...g.members, ...g.primaryMembers].join(' ')
+      "
+      v-slot="{ rows }"
+    >
+      <table class="q-table">
+        <thead>
+          <tr>
+            <th>{{ t("li_group") }}</th>
+            <th>GID</th>
+            <th>{{ t("li_primaryMembers") }}</th>
+            <th>{{ t("li_extraMembers") }}</th>
+            <th v-if="admin">{{ t("li_status") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="g in rows" :data-search-target="g.name" :key="g.name">
+            <td>
+              <strong>{{ g.name }}</strong>
+            </td>
+            <td>{{ g.id }}</td>
+            <td>
+              {{ names(g.primaryMembers) }}
+            </td>
+            <td>{{ names(g.members) }}</td>
+            <td v-if="admin">
+              {{ t("li_" + (g.reason || "ordinary")) }}
               <ElButton
-                v-for="action in accessActions(u)"
-                :key="action"
+                v-if="!g.reason"
                 link
-                :type="action === 'deleteUser' ? 'danger' : 'primary'"
-                :aria-label="t('identity_' + action) + ' ' + u.name"
-                @click="access(action, u)"
-                >{{ t("identity_" + action) }}</ElButton
+                type="danger"
+                :aria-label="t('identity_deleteGroup') + ' ' + g.name"
+                @click="access('deleteGroup', g)"
+                >{{ t("identity_deleteGroup") }}</ElButton
               >
-            </div>
-            <SambaAccount
-              v-if="!u.reason"
-              :key="u.name"
-              :user="u"
-              @refresh="refetch()"
-            />
-          </td>
-        </tr>
-      </tbody>
-    </table>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </ResourceList>
+    <ResourceList
+      v-else
+      :key="'users' + admin"
+      :rows="data.users ?? []"
+      :filters="userFilters"
+      :search-target="(u) => u.name"
+      :search-text="userSearch"
+      v-slot="{ rows }"
+    >
+      <table class="q-table users">
+        <thead>
+          <tr>
+            <th>{{ t("li_user") }}</th>
+            <th>UID</th>
+            <th>{{ t("li_primary") }} · GID</th>
+            <th>{{ t("li_extra") }}</th>
+            <th v-if="admin">{{ t("li_directory") }} · Shell</th>
+            <th v-if="admin">{{ t("li_status") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="u in rows" :data-search-target="u.name" :key="u.name">
+            <td>
+              <strong>{{ u.name }}</strong>
+            </td>
+            <td>{{ u.id }}</td>
+            <td>{{ u.primary || "—" }} · {{ u.gid }}</td>
+            <td>{{ names(u.extra) }}</td>
+            <td v-if="admin">
+              {{ u.directory }}<br />{{ u.shell }}
+              <div>
+                {{ t("li_password_" + (u.passwordState ?? "unknown")) }}
+              </div>
+              <div>{{ t("li_login_" + login(u)) }}</div>
+            </td>
+            <td v-if="admin">
+              <span v-if="u.reason">{{ t("li_" + u.reason) }}</span><ElButton
+                v-else
+                link
+                type="primary"
+                :aria-label="t('identity_membership') + ' ' + u.name"
+                @click="edit(u)"
+                >{{ t("identity_membership") }}</ElButton
+              >
+              <div v-if="!u.reason" class="access">
+                <ElButton
+                  v-for="action in accessActions(u)"
+                  :key="action"
+                  link
+                  :type="action === 'deleteUser' ? 'danger' : 'primary'"
+                  :aria-label="t('identity_' + action) + ' ' + u.name"
+                  @click="access(action, u)"
+                  >{{ t("identity_" + action) }}</ElButton
+                >
+              </div>
+              <SambaAccount
+                v-if="!u.reason"
+                :key="u.name"
+                :user="u"
+                @refresh="refetch()"
+              />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </ResourceList>
     <ElDialog
       v-if="draft && admin"
       :model-value="true"
@@ -410,7 +491,7 @@ function fields(items: string[]) {
         <p
           v-if="draft.action === 'deleteGroup' || draft.action === 'deleteUser'"
         >
-          {{ t("li_keep") }}
+          {{ t("li_keep") }} {{ copy("ownership") }}
         </p>
         <p v-else-if="draft.action === 'resetPassword'">{{ t("li_reset") }}</p>
         <p v-else-if="!editingGroups && !groups">{{ t("li_accessNote") }}</p>
@@ -436,40 +517,37 @@ function fields(items: string[]) {
   </section>
 </template>
 <style scoped>
-.toolbar,
+.account-tools {
+  margin-bottom: var(--q-gap);
+}
 .actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   margin-bottom: 16px;
 }
-.toolbar span {
-  flex: 1;
-  color: var(--el-text-color-secondary);
-}
 .access {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-width: 220px;
 }
 .access .el-button {
   margin: 0;
 }
-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  font-size: 14px;
+.q-table td:nth-child(2) {
+  white-space: nowrap;
 }
-td,
-th {
-  padding: 12px 8px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  overflow-wrap: anywhere;
+.users td:last-child {
+  width: 28%;
 }
-th {
-  color: var(--el-text-color-secondary);
+.users td:nth-child(5) {
+  width: 23%;
+}
+.users td {
+  vertical-align: top;
+}
+.access {
+  margin-block: 6px;
 }
 label {
   display: block;
