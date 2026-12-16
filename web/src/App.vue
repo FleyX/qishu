@@ -92,6 +92,19 @@ watch(
   },
 );
 const collapsed = ref(localStorage.getItem("collapsed") === "true");
+const sidebar = ref<HTMLElement>();
+watch(
+  [sidebar, path, admin, collapsed, locale],
+  () => {
+    // 直接访问或切换语言时，当前入口可能在固定底栏下方。
+    (
+      sidebar.value?.querySelector<HTMLElement>(
+        '.links [aria-current="page"]',
+      ) ?? sidebar.value?.querySelector<HTMLElement>(".links .current")
+    )?.scrollIntoView?.({ block: "nearest" });
+  },
+  { flush: "post" },
+);
 const themes = ["system", "light", "dark"] as const;
 const theme = ref(
   themes.find((v) => v === localStorage.getItem("theme")) ?? "system",
@@ -127,7 +140,7 @@ watchEffect(() => {
             t("brandFull")
           }}</strong>
         </div>
-        <nav>
+        <nav ref="sidebar">
           <div
             v-for="(section, index) in groups"
             :key="index"

@@ -41,20 +41,22 @@ const { t: common } = useI18n({ useScope: "global" });
 const { t } = useI18n({ messages: listMessages });
 const keyword = ref<InstanceType<typeof ElInput>>();
 const values = computed(() => criteria.value.filters ?? {});
-const matched = computed(() => {
-  const query = criteria.value.query?.trim().toLowerCase();
+function matchingRows(query?: string, conditions: Record<string, string> = {}) {
   const results = props.rows.filter(
     (row) =>
       (!query || props.searchText(row).toLowerCase().includes(query)) &&
       (!props.filters ||
         props.filters.every(
-          (f) => !values.value[f.key] || f.matches(row, values.value[f.key]),
+          (f) => !conditions[f.key] || f.matches(row, conditions[f.key]),
         )) &&
-      (!props.matches || props.matches(row, values.value)),
+      (!props.matches || props.matches(row, conditions)),
   );
   const sort = props.sorts?.find((s) => s.key === criteria.value.sort);
   return sort ? results.sort(sort.compare) : results;
-});
+}
+const matched = computed(() =>
+  matchingRows(criteria.value.query?.trim().toLowerCase(), values.value),
+);
 const size = computed(() => Math.max(1, Math.floor(props.pageSize || 20)));
 const pages = computed(() => Math.ceil(matched.value.length / size.value));
 const page = computed(() =>
@@ -70,13 +72,24 @@ watch(
   () => {
     const key = target();
     if (!key || !props.searchTarget || props.pending || props.error) return;
-    const index = matched.value.findIndex(
-      (row) => props.searchTarget!(row) === key,
-    );
-    if (index >= 0) return Math.floor(index / size.value) + 1;
+    // 只在授权数据中的目标首次可用时定位，后续手动筛选不再受它影响。
+    if (props.rows.some((row) => props.searchTarget!(row) === key)) return key;
   },
-  (next) => {
-    if (next && next !== page.value) update({ page: next });
+  (key) => {
+    if (!key) return;
+    const isTarget = (row: T) => props.searchTarget!(row) === key;
+    const index = matched.value.findIndex(isTarget);
+    if (index >= 0) {
+      const next = Math.floor(index / size.value) + 1;
+      if (next !== page.value) update({ page: next });
+      return;
+    }
+    const unfiltered = matchingRows().findIndex(isTarget);
+    if (unfiltered >= 0)
+      criteria.value = {
+        sort: criteria.value.sort,
+        page: Math.floor(unfiltered / size.value) + 1,
+      };
   },
   { immediate: true },
 );

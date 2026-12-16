@@ -147,7 +147,7 @@ function locate(hit: Hit) {
     ).find((el) => el.dataset.searchTarget === hit.target);
     if (!row) return;
     stopFocus();
-    row.tabIndex = -1;
+    if (row.tabIndex < 0) row.tabIndex = -1;
     row.focus({ preventScroll: true });
     row.scrollIntoView({ block: "center" });
   }

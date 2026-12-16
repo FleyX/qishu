@@ -106,3 +106,32 @@ it("locates a late result beyond page one only after the list grants access", as
   expect(list.get("output").text()).toContain("volume-20");
   expect(list.emitted("update:criteria")).toEqual([[{ page: 2 }]]);
 });
+
+it("reveals an authorized global hit hidden by local criteria and keeps sorting", async () => {
+  const list = mount(ResourceList<string>, {
+    global: { plugins: [i18n], provide: { searchTarget: () => "a" } },
+    props: {
+      rows: ["b", "c"],
+      criteria: { query: "b", filters: { prefix: "b" }, sort: "descending" },
+      matches: (name, filters) =>
+        !filters.prefix || name.startsWith(filters.prefix),
+      sorts: [
+        {
+          key: "descending",
+          label: "descending",
+          compare: (a, b) => b.localeCompare(a),
+        },
+      ],
+      pageSize: 2,
+      searchText: (name) => name,
+      searchTarget: (name) => name,
+    },
+    slots: { default: '<output>{{params.rows.join(",")}}</output>' },
+  });
+  expect(list.emitted("update:criteria")).toBeUndefined();
+  await list.setProps({ rows: ["a", "b", "c"] });
+  expect(list.get("output").text()).toBe("a");
+  expect(list.emitted("update:criteria")?.at(-1)).toEqual([
+    { sort: "descending", page: 2 },
+  ]);
+});

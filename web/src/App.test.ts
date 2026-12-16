@@ -25,6 +25,8 @@ it("switches theme, language and navigation without a server", async () => {
     history: createMemoryHistory(),
     routes: [{ path: "/", component: { template: "<div/>" } }],
   });
+  const reveal = vi.fn();
+  HTMLElement.prototype.scrollIntoView = reveal;
   await router.push("/");
   const page = mount(App, {
     attachTo: document.body,
@@ -32,11 +34,16 @@ it("switches theme, language and navigation without a server", async () => {
   });
   try {
     await flushPromises();
+    expect(reveal.mock.contexts).toContain(
+      page.get('.links a[href="/"]').element,
+    );
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(page.find('a[href="/zfs/schedules"]').exists()).toBe(false);
     expect(page.find('.tools a[href="/operations"]').exists()).toBe(false);
     expect(page.get(".dock a").attributes("href")).toBe("/notifications");
+    reveal.mockClear();
     await page.get(".group").trigger("click");
+    expect(reveal).not.toHaveBeenCalled();
     expect(page.find('a[href="/disks"]').exists()).toBe(false);
     expect(localStorage.getItem("closedGroups")).toContain("storageGroup");
     await page.get('[aria-label="收起导航"]').trigger("click");
@@ -58,6 +65,7 @@ it("switches theme, language and navigation without a server", async () => {
     expect(page.get(".menu").isVisible()).toBe(false);
     localStorage.clear();
   } finally {
+    Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
     page.unmount();
     vi.unstubAllGlobals();
   }
