@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch, nextTick } from "vue";
 import { ElButton, ElInput } from "element-plus";
 import "element-plus/theme-chalk/el-input.css";
 import { useI18n } from "vue-i18n";
@@ -11,6 +11,7 @@ type Endpoint = paths["/api/mounts"]["post"];
 type Query = Endpoint["requestBody"]["content"]["application/json"];
 type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type Volume = NonNullable<Result["items"]>[number];
+const props = defineProps<{ readonly?: boolean }>();
 const { t } = useI18n();
 const client = useQueryClient();
 const rows = ref<Result["items"]>(null),
@@ -18,6 +19,13 @@ const rows = ref<Result["items"]>(null),
   busy = ref(false),
   notice = ref(""),
   target = ref("");
+const review = ref<HTMLElement>();
+watch(
+  () => props.readonly,
+  () => {
+    pending.value = undefined;
+  },
+);
 const drafts = ref<Record<string, string>>({});
 function preview(v: Volume, action: Query["action"]) {
   void run({
@@ -27,7 +35,7 @@ function preview(v: Volume, action: Query["action"]) {
   });
 }
 async function run(q: Query) {
-  if (busy.value) return;
+  if (busy.value || (props.readonly && q.action !== "list")) return;
   busy.value = true;
   notice.value = "";
   pending.value = undefined;
@@ -38,7 +46,11 @@ async function run(q: Query) {
     if (result.code !== "ok") notice.value = "fs_" + result.code;
     else if (q.action !== "list") {
       if (q.confirmed) notice.value = "controlDone";
-      else if (result.version)
+      else if (
+        result.version &&
+        !props.readonly &&
+        rows.value?.some((v) => v.device === q.device && v.writable)
+      )
         pending.value = { ...q, version: result.version, confirmed: true };
       else notice.value = "fs_unknown";
     }
@@ -52,20 +64,32 @@ async function run(q: Query) {
     }
   } finally {
     busy.value = false;
+    await nextTick();
+    review.value?.focus();
     if (q.confirmed) void client.invalidateQueries({ queryKey: ["disks"] });
   }
 }
 </script>
 <template>
-  <section :aria-busy="busy">
+  <section class="mounts" :aria-busy="busy">
     <el-button :loading="busy" @click="run({ action: 'list' })">{{
       t("fs_list")
     }}</el-button>
     <p v-if="notice" role="status">{{ target }} {{ t(notice) }}</p>
-    <div v-if="pending" role="alert" class="review">
+    <div
+      v-if="pending && !readonly"
+      role="alert"
+      class="review"
+      ref="review"
+      tabindex="-1"
+    >
       <p>
         {{ t("fs_" + pending.action) }} · {{ target }} ·
-        {{ rows?.find((v) => v.device === pending?.device)?.fingerprint }} ·
+        {{
+          rows?.find((v) => v.device === pending?.device)?.fingerprint ||
+          t("unknown")
+        }}
+        ·
         {{
           t(
             pending.action === "unmount"
@@ -93,7 +117,7 @@ async function run(q: Query) {
             }}
             · {{ t("fs_" + v.boot) }} {{ v.target }}
           </p>
-          <template v-if="v.writable">
+          <div class="actions" v-if="v.writable && !readonly">
             <el-input
               v-if="!v.target && !v.current"
               v-model="drafts[v.device]"
@@ -116,7 +140,7 @@ async function run(q: Query) {
               @click="preview(v, action)"
               >{{ t("fs_" + action) }}</el-button
             >
-          </template>
+          </div>
           <span v-else>{{ t("fs_readonly") }}</span>
         </article>
       </div>
@@ -124,6 +148,31 @@ async function run(q: Query) {
   </section>
 </template>
 <style scoped>
+.mounts {
+  margin-block: var(--q-gap);
+}
+.review {
+  margin-top: 12px;
+  max-width: 710px;
+  border-inline-start: 3px solid var(--el-color-warning);
+  padding-inline-start: 12px;
+}
+article {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(200px, 2fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+article p {
+  margin: 0;
+}
+article .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 .review {
   overflow-wrap: anywhere;
 }

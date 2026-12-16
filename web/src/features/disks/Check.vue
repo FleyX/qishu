@@ -23,8 +23,9 @@ async function focusFirst() {
     ?.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)
     ?.focus();
 }
-function cancel() {
+function cancel(event?: KeyboardEvent) {
   if (!ticket.value) return;
+  event?.stopPropagation();
   ticket.value = "";
   void focusFirst();
 }
@@ -72,10 +73,11 @@ async function check(test?: "short" | "long") {
     await focusFirst();
   }
 }
+defineExpose({ busy });
 </script>
 <template>
   <div ref="controls" :aria-busy="busy" @keydown.esc="cancel">
-    <p role="alert" v-if="ticket">
+    <p role="alert" class="risk" v-if="ticket">
       {{
         selected
           ? t("testImpact", { name, kind: t("test_" + selected) })
@@ -83,7 +85,7 @@ async function check(test?: "short" | "long") {
       }}
     </p>
     <template v-if="ticket">
-      <ElButton data-action="cancel" @click="cancel">{{
+      <ElButton data-action="cancel" @click="cancel()">{{
         t("cancel")
       }}</ElButton>
       <ElButton @click="check()">{{ t("diskAllow") }}</ElButton></template
@@ -102,3 +104,9 @@ async function check(test?: "short" | "long") {
     <p role="status" v-if="notice">{{ name }} · {{ t(notice) }}</p>
   </div>
 </template>
+<style scoped>
+.risk {
+  border-inline-start: 3px solid var(--el-color-warning);
+  padding-inline-start: 12px;
+}
+</style>

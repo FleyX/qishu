@@ -64,6 +64,12 @@ it("separates boot and current state, cancels locally and requires a fresh previ
     i18n.global.locale.value = "en";
     await flushPromises();
     await click("fs_unmount");
+    await page.setProps({ readonly: true });
+    expect(page.find('[role="alert"]').exists()).toBe(false);
+    expect(page.find("article button").exists()).toBe(false);
+    await page.setProps({ readonly: false });
+    expect(page.find('[role="alert"]').exists()).toBe(false);
+    await click("fs_unmount");
     await click("confirm");
     expect(sent.at(-1)).toEqual({
       action: "unmount",

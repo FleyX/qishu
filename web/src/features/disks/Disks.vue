@@ -6,8 +6,14 @@ import Check from "./Check.vue";
 import Health from "./Health.vue";
 import Mounts from "./Mounts.vue";
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
-import { ElButton } from "element-plus";
+import { useRoute, useRouter } from "vue-router";
+import ResourceList, {
+  type ListCriteria,
+} from "../../components/ResourceList.vue";
+import { diskMessages } from "./diskMessages";
+import "element-plus/theme-chalk/el-drawer.css";
+import "element-plus/theme-chalk/el-overlay.css";
+import { ElButton, ElDrawer } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { useQuery } from "@tanstack/vue-query";
 import { request, ApiError } from "../../api";
@@ -63,14 +69,171 @@ const failure = computed(() => {
   }
   return "diskError";
 });
+type Disk = Inventory["items"][number];
+const { t: label } = useI18n({ messages: diskMessages });
+const router = useRouter();
 const size = 50;
-const pages = computed(() => Math.ceil((data.value?.items.length ?? 0) / size));
-const page = computed(() =>
-  Math.max(1, Math.min(pages.value, Math.floor(Number(route.query.page) || 1))),
+const criteria = ref<ListCriteria>({});
+watch(
+  () => route.query.page,
+  (page) => {
+    criteria.value = {
+      ...criteria.value,
+      page: Math.max(1, Math.floor(Number(page) || 1)),
+    };
+  },
+  { immediate: true },
 );
-const rows = computed(() =>
-  data.value?.items.slice((page.value - 1) * size, page.value * size),
+function update(next: ListCriteria) {
+  criteria.value = next;
+  const page = next.page && next.page > 1 ? String(next.page) : undefined;
+  if (route.query.page !== page)
+    void router.replace({ query: { ...route.query, page } });
+}
+const key = (item: Disk) => item.fingerprint || item.name;
+const selected = ref("");
+const open = ref(false);
+const disk = computed(() =>
+  !error.value && selected.value
+    ? data.value?.items.find((item) => key(item) === selected.value)
+    : undefined,
 );
+function show(item: Disk) {
+  selected.value = key(item);
+  open.value = true;
+}
+watch(disk, (item) => {
+  if (!item) {
+    open.value = false;
+    selected.value = "";
+  }
+});
+watch(
+  () => props.admin,
+  () => {
+    open.value = false;
+    selected.value = "";
+    criteria.value = {};
+  },
+);
+const missing = ref(false);
+const inventory = ref<HTMLElement>();
+const check = ref<InstanceType<typeof Check>>();
+const init = ref<InstanceType<typeof Initialize>>();
+function beforeClose(done: () => void) {
+  if (!check.value?.busy && !init.value?.busy) done();
+}
+// 概览只传设备名，首次读到清单时定位。后续刷新不能按同名自动打开替换盘。
+const requested = ref("");
+watch(
+  () => route.query.device,
+  (device) => {
+    requested.value = typeof device === "string" ? device : "";
+    missing.value = false;
+  },
+  { immediate: true },
+);
+watch(
+  [requested, data],
+  ([name, list]) => {
+    if (!name || !list || error.value) return;
+    const index = list.items.findIndex((item) => item.name === name);
+    requested.value = "";
+    missing.value = index < 0;
+    if (index < 0) return;
+    criteria.value = { page: Math.floor(index / size) + 1 };
+    show(list.items[index]);
+  },
+  { immediate: true },
+);
+function closed() {
+  const active = disk.value;
+  if (active)
+    Array.from(
+      inventory.value?.querySelectorAll<HTMLButtonElement>(
+        "[data-search-target]",
+      ) ?? [],
+    )
+      .find((button) => button.dataset.searchTarget === active.name)
+      ?.focus();
+  selected.value = "";
+  if (route.query.device) {
+    const query = { ...route.query };
+    delete query.device;
+    void router.replace({
+      query: {
+        ...query,
+        page:
+          criteria.value.page && criteria.value.page > 1
+            ? String(criteria.value.page)
+            : undefined,
+      },
+    });
+  }
+}
+const manageable = computed(
+  () => props.admin && !error.value && data.value?.mode === "native",
+);
+const canCheck = computed(
+  () =>
+    manageable.value &&
+    disk.value?.identity === "known" &&
+    disk.value.fingerprint &&
+    disk.value.state === "online",
+);
+const canInit = computed(
+  () =>
+    canCheck.value &&
+    !data.value?.partial &&
+    disk.value?.nodes.length &&
+    disk.value.nodes.every(
+      (n) => n.kind !== "logical" && n.mounts?.length === 0,
+    ),
+);
+const hot = (item: Disk) => (item.health?.last?.celsius ?? -Infinity) >= 50;
+const state = (value: string) =>
+  t(value === "unknown" ? "unknown" : "disk_" + value);
+const filters = computed(() => [
+  {
+    key: "state",
+    label: t("status"),
+    options: [
+      { value: "hot", label: label("hot") },
+      ...["online", "offline", "changed", "unknown"].map((value) => ({
+        value,
+        label: state(value),
+      })),
+    ],
+    matches: (item: Disk, value: string) =>
+      value === "hot" ? hot(item) : item.state === value,
+  },
+  {
+    key: "smart",
+    label: "SMART",
+    options: ["good", "bad", "unknown"].map((value) => ({
+      value,
+      label: t("smart_" + value),
+    })),
+    matches: (item: Disk, value: string) =>
+      (item.health?.last?.state ?? "unknown") === value,
+  },
+]);
+const sorts = computed(() =>
+  [1, -1].map((direction) => ({
+    key: direction === 1 ? "asc" : "desc",
+    label: label("temp") + (direction === 1 ? " ↑" : " ↓"),
+    compare: (a: Disk, b: Disk) => {
+      const x = a.health?.last?.celsius,
+        y = b.health?.last?.celsius;
+      if (x === undefined || y === undefined)
+        return Number(x === undefined) - Number(y === undefined);
+      return (x - y) * direction;
+    },
+  })),
+);
+function search(item: Disk) {
+  return [item.name, item.model, props.admin ? item.fingerprint : ""].join(" ");
+}
 function capacity(n?: number) {
   if (n === undefined) return t("unknown");
   const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
@@ -87,173 +250,306 @@ function capacity(n?: number) {
 }
 </script>
 <template>
-  <section :aria-busy="isFetching">
-    <div class="tools">
-      <ElButton :loading="isFetching" @click="refetch()">{{
-        t("refresh")
-      }}</ElButton>
-      <span v-if="isFetching" role="status">{{ t("fetching") }}</span>
-      <span v-else>{{ t("diskHint") }}</span>
-    </div>
-    <p v-if="error" role="alert">{{ t(failure) }}</p>
-    <template v-else-if="data">
-      <CreatePool
-        v-if="admin && data.mode === 'native' && !data.partial"
-        :items="data.items"
-        :capacity="capacity"
-        @refresh="refetch()"
-      />
-      <ExpandPool
-        v-if="admin && data.mode === 'native' && !data.partial"
-        :items="data.items"
-        :capacity="capacity"
-        @refresh="refetch()"
-      />
-      <p v-if="data.mode === 'mock'">{{ t("mock") }}</p>
-      <p role="alert" v-if="data.partial">{{ t("diskPartial") }}</p>
-      <p role="status" v-if="removed.length">
-        {{ t("diskRemoved") }} · {{ removed.join(", ") }}
-      </p>
-      <p role="status" v-if="unverified.length">
-        {{ t("diskUnverified") }} · {{ unverified.join(", ") }}
-      </p>
-      <p v-if="!data.partial && !data.items.length">{{ t("diskEmpty") }}</p>
-      <details
-        v-for="disk in rows"
-        :data-search-target="disk.name"
-        :key="disk.fingerprint || disk.name"
-      >
-        <summary>
-          <span class="row"
-            ><strong>{{ disk.name }}</strong
-            ><span>{{ disk.model || t("unknown") }}</span
-            ><span>{{ capacity(disk.capacity) }}</span
-            ><span>{{
-              t(disk.state === "unknown" ? "unknown" : "disk_" + disk.state)
-            }}</span></span
-          >
-        </summary>
-        <p v-if="admin && disk.identity">
-          {{ t("diskIdentity") }} ·
-          <code v-if="disk.fingerprint">{{ disk.fingerprint }}</code><strong
-            v-else
-            >{{ t("disk_" + disk.identity) }}</strong
-          >
-        </p>
-        <p v-if="disk.health"><Health :health="disk.health" /></p>
-        <Check
-          v-if="
-            admin &&
-            data.mode === 'native' &&
-            disk.fingerprint &&
-            disk.identity === 'known' &&
-            disk.state === 'online'
-          "
-          :key="disk.name + disk.fingerprint"
-          :name="disk.name"
-          :fingerprint="disk.fingerprint"
-        />
-        <table v-if="disk.nodes.length">
+  <section :aria-busy="isFetching" class="inventory" ref="inventory">
+    <ResourceList
+      :criteria="criteria"
+      @update:criteria="update"
+      :rows="data?.items ?? []"
+      :search-target="(item) => item.name"
+      :filters="filters"
+      :sorts="sorts"
+      :search-text="search"
+      :placeholder="label(admin ? 'adminSearch' : 'search')"
+      :page-size="size"
+      :error="error ? t(failure) : undefined"
+      :pending="isFetching && !data"
+      :partial="data?.partial ? t('diskPartial') : undefined"
+    >
+      <template #actions>
+        <div class="disk-header">
+          <h1>{{ t("disks") }}</h1>
+          <template v-if="data && !error">
+            <strong>{{
+              !data.partial && !data.items.length
+                ? t("diskEmpty")
+                : label("total", { count: data.items.length })
+            }}</strong>
+            <span class="hot" v-if="data.items.some(hot)"
+              >{{ label("hot") }} · {{ data.items.filter(hot).length }}</span
+            >
+          </template>
+          <ElButton :loading="isFetching" @click="refetch()">{{
+            t("refresh")
+          }}</ElButton>
+        </div>
+        <template v-if="data && !error">
+          <p v-if="data.mode === 'mock'">{{ t("mock") }}</p>
+
+          <p role="status" v-if="removed.length">
+            {{ t("diskRemoved") }} · {{ removed.join(", ") }}
+          </p>
+          <p role="status" v-if="unverified.length">
+            {{ t("diskUnverified") }} · {{ unverified.join(", ") }}
+          </p>
+
+          <p v-if="missing" role="alert">{{ label("locate") }}</p>
+        </template>
+      </template>
+      <template #default="{ rows }">
+        <table class="q-table disks">
           <thead>
             <tr>
               <th>{{ t("diskDevice") }}</th>
-              <th>{{ t("diskTargets") }}</th>
-              <th>{{ t("diskMounts") }}</th>
+              <th>{{ label("model") }}</th>
+              <th>{{ label("raw") }}</th>
+              <th>{{ t("status") }}</th>
+              <th>{{ label("temp") }}</th>
+              <th>{{ label("power") }}</th>
+              <th>SMART</th>
+              <th>{{ label("sample") }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="node in disk.nodes" :key="node.name">
-              <td>{{ node.name }} · {{ t("disk_" + node.kind) }}</td>
+            <tr
+              v-for="item in rows"
+              :key="key(item)"
+              :class="{ selected: open && disk === item }"
+              @click="show(item)"
+            >
               <td>
+                <button
+                  type="button"
+                  :data-search-target="item.name"
+                  aria-haspopup="dialog"
+                  :aria-expanded="open && disk === item"
+                  @click.stop="show(item)"
+                >
+                  {{ item.name }}
+                </button>
+              </td>
+              <td>{{ item.model || t("unknown") }}</td>
+              <td>{{ capacity(item.capacity) }}</td>
+              <td
+                :class="{
+                  bad: item.state === 'offline' || item.state === 'changed',
+                }"
+              >
+                {{ state(item.state) }}
+              </td>
+              <td :class="{ hot: hot(item) }">
                 {{
-                  node.targets.join(", ") || (data.partial ? t("unknown") : "—")
-                }}
+                  item.health?.last?.celsius === undefined
+                    ? t("unknown")
+                    : item.health.last.celsius + " °C"
+                }}<small v-if="hot(item)">{{ label("high") }}</small>
+              </td>
+              <td>{{ t("power_" + (item.health?.power ?? "unknown")) }}</td>
+              <td
+                :class="{
+                  bad: item.health?.last?.state === 'bad',
+                  good: item.health?.last?.state === 'good',
+                }"
+              >
+                {{ t("smart_" + (item.health?.last?.state ?? "unknown")) }}
               </td>
               <td>
                 {{
-                  node.mounts?.join(", ") ||
-                  t(node.mounts ? "diskNoDirectMount" : "unknown")
+                  item.health?.last
+                    ? new Date(item.health.last.at).toLocaleString(locale)
+                    : t("unknown")
                 }}
               </td>
             </tr>
           </tbody>
         </table>
-        <Initialize
-          v-if="
-            admin &&
-            data.mode === 'native' &&
-            !data.partial &&
-            disk.state === 'online' &&
-            disk.identity === 'known' &&
-            disk.fingerprint &&
-            disk.nodes.every(
-              (n) => n.kind !== 'logical' && n.mounts?.length === 0,
-            )
-          "
-          :key="disk.name + disk.fingerprint"
-          :name="disk.name"
-          :target="disk.fingerprint"
-          @refresh="refetch()"
-        />
-      </details>
-      <div class="tools" v-if="pages > 1">
-        <RouterLink v-if="page > 1" :to="{ query: { page: page - 1 } }">{{
-          t("taskPrevious")
-        }}</RouterLink>
-        {{ page }} / {{ pages }}
-        <RouterLink v-if="page < pages" :to="{ query: { page: page + 1 } }">{{
-          t("taskMore")
-        }}</RouterLink>
-      </div>
+      </template>
+    </ResourceList>
+    <template v-if="data && !error">
+      <p class="note">{{ label("hint") }} {{ label("role") }}</p>
+      <ElDrawer
+        v-model="open"
+        size="min(640px, 60vw)"
+        :title="t('disks') + ' · ' + (disk?.name ?? '')"
+        :before-close="beforeClose"
+        destroy-on-close
+        @closed="closed"
+      >
+        <div v-if="disk" class="detail">
+          <strong
+            >{{ disk.model || t("unknown") }} · {{ capacity(disk.capacity) }} ·
+            {{ state(disk.state) }}</strong
+          >
+          <p v-if="admin">
+            {{ t("diskIdentity") }} ·
+            <code>{{
+              disk.fingerprint ||
+              (disk.identity && disk.identity !== "known"
+                ? state(disk.identity)
+                : t("unknown"))
+            }}</code>
+          </p>
+          <p v-if="disk.health"><Health :health="disk.health" /></p>
+          <p v-else>SMART · {{ t("unknown") }} · {{ t("power_unknown") }}</p>
+          <p class="note">{{ label("hint") }}</p>
+          <h3>{{ label("relation") }}</h3>
+          <p class="note">{{ t("diskHint") }} {{ label("role") }}</p>
+          <table class="q-table" v-if="disk.nodes.length">
+            <thead>
+              <tr>
+                <th>{{ t("diskDevice") }}</th>
+                <th>{{ t("diskTargets") }}</th>
+                <th>{{ t("diskMounts") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="node in disk.nodes" :key="node.name">
+                <td>{{ node.name }} · {{ t("disk_" + node.kind) }}</td>
+                <td>
+                  {{
+                    node.targets.join(", ") ||
+                    (data.partial ? t("unknown") : "—")
+                  }}
+                </td>
+                <td>
+                  {{
+                    node.mounts?.join(", ") ||
+                    t(node.mounts ? "diskNoDirectMount" : "unknown")
+                  }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <p v-else>{{ t("unknown") }}</p>
+          <template v-if="canCheck && disk.fingerprint">
+            <h3>{{ label("check") }}</h3>
+            <Check
+              ref="check"
+              :key="disk.name + disk.fingerprint"
+              :name="disk.name"
+              :fingerprint="disk.fingerprint"
+            />
+          </template>
+          <template v-if="manageable">
+            <h3>{{ label("init") }}</h3>
+            <Initialize
+              ref="init"
+              v-if="canInit && disk.fingerprint"
+              :key="disk.name + disk.fingerprint"
+              :name="disk.name"
+              :target="disk.fingerprint"
+              @refresh="refetch()"
+            />
+            <p v-else>{{ label("blocked") }}</p>
+          </template>
+        </div>
+      </ElDrawer>
+      <Mounts v-if="manageable" :readonly="data.partial" />
+      <CreatePool
+        v-if="manageable && !data.partial"
+        :items="data.items"
+        :capacity="capacity"
+        @refresh="refetch()"
+      />
+      <ExpandPool
+        v-if="manageable && !data.partial"
+        :items="data.items"
+        :capacity="capacity"
+        @refresh="refetch()"
+      />
     </template>
-    <Mounts v-if="admin && data?.mode === 'native' && !error" />
   </section>
 </template>
 <style scoped>
-.tools {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-block: 16px;
-  color: var(--el-text-color-regular);
+h1 {
+  font-size: 23px;
+  margin: 0;
 }
-summary {
+.disks tbody td {
+  padding-block: 8px;
+}
+.inventory > :deep(details) {
+  border-top: 1px solid var(--el-border-color);
+  padding-block: 12px;
+}
+.inventory > :deep(details > summary) {
   cursor: pointer;
-  padding: 14px 8px;
+  font-weight: 600;
 }
-summary:hover {
-  background: var(--el-fill-color-light);
+.disk-header {
+  display: flex;
+  gap: 20px;
+  align-items: center;
 }
-summary:focus-visible {
-  outline: 2px solid var(--el-color-primary);
+.disk-header .el-button {
+  margin-left: auto;
 }
-.row {
-  display: inline-grid;
-  width: calc(100% - 28px);
-  grid-template-columns: 1fr 2fr 1fr 1.4fr;
-  gap: 12px;
-}
-details {
-  border-bottom: 1px solid var(--el-border-color);
+.inventory,
+.detail {
   overflow-wrap: anywhere;
 }
-details[open] {
-  padding-bottom: 16px;
+.note {
+  color: var(--el-text-color-regular);
+  font-size: 13px;
 }
-table {
-  width: 100%;
+.disks {
   table-layout: fixed;
-  border-collapse: collapse;
 }
-th,
-td {
-  text-align: left;
-  padding: 8px;
+.disks :is(td, th) {
+  padding-inline: 10px;
 }
-th {
-  background: var(--el-fill-color-light);
+.disks th:nth-child(6) {
+  width: 18%;
 }
-a {
+.disks th:nth-child(8) {
+  width: 15%;
+}
+.disks th:nth-child(2) {
+  width: 14%;
+}
+.disks tr.selected {
+  background: var(--q-soft);
+}
+.disks tbody tr {
+  cursor: pointer;
+}
+.disks button {
+  border: none;
+  padding: 4px 0;
+  font: inherit;
+  font-weight: 600;
   color: var(--el-color-primary);
+  background: none;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.hot {
+  color: var(--el-color-warning);
+  font-weight: 600;
+}
+.hot small {
+  display: block;
+}
+.bad {
+  color: var(--el-color-danger);
+}
+.good {
+  color: var(--el-color-success);
+}
+.detail h3 {
+  border-top: 1px solid var(--el-border-color);
+  padding-top: 14px;
+  font-size: 16px;
+}
+.detail table {
+  table-layout: fixed;
+}
+.detail :deep(.el-button) {
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
+  line-height: 1.4;
+  max-width: 100%;
 }
 </style>

@@ -43,12 +43,11 @@ it("keeps disk relationships separate from admin identity and drops stale result
   try {
     expect(page.text()).toContain(i18n.global.t("fetching"));
     await flushPromises();
-    expect(page.get("[data-search-target] > summary").text()).toContain(
-      "1 TiB",
-    );
-    await page.get("[data-search-target] > summary").trigger("click");
+    expect(page.get(".disks tbody tr").text()).toContain("1 TiB");
+    await page.get("[data-search-target]").trigger("click");
+    await flushPromises();
     expect(
-      page.get("[data-search-target]").attributes("open") !== undefined,
+      page.get("[data-search-target]").attributes("aria-expanded") === "true",
     ).toBe(true);
     expect(page.text()).toContain("admin-digest");
     expect(page.text()).toContain("dm-0");
@@ -60,7 +59,7 @@ it("keeps disk relationships separate from admin identity and drops stale result
     expect(page.text()).toContain("Whole disk");
     expect(page.text()).toContain("No direct mount matched");
     expect(
-      page.get("[data-search-target]").attributes("open") !== undefined,
+      page.get("[data-search-target]").attributes("aria-expanded") === "true",
     ).toBe(true);
     expect(page.text()).not.toContain("Device removed");
     for (const identity of ["missing", "conflict", "changed"]) {
@@ -78,7 +77,7 @@ it("keeps disk relationships separate from admin identity and drops stale result
     );
     expect(page.text()).toContain("Device removed or replaced");
     expect(
-      page.get("[data-search-target]").attributes("open") !== undefined,
+      page.get("[data-search-target]").attributes("aria-expanded") === "true",
     ).toBe(false);
     await reload(snapshot([], true));
     expect(page.text()).not.toContain("Device removed");
@@ -104,15 +103,13 @@ it("keeps disk relationships separate from admin identity and drops stale result
         })),
       ),
     );
-    expect(page.findAll("summary")).toHaveLength(50);
+    expect(page.findAll("[data-search-target]")).toHaveLength(50);
     await router.push("/disks?page=2");
     await flushPromises();
-    expect(page.get("[data-search-target] > summary").text()).toContain(
-      "disk50",
-    );
+    expect(page.get("[data-search-target]").text()).toContain("disk50");
     for (const status of [503, 403, 401]) {
       await reload(new Response(null, { status }));
-      expect(page.find("summary").exists()).toBe(false);
+      expect(page.find("[data-search-target]").exists()).toBe(false);
       expect(page.get('[role="alert"]').text()).toContain(
         i18n.global.t(
           status === 503
@@ -160,6 +157,8 @@ it("cancels without executing and submits only the selected one-time ticket", as
     },
   });
   try {
+    await flushPromises();
+    await page.get("[data-search-target]").trigger("click");
     await flushPromises();
     expect(page.text()).toContain("0 °C");
     expect(page.text()).toContain(i18n.global.t("power_suspended"));
@@ -239,6 +238,69 @@ it("cancels without executing and submits only the selected one-time ticket", as
     await flushPromises();
     expect(page.text()).not.toContain(i18n.global.t("diskCheck"));
     expect(page.text()).not.toContain(i18n.global.t("diskLong"));
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("locates a historical reading, keeps unknown temperatures last and never probes while browsing", async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/disks", component: Disks }],
+  });
+  await router.push("/disks?device=sdd");
+  const client = new QueryClient();
+  const items = [undefined, 0, 50, 54].map((celsius, index) => ({
+    ...disk,
+    name: ["sda", "sdb", "sdc", "sdd"][index],
+    fingerprint: "digest" + index,
+    health: {
+      power: index === 1 ? "standby" : "suspended",
+      powerAt: 1000,
+      last: { at: 1000, celsius, state: index === 2 ? "bad" : "good" },
+    },
+  }));
+  const fetch = vi.fn().mockResolvedValueOnce(snapshot(items));
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Disks, {
+    props: { admin: true },
+    global: {
+      plugins: [router, i18n, [VueQueryPlugin, { queryClient: client }]],
+    },
+  });
+  try {
+    await flushPromises();
+    expect(page.get(".detail").text()).toContain("digest3");
+    expect(page.get(".detail").text()).toContain(
+      i18n.global.t("diskHistorical"),
+    );
+    expect(page.get(".detail").text()).not.toContain(
+      i18n.global.t("initPreview"),
+    );
+    expect(page.text()).toContain(i18n.global.t("power_standby"));
+    await page.get(".el-drawer__close-btn").trigger("click");
+    await flushPromises();
+    const names = () =>
+      page.findAll("[data-search-target]").map((button) => button.text());
+    const [status, smart, sort] = page.findAll("select");
+    await sort.setValue("asc");
+    expect(names()).toEqual(["sdb", "sdc", "sdd", "sda"]);
+    await sort.setValue("desc");
+    expect(names()).toEqual(["sdd", "sdc", "sdb", "sda"]);
+    await status.setValue("hot");
+    expect(names()).toEqual(["sdd", "sdc"]);
+    await smart.setValue("bad");
+    expect(names()).toEqual(["sdc"]);
+    await page.get("[data-search-target]").trigger("click");
+    await flushPromises();
+    expect(page.get(".detail").text()).toContain("digest2");
+    await page.get(".el-drawer__close-btn").trigger("click");
+    await flushPromises();
+    expect(names()).toEqual(["sdc"]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toBe("/api/disks");
   } finally {
     page.unmount();
     client.clear();

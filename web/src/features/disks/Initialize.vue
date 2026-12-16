@@ -77,10 +77,11 @@ async function act(confirmed: boolean) {
     if (confirmed && !controller.signal.aborted) emit("refresh");
   }
 }
+defineExpose({ busy });
 </script>
 <template>
   <section :aria-busy="busy">
-    <p>{{ t("initRisk") }}</p>
+    <p class="risk">{{ t("initRisk") }}</p>
     <template v-if="report">
       <p>{{ name }} · {{ target }}</p>
       <ul>
@@ -113,6 +114,13 @@ async function act(confirmed: boolean) {
   </section>
 </template>
 <style scoped>
+.risk {
+  border-inline-start: 3px solid var(--el-color-danger);
+  padding-inline-start: 12px;
+}
+[role="alert"] {
+  font-weight: 600;
+}
 label {
   display: block;
   max-width: 28rem;

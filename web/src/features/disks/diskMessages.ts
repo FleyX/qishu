@@ -1,0 +1,43 @@
+export const diskMessages = {
+  "zh-CN": {
+    raw: "原始容量",
+    model: "型号",
+    power: "电源",
+    sample: "历史采样",
+    temp: "历史温度",
+    hot: "历史 ≥ 50 °C",
+    high: "温度偏高",
+    hint: "≥ 50 °C 仅为历史温度提示。运行时挂起不能确认休眠。浏览清单和详情不会发起唤醒检测。",
+    role: "用途未知 · 仅凭挂载编号无法区分系统盘和数据盘。",
+    locate: "当前清单中未找到目标设备，请刷新后核对。",
+    check: "主动检测",
+    init: "整盘初始化",
+    relation: "设备与挂载关系",
+    search: "设备或型号",
+    adminSearch: "设备、型号或稳定标识摘要",
+    total: "整盘 {count} 块",
+    blocked:
+      "挂载、映射、身份或清单状态不满足初始化条件。请核对设备关系和稳定标识。",
+  },
+  en: {
+    raw: "Raw size",
+    model: "Model",
+    power: "Power",
+    sample: "Last sample",
+    temp: "Past temp.",
+    hot: "Past ≥ 50 °C",
+    high: "High reading",
+    hint: "≥ 50 °C highlights historical readings only. Runtime suspension cannot confirm standby. Browsing this list or details does not request a wake check.",
+    role: "Role unknown · Mount IDs alone cannot distinguish system and data disks.",
+    locate:
+      "Device missing from this inventory. Refresh and verify the device.",
+    check: "Active checks",
+    init: "Whole-disk initialization",
+    relation: "Devices and mounts",
+    search: "Device or model",
+    adminSearch: "Device, model or identity digest",
+    total: "{count} physical disks",
+    blocked:
+      "Mounts, mappings, identity or inventory prevent initialization. Check device relationships and stable identity.",
+  },
+};
