@@ -120,7 +120,7 @@ async function run(protocol: Protocol, id = "", confirm = false) {
     <template v-if="versions">
       <h3>{{ selected.toUpperCase() }}</h3>
       <p v-if="!versions.length">{{ t("empty") }}</p>
-      <table v-else>
+      <table class="q-table" v-else>
         <thead>
           <tr>
             <th>{{ t("version") }}</th>
@@ -184,16 +184,6 @@ async function run(protocol: Protocol, id = "", confirm = false) {
   </section>
 </template>
 <style scoped>
-table {
-  width: 100%;
-  text-align: left;
-  border-collapse: collapse;
-}
-td,
-th {
-  border-bottom: 1px solid var(--el-border-color);
-  padding: 6px;
-}
 .changes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

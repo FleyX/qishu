@@ -67,7 +67,7 @@ it.each(["abort", "disconnect", "broken", "invalid", "denied", 401, 403])(
         .findAll("tbody button")
         .find((b) => ["复制", "Copy"].includes(b.text()))!
         .trigger("click");
-      await view.get("select").setValue("/srv/two");
+      await view.get("form select").setValue("/srv/two");
       await view.get("form").trigger("submit");
       await flushPromises();
       const expected = {
@@ -81,7 +81,7 @@ it.each(["abort", "disconnect", "broken", "invalid", "denied", 401, 403])(
         destination: "note",
       };
       expect(calls.at(-1)).toEqual(expected);
-      expect(view.get("select").attributes("disabled")).toBeDefined();
+      expect(view.get("form select").attributes("disabled")).toBeDefined();
       await view.get("form").trigger("submit");
       await flushPromises();
       expect(calls.at(-1)).toEqual({

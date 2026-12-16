@@ -1,5 +1,13 @@
 export const messages = {
   "zh-CN": {
+    managedName: "受管共享",
+    protocol: "协议",
+    access: "访问",
+    hasWriter: "包含读写授权",
+    manage: "操作",
+    lookup: "共享名、路径、用户或客户端",
+    managedBoundary:
+      "外部配置只读。移除共享保留目录和文件。服务状态不代表客户端已验证访问。",
     dualTitle: "同一目录的受管 SMB 与 NFS 授权",
     dualEmpty: "未发现路径相同的受管共享与导出。外部配置请另行核对。",
     dualUnknown:
@@ -7,7 +15,7 @@ export const messages = {
     dualPeer: "现有 {protocol} 授权",
     dualRisk:
       "SMB 使用本地账户和组，NFS 按客户端 UID/GID 判断身份，root_squash 将 root 映射为匿名身份。编号不一致、创建掩码或底层权限可能阻止另一方读写，同号身份也可能获得意外访问。移除一种协议会保留另一协议、目录权限和文件。请另行核对外部配置。",
-    shadow: "SMB 历史版本",
+    shadow: "SMB 共享历史版本",
     shadowNote:
       "仅支持 ZFS 数据集根。预览会读取快照，可能唤醒磁盘。授权用户可按快照当时的文件权限访问旧内容。请从客户端复制到新文件，并核对副本和原文件。",
     shadowFormat:
@@ -92,6 +100,14 @@ export const messages = {
       "结果未知。暂停写入，核对主配置、独立文件及 smb.conf.qishu-original，再用 testparm 或 exportfs -s 和客户端核实。仅在确认原件和归属后手动恢复。",
   },
   en: {
+    managedName: "Managed share",
+    protocol: "Protocol",
+    access: "Access",
+    hasWriter: "Includes write access",
+    manage: "Actions",
+    lookup: "Share, path, user or client",
+    managedBoundary:
+      "External settings are read-only. Removing a share keeps its directory and files. Verify client access separately.",
     dualTitle: "Managed SMB and NFS access to the same directory",
     dualEmpty:
       "No managed share and export have the same path. Check external rules separately.",

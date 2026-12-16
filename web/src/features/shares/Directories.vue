@@ -142,7 +142,7 @@ async function run(inspect = false) {
 }
 </script>
 <template>
-  <section class="directory">
+  <section class="directory q-panel">
     <h2>{{ t("directoryRequest") }}</h2>
     <p v-if="!admin" role="alert">{{ t("forbidden") }}</p>
     <form v-else @submit.prevent="run()">
@@ -249,9 +249,12 @@ async function run(inspect = false) {
             >
           </p>
           <template v-if="result.summary">
-            <p>
+            <p v-if="preview">
               {{ t(result.summary.root ? "dir_root" : "dir_noRoot") }} ·
               {{ t("dir_counts", result.summary) }}
+            </p>
+            <p v-else-if="result.code !== 'queued'">
+              {{ t("dir_progress", result.summary) }}
             </p>
             <span v-for="(count, key) in result.summary.reasons" :key="key"
               >{{ t("skip_" + key) }} × {{ count }}　</span
@@ -277,6 +280,17 @@ async function run(inspect = false) {
                   : "dir_" + result.code,
               )
             }}
+          </p>
+          <p
+            v-if="
+              recursive &&
+              !preview &&
+              (result.operation ||
+                result.summary?.stop ||
+                ['partial', 'unknown'].includes(result.code))
+            "
+          >
+            {{ t("dir_recovery") }}
           </p>
           <a v-if="result.operation" href="/operations"
             >{{ t("operations") }} · {{ result.operation }}</a

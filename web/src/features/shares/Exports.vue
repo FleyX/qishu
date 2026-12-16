@@ -99,11 +99,11 @@ async function submit() {
     }
   }
 }
+defineExpose({ start, busy });
 </script>
 <template>
   <section v-if="data.nfs?.state === 'managed' || notice" class="exports">
     <h2>{{ t("title") }}</h2>
-    <p>{{ t("scope") }}</p>
     <p v-if="notice && !action" role="alert">
       {{ te(notice) ? t(notice) : common(notice) }}
     </p>
@@ -112,32 +112,8 @@ async function submit() {
         {{ c.address }} · {{ t("check_" + c.state) }}
       </li>
     </ul>
-    <template v-if="data.exportRevision">
+    <template v-if="data.nfs?.state === 'managed' && data.exportRevision">
       <p v-if="!data.exports?.length">{{ t("empty") }}</p>
-      <section
-        v-for="item in data.exports"
-        :data-search-target="item.path"
-        :key="item.path"
-      >
-        <strong>{{ item.path }}</strong>
-        <ElButton
-          :disabled="disabled || busy"
-          @click="start('exportUpdate', item)"
-          >{{ t("exportUpdate") }}</ElButton
-        >
-        <ElButton
-          :disabled="disabled || busy"
-          @click="start('exportDelete', item)"
-          >{{ t("exportDelete") }}</ElButton
-        >
-        <ul>
-          <li v-for="c in item.clients" :key="c.address">
-            {{ c.address }} · {{ c.writable ? "rw" : "ro" }} ·
-            {{ c.async ? "async" : "sync" }} ·
-            {{ c.noRootSquash ? "no_root_squash" : "root_squash" }}
-          </li>
-        </ul>
-      </section>
       <ElButton :disabled="disabled || busy" @click="start('exportCreate')">{{
         t("exportCreate")
       }}</ElButton>
@@ -153,6 +129,7 @@ async function submit() {
       @close="clear"
     >
       <form v-if="action" @submit.prevent="submit">
+        <p>{{ t("scope") }}</p>
         <p v-if="notice" role="alert">
           {{ te(notice) ? t(notice) : common(notice) }}
         </p>
@@ -232,9 +209,13 @@ async function submit() {
   </section>
 </template>
 <style scoped>
+.exports h2 {
+  display: inline;
+  margin-inline-end: 12px;
+  font-size: 16px;
+}
 .exports {
-  border-top: 1px solid var(--el-border-color);
-  margin-block: 18px;
+  min-width: 0;
 }
 strong {
   margin-right: 18px;

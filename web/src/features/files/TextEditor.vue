@@ -242,7 +242,7 @@ onBeforeUnmount(() => {
 <template>
   <ElDialog
     :model-value="true"
-    width="85%"
+    width="min(90vw, 1480px)"
     top="4vh"
     :title="full"
     :close-on-click-modal="false"
@@ -256,7 +256,7 @@ onBeforeUnmount(() => {
       {{ t("draftText") }} · {{ format(original.text!) }}
       {{ original.text === "" ? t("emptyText") : "" }}
     </p>
-    <p v-if="conflict" role="alert">
+    <p v-if="conflict" class="conflict" role="alert">
       {{ t("textConflict") }} {{ t("diskFormat") }} ·
       {{ format(review!.text!) }}
     </p>
@@ -326,6 +326,14 @@ onBeforeUnmount(() => {
   </ElDialog>
 </template>
 <style scoped>
+.conflict {
+  padding: 12px;
+  background: var(--el-color-warning-light-9);
+  border-inline-start: 3px solid var(--el-color-warning);
+}
+.tools .el-input {
+  flex: 1 1 16em;
+}
 .editor :deep(.cm-editor) {
   height: 40vh;
   border: 1px solid var(--el-border-color);

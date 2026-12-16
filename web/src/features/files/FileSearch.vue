@@ -154,7 +154,7 @@ async function search() {
           )
         }}
       </p>
-      <table v-if="result.entries?.length">
+      <table class="q-table" v-if="result.entries?.length">
         <thead>
           <tr>
             <th
@@ -189,16 +189,6 @@ async function search() {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   max-width: 760px;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-th,
-td {
-  text-align: left;
-  padding: 8px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 td:first-child {
   max-width: 300px;

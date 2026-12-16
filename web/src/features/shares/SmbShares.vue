@@ -120,10 +120,11 @@ async function submit() {
     busy.value = false;
   }
 }
+defineExpose({ open, busy });
 </script>
 <template>
   <section class="smb">
-    <h3>{{ t("managedShares") }}</h3>
+    <h2>{{ t("managedShares") }}</h2>
     <p
       v-if="data.smb?.service !== 'active' || !data.shareRevision"
       role="alert"
@@ -134,27 +135,6 @@ async function submit() {
       common("shareCreate")
     }}</ElButton>
     <p v-if="data.shares?.length === 0">{{ t("none") }}</p>
-    <article
-      v-for="s in data.shares"
-      :data-search-target="s.name"
-      :key="s.name"
-    >
-      <strong>{{ s.name }}</strong> · {{ s.path }} · {{ s.comment }} ·
-      {{ t(s.browseable ? "browseable" : "hidden") }}
-      <p>
-        {{ t("readers") }} · {{ s.readers || "—" }}　{{ t("writers") }} ·
-        {{ s.writers || "—" }}
-      </p>
-      <p v-if="s.shadow">{{ t("shadow") }} · {{ s.shadow }}</p>
-      <template v-if="data.smb?.service === 'active' && data.shareRevision">
-        <ElButton @click="open('shareUpdate', s)">{{
-          common("shareUpdate")
-        }}</ElButton>
-        <ElButton @click="open('shareDelete', s)">{{
-          common("shareDelete")
-        }}</ElButton>
-      </template>
-    </article>
     <ElDialog
       :model-value="!!draft"
       width="620px"
@@ -272,9 +252,10 @@ async function submit() {
   </section>
 </template>
 <style scoped>
-article {
-  border-block-end: 1px solid var(--el-border-color);
-  padding: 12px 0;
+h2 {
+  font-size: 16px;
+  display: inline;
+  margin-inline-end: 12px;
 }
 .fields {
   display: grid;

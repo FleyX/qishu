@@ -1,5 +1,8 @@
 export const messages = {
   "zh-CN": {
+    pageName: "仅筛选本页名称",
+    versionSource:
+      "文件历史版本来自编辑或覆盖前的副本，与 SMB 共享历史版本分开保存。",
     openText: "编辑文本",
     textLost: "访问权限已失效，保存结果未知。请恢复访问后核对目录和历史版本。",
     denied: "授权或会话已失效，请刷新。",
@@ -149,6 +152,9 @@ export const messages = {
     done: "已保存授权变更",
   },
   en: {
+    pageName: "Name on this page only",
+    versionSource:
+      "File versions are copies kept before editing or overwriting. SMB previous versions use separate snapshots.",
     openText: "Edit text",
     textLost:
       "Access expired. Save result unknown. Check the directory and version history after regaining access.",

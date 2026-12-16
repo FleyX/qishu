@@ -125,7 +125,52 @@ it.each(["zh-CN", "en"] as const)(
       password: "synthetic",
     });
     expect(p.find("input[type=password]").exists()).toBe(false);
+    expect(p.text()).toContain(i18n.global.t("dir_recovery"));
     expect(p.get("a").attributes("href")).toBe("/operations");
     p.unmount();
   },
 );
+
+it("distinguishes applied and remaining changes from a preview on partial completion", async () => {
+  const summary = {
+    changed: 8,
+    skipped: 1,
+    root: true,
+    success: 2,
+    failed: 1,
+    remaining: 5,
+    unknown: 0,
+    reasons: { acl: 1 },
+    stop: "partial",
+  };
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path === "/api/csrf") return Response.json({ data: { csrf: "test" } });
+    const data = JSON.parse(String(init.body)).confirmed
+      ? { code: "partial", summary }
+      : { code: "preview", ticket: "once", summary };
+    return Response.json({ data });
+  });
+  const page = mount(Directories, {
+    props: { admin: true },
+    global: { plugins: [i18n] },
+  });
+  try {
+    await page.get("input").setValue("/srv/docs");
+    await page.get('input[value="all"]').setValue(true);
+    await page.get("fieldset input[type=text]").setValue("0020");
+    await page.get("form").trigger("submit");
+    await flushPromises();
+    expect(page.text()).toContain(i18n.global.t("dir_counts", summary));
+    await page.findAll("input[type=text]").at(-1)!.setValue("/srv/docs");
+    await page.get("input[type=password]").setValue("synthetic");
+    await page.get("form").trigger("submit");
+    await flushPromises();
+    expect(page.text()).toContain(i18n.global.t("dir_partial"));
+    expect(page.text()).toContain(i18n.global.t("dir_progress", summary));
+    expect(page.text()).toContain(i18n.global.t("dir_recovery"));
+    expect(page.text()).not.toContain(i18n.global.t("dir_counts", summary));
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});

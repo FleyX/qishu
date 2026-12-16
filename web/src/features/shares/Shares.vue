@@ -9,10 +9,9 @@ import "element-plus/theme-chalk/el-input.css";
 import { ApiError, request } from "../../api";
 import { write, message } from "../auth/session";
 import type { paths } from "../../openapi";
-import SmbShares from "./SmbShares.vue";
+import ManagedShares from "./ManagedShares.vue";
 import Directories from "./Directories.vue";
 import ShareHistory from "./ShareHistory.vue";
-import Exports from "./Exports.vue";
 import { messages } from "./messages";
 type Post = paths["/api/shares"]["post"];
 type Result = Post["responses"][200]["content"]["application/json"]["data"];
@@ -112,18 +111,31 @@ async function apply() {
 <template>
   <p v-if="!admin" role="alert">{{ common("adminOnly") }}</p>
   <section v-else class="share-setup">
-    <ElButton :disabled="busy || isFetching" @click="refetch()">{{
-      t("refreshPreview")
-    }}</ElButton>
-    <p>{{ t("intro") }}</p>
+    <div class="heading">
+      <h1>{{ common("shares") }}</h1>
+      <ElButton :disabled="busy || isFetching" @click="refetch()">{{
+        t("refreshPreview")
+      }}</ElButton>
+    </div>
     <p v-if="notice" role="status">
       {{ notice.startsWith("result_") ? t(notice) : common(notice) }}
     </p>
     <p v-if="isFetching || busy" role="status">{{ t("reading") }}</p>
     <p v-else-if="error" role="alert">{{ failure(error) }}</p>
-    <template v-else-if="data">
-      <div class="protocols">
-        <section v-for="{ key, status } in rows" :key="key">
+    <ManagedShares
+      v-if="data && !error"
+      :disabled="busy || isFetching"
+      :data="data"
+      @refresh="refetch()"
+      @complete="
+        notice = $event;
+        refetch();
+      "
+    />
+    <template v-if="data && !error && !busy && !isFetching">
+      <p>{{ t("intro") }}</p>
+      <div class="protocols q-grid">
+        <section class="q-panel" v-for="{ key, status } in rows" :key="key">
           <template v-if="status">
             <h2>{{ key.toUpperCase() }}</h2>
             <p>
@@ -161,14 +173,6 @@ async function apply() {
       </div>
       <p>{{ t("migration") }}</p>
       <DualAccess :data="data" />
-      <SmbShares
-        v-if="data.smb?.state === 'managed'"
-        :data="data"
-        @complete="
-          notice = $event;
-          refetch();
-        "
-      />
       <section v-if="refs">
         <h3>{{ t("knownRefs") }}</h3>
         <p v-if="!refs.complete">{{ t("incomplete") }}</p>
@@ -227,13 +231,8 @@ async function apply() {
         >
       </form>
     </ElDialog>
-    <Exports
-      v-if="data && !error"
-      :data="data"
-      :disabled="busy || isFetching"
-      @refresh="refetch()"
-    />
     <ShareHistory
+      class="q-panel"
       v-if="data && !error"
       :disabled="busy || isFetching"
       @refresh="refetch()"
@@ -242,19 +241,24 @@ async function apply() {
   </section>
 </template>
 <style scoped>
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+h1 {
+  font-size: 23px;
+  margin: 0;
+}
 .share-setup {
   overflow-wrap: anywhere;
   line-height: 1.55;
 }
-.protocols {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 32px;
-  border-block: 1px solid var(--el-border-color);
-  padding-bottom: 18px;
+.share-setup > .directory {
+  margin-top: var(--q-gap);
 }
-h2 {
-  font-size: 18px;
+.protocols {
+  margin-block: var(--q-gap);
 }
 .el-input {
   margin-bottom: 16px;

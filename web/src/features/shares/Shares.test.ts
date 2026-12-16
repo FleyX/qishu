@@ -106,3 +106,69 @@ it.each(["zh-CN", "en"] as const)(
     }
   },
 );
+
+it("locates exports across pages, filters managed access locally and clears on revocation", async () => {
+  const status = {
+    state: "managed",
+    service: "active",
+    entries: [],
+    missing: [],
+  };
+  const data = {
+    code: "preview",
+    smb: status,
+    nfs: status,
+    shareRevision: "test",
+    exportRevision: "rev",
+    references: { complete: true, users: [], groups: [], gids: [], uids: [] },
+    shares: Array.from({ length: 21 }, (_, i) => ({
+      name: "docs" + i,
+      path: "/srv/docs" + i,
+      readOnly: true,
+      readers: "sam",
+      writers: "",
+    })),
+    exports: [
+      {
+        path: "/srv/photos",
+        clients: [{ address: "192.0.2.5", writable: true }],
+      },
+    ],
+  };
+  const request = vi.fn(async (path: string) =>
+    Response.json({ data: path === "/api/csrf" ? { csrf: "test" } : data }),
+  );
+  vi.stubGlobal("fetch", request);
+  const page = mount(Shares, {
+    props: { admin: true },
+    global: {
+      plugins: [VueQueryPlugin, i18n],
+      provide: { searchTarget: () => "/srv/photos" },
+      stubs: { ElDialog: { template: '<div class="dialog"><slot/></div>' } },
+    },
+  });
+  try {
+    await flushPromises();
+    expect(page.get("[data-search-target='/srv/photos']").text()).toContain(
+      "192.0.2.5",
+    );
+    const [protocol, access] = page.findAll(".resource-list select");
+    await protocol!.setValue("NFS");
+    await access!.setValue("ro");
+    expect(page.find("tbody").exists()).toBe(false);
+    await access!.setValue("rw");
+    await page.get("input[type=search]").setValue("192.0.2");
+    expect(page.findAll("tbody tr")).toHaveLength(1);
+    await page.get("tbody button").trigger("click");
+    expect(page.get<HTMLInputElement>(".dialog input").element.value).toBe(
+      "/srv/photos",
+    );
+    expect(request).toHaveBeenCalledTimes(2);
+    await page.setProps({ admin: false });
+    expect(page.find(".dialog input").exists()).toBe(false);
+    expect(page.text()).not.toContain("/srv/photos");
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});

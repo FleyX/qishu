@@ -289,3 +289,54 @@ it.each(["zh-CN", "en"] as const)(
     }
   },
 );
+
+it("filters only the current server page and never enables traversal of links", async () => {
+  const calls: Record<string, unknown>[] = [];
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path === "/api/csrf") return Response.json({ data: { csrf: "test" } });
+    const q = JSON.parse(String(init.body));
+    calls.push(q);
+    return Response.json({
+      data:
+        q.action === "roots"
+          ? { code: "ok", roots: [{ path: "/srv/test", revision: "test" }] }
+          : {
+              code: "ok",
+              more: !q.offset,
+              entries: q.offset
+                ? [{ kind: "file", name: "second" }]
+                : [
+                    { kind: "link", name: "note-link" },
+                    { kind: "file", name: "note" },
+                    { kind: "directory", name: "folder" },
+                  ],
+            },
+    });
+  });
+  const view = mount(Files, {
+    props: { admin: true },
+    global: { plugins: [i18n] },
+  });
+  try {
+    await flushPromises();
+    await view.get(".root button").trigger("click");
+    await flushPromises();
+    await view.get("input[type=search]").setValue("NOTE");
+    expect(view.findAll("tbody tr")).toHaveLength(2);
+    await view.get("select").setValue("link");
+    expect(view.findAll("tbody tr")).toHaveLength(1);
+    expect(view.get("tbody").text()).toContain("note-link");
+    expect(view.find("tbody button").exists()).toBe(false);
+    expect(calls).toHaveLength(2);
+    await view.get("header:nth-of-type(2) button").trigger("click");
+    await flushPromises();
+    expect(calls.at(-1)).toMatchObject({ action: "browse", offset: 100 });
+    expect(view.get("tbody").text()).toContain("second");
+    expect(view.get<HTMLInputElement>("input[type=search]").element.value).toBe(
+      "",
+    );
+  } finally {
+    view.unmount();
+    vi.unstubAllGlobals();
+  }
+});

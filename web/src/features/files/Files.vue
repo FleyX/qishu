@@ -14,6 +14,7 @@ import "element-plus/theme-chalk/el-input.css";
 import { request, ApiError } from "../../api";
 import { write, message } from "../auth/session";
 import type { paths } from "../../openapi";
+import ResourceList from "../../components/ResourceList.vue";
 import FileTransfer from "./FileTransfer.vue";
 import TransferFields from "./TransferFields.vue";
 import FileSearch from "./FileSearch.vue";
@@ -251,7 +252,10 @@ async function run(q: Query) {
       recovery.value = archiveQuery.value = undefined;
       trail.value = [];
       listing.value = undefined;
-      notice.value = r.code === "queued" ? common("dir_queued") : t("applied");
+      notice.value =
+        r.code === "queued"
+          ? [common("dir_queued"), common("dir_recovery")].join(" ")
+          : t("applied");
       return;
     }
     if (r.code !== "ok") {
@@ -371,16 +375,18 @@ onBeforeUnmount(reset);
   <p v-if="!admin" role="alert">
     {{ common("adminOnly") }} {{ error === "transferUnknown" ? t(error) : "" }}
   </p>
-  <section v-else>
+  <section v-else class="files">
     <header>
-      <h2>{{ t("roots") }}</h2>
+      <h1>{{ common("fileManager") }}</h1>
       <ElButton :disabled="busy" @click="refresh">{{
         common("refresh")
       }}</ElButton><ElButton type="primary" :disabled="busy" @click="edit()">{{
         t("add")
       }}</ElButton>
     </header>
-    <p>{{ t("hint") }}</p>
+    <p>
+      <strong>{{ t("roots") }}</strong> · {{ t("hint") }}
+    </p>
     <p v-if="error && !draft && !operation" role="alert">{{ t(error) }}</p>
     <p v-if="busy && !draft && !operation" role="status">{{ t("busy") }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -414,7 +420,7 @@ onBeforeUnmount(reset);
         >{{ t("revoke") }}</ElButton
       >
     </div>
-    <section v-if="archiveQuery && recovery">
+    <section class="q-panel" v-if="archiveQuery && recovery">
       <header>
         <h3>{{ archiveQuery.path }} · {{ t("archive") }}</h3>
         <ElButton
@@ -430,6 +436,7 @@ onBeforeUnmount(reset);
           >{{ t("next") }}</ElButton
         >
       </header>
+      <p>{{ t("versionSource") }}</p>
       <p>{{ t("capacity", recovery) }}</p>
       <p>{{ t("policy", recovery) }}</p>
       <ElButton
@@ -479,7 +486,7 @@ onBeforeUnmount(reset);
           t("next")
         }}</ElButton>
       </header>
-      <div v-if="listing?.identity">
+      <div class="directory-actions" v-if="listing?.identity">
         <ElButton
           v-for="action in ['newFile', 'newDirectory', 'permissions'] as const"
           :key="action"
@@ -519,91 +526,111 @@ onBeforeUnmount(reset);
         {{ t("current") }} · {{ t("ids") }} {{ listing.current.uid }} /
         {{ listing.current.gid }} · {{ t("bits") }} {{ listing.current.mode }}
       </p>
-      <table v-if="listing?.entries?.length">
-        <thead>
-          <tr>
-            <th
-              v-for="k in [
-                'name',
-                'kind',
-                'size',
-                'ids',
-                'bits',
-                'modified',
-                'actions',
-              ]"
-              :key="k"
-            >
-              {{ t(k) }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="entry in listing.entries" :key="entry.name">
-            <td>
-              <ElButton
-                v-if="entry.kind === 'directory' && entry.identity"
-                :disabled="busy"
-                link
-                type="primary"
-                @click="
-                  browse([
-                    ...trail,
-                    {
-                      ...q,
-                      relative: [q.relative, entry.name]
-                        .filter(Boolean)
-                        .join('/'),
-                      identity: entry.identity,
-                      offset: 0,
-                    },
-                  ])
-                "
-                >{{ entry.name }}</ElButton><bdi v-else>{{ entry.name }}</bdi>
-            </td>
-            <td>{{ t(entry.kind) }}</td>
-            <td>{{ entry.size }}</td>
-            <td>{{ entry.uid }} / {{ entry.gid }}</td>
-            <td>{{ entry.mode }}</td>
-            <td>{{ new Date(entry.modified).toLocaleString(locale) }}</td>
-            <td>
-              <ElButton
-                v-if="entry.kind === 'file' && entry.identity"
-                link
-                type="primary"
-                :disabled="busy"
-                @click="transfers[0]?.open(entry)"
-                >{{ t("download") }}</ElButton
+      <ResourceList
+        v-if="listing?.entries?.length"
+        :rows="listing.entries"
+        :page-size="listing.entries.length"
+        :search-text="(entry) => entry.name"
+        :placeholder="t('pageName')"
+        :filters="[
+          {
+            key: 'kind',
+            label: t('kind'),
+            options: ['directory', 'file', 'link', 'special'].map((value) => ({
+              value,
+              label: t(value),
+            })),
+            matches: (entry, value) => entry.kind === value,
+          },
+        ]"
+        v-slot="{ rows }"
+      >
+        <table class="q-table">
+          <thead>
+            <tr>
+              <th
+                v-for="k in [
+                  'name',
+                  'kind',
+                  'size',
+                  'ids',
+                  'bits',
+                  'modified',
+                  'actions',
+                ]"
+                :key="k"
               >
-              <template v-if="entry.identity"
-                ><ElButton
-                  v-if="entry.kind === 'file'"
+                {{ t(k) }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="entry in rows" :key="entry.name">
+              <td>
+                <ElButton
+                  v-if="entry.kind === 'directory' && entry.identity"
+                  :disabled="busy"
+                  link
+                  type="primary"
+                  @click="
+                    browse([
+                      ...trail,
+                      {
+                        ...q,
+                        relative: [q.relative, entry.name]
+                          .filter(Boolean)
+                          .join('/'),
+                        identity: entry.identity,
+                        offset: 0,
+                      },
+                    ])
+                  "
+                  >{{ entry.name }}</ElButton><bdi v-else>{{ entry.name }}</bdi>
+              </td>
+              <td>{{ t(entry.kind) }}</td>
+              <td>{{ entry.size }}</td>
+              <td>{{ entry.uid }} / {{ entry.gid }}</td>
+              <td>{{ entry.mode }}</td>
+              <td>{{ new Date(entry.modified).toLocaleString(locale) }}</td>
+              <td>
+                <ElButton
+                  v-if="entry.kind === 'file' && entry.identity"
                   link
                   type="primary"
                   :disabled="busy"
-                  @click="openEditor(q, entry)"
-                  >{{ t("openText") }}</ElButton
-                ><ElButton
-                  v-for="action in [
-                    'move',
-                    'copy',
-                    'relocate',
-                    'permissions',
-                    'trash',
-                    'destroy',
-                  ] as const"
-                  :key="action"
-                  link
-                  type="primary"
-                  :disabled="busy"
-                  @click="start(q, action, entry)"
-                  >{{ t(action) }}</ElButton
-                ></template
-              >
-            </td>
-          </tr>
-        </tbody>
-      </table>
+                  @click="transfers[0]?.open(entry)"
+                  >{{ t("download") }}</ElButton
+                >
+                <template v-if="entry.identity"
+                  ><ElButton
+                    v-if="entry.kind === 'file'"
+                    link
+                    type="primary"
+                    :disabled="busy"
+                    @click="openEditor(q, entry)"
+                    >{{ t("openText") }}</ElButton
+                  ><ElButton
+                    v-for="action in [
+                      'move',
+                      'copy',
+                      'relocate',
+                      'permissions',
+                      'trash',
+                      'destroy',
+                    ] as const"
+                    :key="action"
+                    link
+                    :type="action === 'destroy' ? 'danger' : 'primary'"
+                    :disabled="busy"
+                    @click="start(q, action, entry)"
+                    >{{ t(action) }}</ElButton
+                  ></template
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table></ResourceList
+      >
       <p v-else-if="listing">{{ t("empty") }}</p>
     </template>
     <TextEditor
@@ -709,11 +736,13 @@ onBeforeUnmount(reset);
           {{ preview.next.gid }} · {{ t("bits") }} {{ preview.next.mode }}
         </p>
         <template v-if="(recursive || permanent) && preview">
-          <p v-if="recursive">
+          <p v-if="recursive" role="alert">{{ common("dir_risk") }}</p>
+          <p v-if="recursive && preview.summary">
+            {{ common(preview.summary.root ? "dir_root" : "dir_noRoot") }} ·
             {{
               t("scope", {
-                changed: preview.summary?.changed,
-                skipped: preview.summary?.skipped,
+                changed: preview.summary.changed,
+                skipped: preview.summary.skipped,
               })
             }}
           </p>
@@ -809,7 +838,7 @@ header,
   border-bottom: 1px solid var(--el-border-color);
 }
 .root div,
-h2,
+h1,
 h3,
 .target {
   flex: 1;
@@ -826,15 +855,32 @@ label {
   display: block;
   margin-bottom: 12px;
 }
-table {
-  width: 100%;
-  border-collapse: collapse;
+.files {
+  overflow-wrap: anywhere;
 }
-td,
-th {
-  text-align: left;
-  padding: 10px 6px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+header {
+  margin-block: 12px;
+  border-bottom: 1px solid var(--el-border-color);
+}
+.files > header:first-child {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+h1 {
+  font-size: 23px;
+  margin: 0;
+}
+.directory-actions {
+  display: inline-flex;
+  margin-inline-end: 12px;
+}
+td:last-child {
+  width: 33%;
+}
+td .el-button + .el-button {
+  margin-inline-start: 0;
 }
 td:first-child {
   max-width: 300px;
@@ -842,6 +888,8 @@ td:first-child {
   white-space: pre-wrap;
 }
 td .el-button {
+  margin-inline-end: 10px;
+  max-width: 100%;
   white-space: pre-wrap;
   height: auto;
   text-align: left;
