@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,15 +21,16 @@ type packageScanner interface {
 }
 
 type PackageState struct {
-	InstallReason string           `json:"installReason,omitempty"`
-	Availability  string           `json:"availability,omitempty"`
-	Target        string           `json:"target,omitempty"`
-	Upgrade       *packages.Result `json:"upgrade,omitempty"`
-	ID            string           `json:"id"`
-	Status        string           `json:"status"`
-	UpdatedAt     int64            `json:"updatedAt"`
-	Request       packages.Request `json:"request"`
-	Report        *packages.Report `json:"report,omitempty"`
+	InstallConflict []string         `json:"installConflict,omitempty"`
+	InstallReason   string           `json:"installReason,omitempty"`
+	Availability    string           `json:"availability,omitempty"`
+	Target          string           `json:"target,omitempty"`
+	Upgrade         *packages.Result `json:"upgrade,omitempty"`
+	ID              string           `json:"id"`
+	Status          string           `json:"status"`
+	UpdatedAt       int64            `json:"updatedAt"`
+	Request         packages.Request `json:"request"`
+	Report          *packages.Report `json:"report,omitempty"`
 }
 
 func newPackageJob(mode string) packageJob {
@@ -77,7 +79,7 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 			state.Status = "unknown"
 		}
 		owner := packageOwner(token)
-		if j.grant.Owner == owner && s.now().Before(j.expiry) {
+		if j.grant.Owner == owner && s.now().Before(j.expiry) && (j.grant.Query.Action != "install" || s.dependencyRefusal(j.grant.Query.Feature()) == "") {
 			state.Target = j.grant.Target
 		}
 		if s.PackageOperation != nil {
@@ -92,11 +94,22 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 		}
 		return state, nil
 	}
+	if r.Action == "cancel" {
+		if len(r.Names) != 1 || r.Names[0] != j.state.ID || j.grant.Owner != packageOwner(token) || j.grant.Query.Action != "install" {
+			return PackageState{}, Confirmation
+		}
+		j.grant = packages.Frame{}
+		j.state = PackageState{Status: "unknown"}
+		return j.state, nil
+	}
 	if !r.Valid() {
 		return PackageState{}, Invalid
 	}
 	if j.closed || j.cancel != nil {
 		return PackageState{}, ScanBusy
+	}
+	if feature := r.Feature(); feature != "" {
+		r = &packages.Request{Action: "install", Names: strings.Split(feature, ",")}
 	}
 	id := rand.Text()
 	e := event{user.Username, "package_" + r.Action, id}
@@ -134,28 +147,44 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 		defer j.mu.Unlock()
 		defer close(j.done)
 		j.cancel = nil
-		audit, stop := context.WithTimeout(context.Background(), 2*time.Second)
-		defer stop()
-		if s.record(audit, schema.New(s.db), e, result) != nil {
-			result = "unknown"
-		}
-		if result == "failed" {
-			j.state.InstallReason = reason
-		}
-		j.state.Status = result
-		j.state.UpdatedAt = s.now().UnixMilli()
 		if result == "success" {
-			j.state.Report = &report
-			if target := report.Target(req); target != "" && s.PackageOperation != nil {
+			target := report.Target(req)
+			if req.Action == "install" {
+				reason = s.dependencyRefusal(req.Feature())
+				if reason != "" {
+					result = "failed"
+				}
+			}
+			if target != "" && result == "success" {
 				f := packages.Frame{Action: "prepare", Owner: packageOwner(token), Query: req, Digest: report.Digest, Target: target}
-				if grant := s.PackageOperation(work, f); grant.Code == "ready" {
+				var grant packages.Result
+				if s.PackageOperation != nil {
+					grant = s.PackageOperation(work, f)
+				}
+				if grant.Code == "ready" {
 					f.Ticket = grant.Ticket
 					f.Action = "upgrade"
 					j.grant = f
 					j.expiry = s.now().Add(2 * time.Minute)
+				} else if req.Action == "install" {
+					result, reason = "failed", "helper"
 				}
 			}
 		}
+		audit, stop := context.WithTimeout(context.Background(), 2*time.Second)
+		defer stop()
+		if s.record(audit, schema.New(s.db), e, result) != nil {
+			j.grant = packages.Frame{}
+			result = "unknown"
+		}
+		if result == "failed" {
+			j.state.InstallReason = reason
+			j.state.InstallConflict = report.Conflicts
+		} else if result == "success" {
+			j.state.Report = &report
+		}
+		j.state.Status = result
+		j.state.UpdatedAt = s.now().UnixMilli()
 	}(*r)
 	return j.state, nil
 }
@@ -212,7 +241,13 @@ func (s *Service) Upgrade(ctx context.Context, token, source string, in UpgradeI
 		return state, err
 	}
 	j.grant = packages.Frame{}
+	if !s.now().Before(j.expiry) || (f.Query.Action == "install" && s.dependencyRefusal(f.Query.Feature()) != "") {
+		return state, Confirmation
+	}
 	j.state = PackageState{ID: in.ID, Status: "running", UpdatedAt: s.now().UnixMilli(), Request: packages.Request{Action: "upgrade"}}
+	if f.Query.Action == "install" {
+		j.state.Request.Names = f.Query.Names
+	}
 	work, cancel := context.WithTimeout(context.Background(), 125*time.Minute)
 	j.cancel = cancel
 	j.done = make(chan struct{})
@@ -260,12 +295,14 @@ func (s *Service) dependencyRefusal(feature string) string {
 	if s.PackageScanner == nil {
 		return "check"
 	}
-	missing, err := s.PackageScanner.Missing(feature)
-	if err != nil {
-		return "check"
-	}
-	if !missing {
-		return "present"
+	for _, name := range strings.Split(feature, ",") {
+		missing, err := s.PackageScanner.Missing(name)
+		if err != nil {
+			return "check"
+		}
+		if !missing {
+			return "present"
+		}
 	}
 	return ""
 }
@@ -286,6 +323,10 @@ func (s *Service) packageAvailability(ctx context.Context, r packages.Result) st
 	}
 	snapshot, err := s.PackageScanner.Read(ctx, true, nil)
 	if err != nil || snapshot.Stale || snapshot.Mode != "native" {
+		return ""
+	}
+	if strings.Contains(r.Feature, ",") || r.Feature == "smart" {
+		s.packages.scannedID = r.ID
 		return ""
 	}
 	for _, row := range snapshot.Resources {

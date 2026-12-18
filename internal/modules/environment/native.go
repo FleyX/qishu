@@ -69,10 +69,10 @@ func (s *Scanner) Missing(feature string) (bool, error) {
 	}
 	defer s.mu.Unlock()
 	// 预览和确认均要求最近成功的包证据，再复核实际命令路径。
-	if s.last.Failed || time.Since(time.UnixMilli(s.last.ScannedAt)) >= 5*time.Minute {
+	if s.last.Stale || s.last.Failed || time.Since(time.UnixMilli(s.last.ScannedAt)) >= 5*time.Minute {
 		return false, os.ErrInvalid
 	}
-	name := map[string]string{"smb": "samba", "nfs": "nfs-kernel-server", "zfs": "zfsutils-linux", "rclone": "rclone"}[feature]
+	name := map[string]string{"smb": "samba", "nfs": "nfs-kernel-server", "zfs": "zfsutils-linux", "rclone": "rclone", "smart": "smartmontools"}[feature]
 	state := ""
 	for _, row := range s.last.Software {
 		if row.Name == name {
@@ -85,17 +85,24 @@ func (s *Scanner) Missing(feature string) (bool, error) {
 	if state != "missing" {
 		return false, os.ErrInvalid
 	}
+	bin := ""
+	if feature == "smart" {
+		bin = "usr/sbin/smartctl"
+	}
 	for _, p := range probes {
 		if p.name == feature {
-			f, err := tool("/", p.bin)
-			if err == nil {
-				f.Close()
-			}
-			if errors.Is(err, os.ErrNotExist) {
-				return true, nil
-			}
-			return false, err
+			bin = p.bin
 		}
+	}
+	if bin != "" {
+		f, err := tool("/", bin)
+		if err == nil {
+			f.Close()
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			return true, nil
+		}
+		return false, err
 	}
 	return false, os.ErrInvalid
 }

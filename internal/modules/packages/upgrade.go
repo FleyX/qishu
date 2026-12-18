@@ -54,6 +54,16 @@ type Result struct {
 var hashPattern = regexp.MustCompile("^[a-f0-9]{64}$")
 var versionPattern = regexp.MustCompile("^[a-zA-Z0-9.+:~-]+$")
 
+func (q Request) requiredPackages() map[string]bool {
+	required := map[string]bool{}
+	if q.Action == "install" {
+		for _, name := range q.Names {
+			required[dependencyPackages[name]] = true
+		}
+	}
+	return required
+}
+
 func (f Frame) Valid() bool {
 	if !hashPattern.MatchString(f.Owner) {
 		return false
@@ -64,17 +74,16 @@ func (f Frame) Valid() bool {
 	if !f.Query.Valid() || f.Query.Action == "refresh" || !hashPattern.MatchString(f.Digest) || len(f.Target) > 32768 {
 		return false
 	}
-	required := dependencyPackages[f.Query.Feature()]
+	required := f.Query.requiredPackages()
 	for _, item := range strings.Split(f.Target, ",") {
 		n, v, _ := strings.Cut(item, "=")
-		if strings.HasPrefix(n, required+":") {
-			required = ""
-		}
+		name, _, _ := strings.Cut(n, ":")
+		delete(required, name)
 		if !namePattern.MatchString(n) || !versionPattern.MatchString(v) {
 			return false
 		}
 	}
-	if required != "" {
+	if len(required) != 0 {
 		return false
 	}
 	return f.Action == "prepare" && f.Ticket == "" || f.Action == "upgrade" && len(f.Ticket) == 26
@@ -84,23 +93,22 @@ func (r Report) Target(q Request) string {
 	if !q.Valid() {
 		return ""
 	}
-	required := dependencyPackages[q.Feature()]
+	required := q.requiredPackages()
 	var items []string
 	for _, p := range r.Changes {
 		if q.Action == "install" {
 			if p.Current != "" || (p.Kind != "regular" && p.Kind != "security") {
 				return ""
 			}
-			if strings.HasPrefix(p.Name, required+":") {
-				required = ""
-			}
+			name, _, _ := strings.Cut(p.Name, ":")
+			delete(required, name)
 		}
 		if (q.Action == "selected" && p.Current != "" && !slices.Contains(q.Names, p.Name)) || p.Held || p.Downgrade || p.Target == "" || strings.HasPrefix(p.Name, "qishu:") {
 			return ""
 		}
 		items = append(items, p.Name+"="+p.Target)
 	}
-	if required != "" {
+	if len(required) != 0 {
 		return ""
 	}
 	return strings.Join(items, ",")
@@ -266,7 +274,7 @@ func reviewReboot(r Result, now bootEvidence, check func(Result, string) Result,
 }
 
 func validRecord(r Result) bool {
-	if r.Feature != "" && dependencyPackages[r.Feature] == "" {
+	if r.Feature != "" && (Request{"install", strings.Split(r.Feature, ",")}).Feature() != r.Feature {
 		return false
 	}
 	if r.RecordedReboot != "" || r.evidence != (bootEvidence{}) && (r.Code != "success" ||
@@ -430,7 +438,7 @@ func install(f Frame, progress func(string)) string {
 		return "locked"
 	case 11:
 		return "source"
-	case 12, 16:
+	case 12, 16, 17, 18:
 		return "blocked"
 	case 13:
 		return "drift"

@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -32,23 +34,31 @@ type Row struct {
 	Downgrade bool   `json:"downgrade"`
 }
 type Report struct {
-	Digest   string   `json:"digest"`
-	Services []string `json:"services"`
-	Updates  []Row    `json:"updates"`
-	Changes  []Row    `json:"changes"`
+	Conflicts []string `json:"conflicts,omitempty"`
+	Digest    string   `json:"digest"`
+	Services  []string `json:"services"`
+	Updates   []Row    `json:"updates"`
+	Changes   []Row    `json:"changes"`
 }
 
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]+:[a-z0-9][a-z0-9-]*$`)
 
 var dependencyPackages = map[string]string{
-	"zfs": "zfsutils-linux", "smb": "samba", "nfs": "nfs-kernel-server", "rclone": "rclone",
+	"zfs": "zfsutils-linux", "smb": "samba", "nfs": "nfs-kernel-server", "rclone": "rclone", "smart": "smartmontools",
 }
 
 func (r Request) Feature() string {
-	if r.Action == "install" && len(r.Names) == 1 && dependencyPackages[r.Names[0]] != "" {
-		return r.Names[0]
+	if r.Action != "install" {
+		return ""
 	}
-	return ""
+	for _, name := range r.Names {
+		if dependencyPackages[name] == "" {
+			return ""
+		}
+	}
+	names := slices.Clone(r.Names)
+	slices.Sort(names)
+	return strings.Join(slices.Compact(names), ",")
 }
 
 func (r Request) Valid() bool {
@@ -105,9 +115,16 @@ func InstallReason(err error) string {
 			return "source"
 		case 12:
 			return "present"
+		case 17:
+			return "conflict"
+		case 18:
+			return "tools"
 		case 16:
 			return "check"
 		}
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return "tools"
 	}
 	if errors.Is(err, os.ErrPermission) {
 		return "check"
@@ -118,6 +135,12 @@ func InstallReason(err error) string {
 func runPreview(cmd *exec.Cmd) (Report, error) {
 	out, err := boundedOutput(cmd)
 	if err != nil {
+		if InstallReason(err) == "conflict" {
+			var names []string
+			if json.Unmarshal(out, &names) == nil && len(names) == 2 && namePattern.MatchString(names[0]) && namePattern.MatchString(names[1]) {
+				return Report{Conflicts: names}, err
+			}
+		}
 		return Report{}, err
 	}
 	var report Report
@@ -147,8 +170,5 @@ func boundedOutput(cmd *exec.Cmd) ([]byte, error) {
 		_ = cmd.Wait()
 		return nil, err
 	}
-	if err = cmd.Wait(); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return out, cmd.Wait()
 }

@@ -4021,17 +4021,19 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "unknown" | "running" | "success" | "failed" | "partial";
                                 target?: string;
+                                /** @description 可核实的直接冲突包名对 */
+                                installConflict?: string[];
                                 /**
                                  * @description 安装预览拒绝原因
                                  * @enum {string}
                                  */
-                                installReason?: "check" | "present" | "source" | "apt";
+                                installReason?: "check" | "present" | "source" | "apt" | "tools" | "helper" | "conflict";
                                 /** @description 最近安装功能的复扫状态，缺省表示未知 */
                                 availability?: string;
                                 upgrade?: {
                                     id?: string;
-                                    /** @enum {string} */
-                                    feature?: "zfs" | "smb" | "nfs" | "rclone";
+                                    /** @description 安装功能标识，批量按字典序去重并以逗号连接 */
+                                    feature?: string;
                                     code: string;
                                     reason?: string;
                                     /**
@@ -4129,10 +4131,10 @@ export interface paths {
                 content: {
                     "application/json": {
                         /**
-                         * @description install 时 names 仅允许一个功能标识 zfs、smb、nfs 或 rclone
+                         * @description cancel 时 names 只传本会话安装预览编号。install 时 names 仅允许一个或多个功能标识 zfs、smb、nfs、rclone 或 smart
                          * @enum {string}
                          */
-                        action: "refresh" | "selected" | "all" | "install";
+                        action: "refresh" | "selected" | "all" | "install" | "cancel";
                         names?: string[];
                     };
                 };
@@ -4149,17 +4151,19 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "unknown" | "running" | "success" | "failed" | "partial";
                                 target?: string;
+                                /** @description 可核实的直接冲突包名对 */
+                                installConflict?: string[];
                                 /**
                                  * @description 安装预览拒绝原因
                                  * @enum {string}
                                  */
-                                installReason?: "check" | "present" | "source" | "apt";
+                                installReason?: "check" | "present" | "source" | "apt" | "tools" | "helper" | "conflict";
                                 /** @description 最近安装功能的复扫状态，缺省表示未知 */
                                 availability?: string;
                                 upgrade?: {
                                     id?: string;
-                                    /** @enum {string} */
-                                    feature?: "zfs" | "smb" | "nfs" | "rclone";
+                                    /** @description 安装功能标识，批量按字典序去重并以逗号连接 */
+                                    feature?: string;
                                     code: string;
                                     reason?: string;
                                     /**
@@ -4291,17 +4295,19 @@ export interface paths {
                                 /** @enum {string} */
                                 status: "unknown" | "running" | "success" | "failed" | "partial";
                                 target?: string;
+                                /** @description 可核实的直接冲突包名对 */
+                                installConflict?: string[];
                                 /**
                                  * @description 安装预览拒绝原因
                                  * @enum {string}
                                  */
-                                installReason?: "check" | "present" | "source" | "apt";
+                                installReason?: "check" | "present" | "source" | "apt" | "tools" | "helper" | "conflict";
                                 /** @description 最近安装功能的复扫状态，缺省表示未知 */
                                 availability?: string;
                                 upgrade?: {
                                     id?: string;
-                                    /** @enum {string} */
-                                    feature?: "zfs" | "smb" | "nfs" | "rclone";
+                                    /** @description 安装功能标识，批量按字典序去重并以逗号连接 */
+                                    feature?: string;
                                     code: string;
                                     reason?: string;
                                     /**

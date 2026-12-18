@@ -243,3 +243,77 @@ func TestInstallRefusal(t *testing.T) {
 		}
 	}
 }
+
+type batchScan struct{ dependencyScan }
+
+func (s *batchScan) Missing(feature string) (bool, error) {
+	return feature == "smart" || s.missing, nil
+}
+
+func TestBatchAuthorization(t *testing.T) {
+	s, _ := fixture(t)
+	defer s.StopScans()
+	ctx := t.Context()
+	token := signedIn(t, s, "test")
+	scan := &batchScan{dependencyScan{missing: true}}
+	s.PackageScanner = scan
+	s.packages.preview = func(_ context.Context, r packages.Request) (packages.Report, error) {
+		if strings.Join(r.Names, ",") != "rclone,smart" {
+			t.Error(r)
+		}
+		return packages.Report{Changes: []packages.Row{{Name: "rclone:amd64", Kind: "regular", Target: "1"}, {Name: "smartmontools:amd64", Kind: "regular", Target: "2"}}}, nil
+	}
+	calls := 0
+	s.PackageOperation = func(_ context.Context, f packages.Frame) packages.Result {
+		switch f.Action {
+		case "prepare":
+			return packages.Result{Code: "ready", Ticket: "private"}
+		case "upgrade":
+			calls++
+			return packages.Result{Code: "success", Feature: f.Query.Feature(), ID: "operation"}
+		}
+		return packages.Result{Code: "empty"}
+	}
+	preview := func() UpgradeInput {
+		job, err := s.Packages(ctx, token, &packages.Request{Action: "install", Names: []string{"smart", "rclone", "smart"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-s.packages.done
+		return UpgradeInput{ID: job.ID, Confirmed: true, Target: "rclone:amd64=1,smartmontools:amd64=2", Password: "synthetic"}
+	}
+	deny := func(in UpgradeInput) {
+		t.Helper()
+		if _, err := s.Upgrade(ctx, token, "test", in); err != Confirmation {
+			t.Fatal(err)
+		}
+	}
+	in := preview()
+	if _, err := s.Packages(ctx, token, &packages.Request{Action: "cancel", Names: []string{in.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	deny(in)
+	in = preview()
+	scan.missing = false
+	deny(in)
+	scan.missing = true
+	deny(in)
+	in = preview()
+	s.packages.expiry = s.now()
+	deny(in)
+	in = preview()
+	changed := in
+	changed.Target = "smartmontools:amd64=2"
+	deny(changed)
+	if calls != 0 {
+		t.Fatal(calls)
+	}
+	if _, err := s.Upgrade(ctx, token, "test", in); err != nil {
+		t.Fatal(err)
+	}
+	<-s.packages.done
+	deny(in)
+	if calls != 1 || scan.scans != 1 {
+		t.Fatal(calls, scan.scans)
+	}
+}

@@ -5,7 +5,8 @@ import { computed, ref, watch } from "vue";
 import SoftwareList from "./SoftwareList.vue";
 import { softwareMessages } from "./softwareMessages";
 import "element-plus/theme-chalk/el-tabs.css";
-import { ElButton, ElTabs, ElTabPane } from "element-plus";
+import "element-plus/theme-chalk/el-checkbox.css";
+import { ElCheckbox, ElButton, ElTabs, ElTabPane } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { request } from "../../api";
 import type { paths } from "../../openapi";
@@ -23,11 +24,12 @@ const dependencies = {
   smb: "samba",
   nfs: "nfs-kernel-server",
   rclone: "rclone",
+  smart: "smartmontools",
 };
 const install = useMutation({
-  mutationFn: async (feature: keyof typeof dependencies) => {
+  mutationFn: async (names: (keyof typeof dependencies)[]) => {
     const body: paths["/api/packages"]["post"]["requestBody"]["content"]["application/json"] =
-      { action: "install", names: [feature] };
+      { action: "install", names };
     await request("packages", await write(body));
   },
   onSuccess: () => router.push("/packages"),
@@ -137,11 +139,27 @@ const canScan = computed(
     data.value?.helper !== undefined &&
     !error.value,
 );
+const chosen = ref<(keyof typeof dependencies)[]>([]);
+const toolsMissing = computed(() =>
+  data.value?.software.some(
+    (row) =>
+      [
+        "apt",
+        "python3",
+        "python3-minimal",
+        "python3-apt",
+        "dpkg",
+        "sqv",
+        "debian-archive-keyring",
+      ].includes(row.name) && row.state !== "ok",
+  ),
+);
 const eligible = computed(() => {
   const snapshot = data.value;
   const result = new Map<string, keyof typeof dependencies>();
   if (
     !canScan.value ||
+    toolsMissing.value ||
     !snapshot?.helper ||
     snapshot.mode !== "native" ||
     snapshot.stale ||
@@ -149,6 +167,12 @@ const eligible = computed(() => {
     expired.value
   )
     return result;
+  if (
+    snapshot.software.some(
+      (row) => row.name === dependencies.smart && row.state === "missing",
+    )
+  )
+    result.set(dependencies.smart, "smart");
   for (const row of snapshot.resources) {
     if (
       row.name === "timers" ||
@@ -163,9 +187,25 @@ const eligible = computed(() => {
   }
   return result;
 });
+watch(eligible, () => {
+  chosen.value = [];
+});
+function blocked(name: string) {
+  if (!Object.values(dependencies).includes(name)) return t("installManual");
+  if (!data.value?.helper) return t("install_helper");
+  if (toolsMissing.value) return t("install_tools");
+  return t("install_check");
+}
+function select(name: string, checked: boolean) {
+  const feature = eligible.value.get(name);
+  if (feature)
+    chosen.value = checked
+      ? [...chosen.value, feature]
+      : chosen.value.filter((key) => key !== feature);
+}
 function preview(name: string) {
   const feature = eligible.value.get(name);
-  if (feature) install.mutate(feature);
+  if (feature) install.mutate([feature]);
 }
 </script>
 <template>
@@ -218,21 +258,44 @@ function preview(name: string) {
       {{ t(message(failure || error)) }}
     </p>
     <p v-else-if="isPending || scanning" role="status">{{ t("fetching") }}</p>
-    <SoftwareList
-      v-else-if="data"
-      :rows="data.software"
-      :details="data.helper !== undefined"
-      v-slot="{ row }"
-    >
-      <ElButton
-        v-if="eligible.has(row.name)"
-        plain
-        type="primary"
-        :disabled="install.isPending.value || isFetching"
-        @click="preview(row.name)"
-        >{{ t("package_install") }}</ElButton
+    <template v-else-if="data">
+      <div v-if="eligible.size">
+        <ElButton @click="chosen = [...eligible.values()]">{{
+          t("installAll")
+        }}</ElButton>
+        <ElButton
+          type="primary"
+          :disabled="!chosen.length || install.isPending.value || isFetching"
+          @click="install.mutate(chosen)"
+          >{{ t("package_install") }} ({{ chosen.length }})</ElButton
+        >
+        <p>{{ chosen.map((key) => dependencies[key]).join(", ") }}</p>
+      </div>
+      <SoftwareList
+        :rows="data.software"
+        :details="data.helper !== undefined"
+        v-slot="{ row }"
       >
-    </SoftwareList>
+        <template v-if="eligible.has(row.name)">
+          <ElCheckbox
+            :model-value="chosen.some((key) => dependencies[key] === row.name)"
+            @change="select(row.name, Boolean($event))"
+            :value="eligible.get(row.name)"
+            :aria-label="row.name"
+          />
+          <ElButton
+            plain
+            type="primary"
+            :disabled="install.isPending.value || isFetching"
+            @click="preview(row.name)"
+            >{{ t("package_install") }}</ElButton
+          >
+        </template>
+        <div v-else-if="canScan && row.state === 'missing'">
+          {{ blocked(row.name) }}
+        </div>
+      </SoftwareList>
+    </template>
   </template>
   <ResultList
     v-else

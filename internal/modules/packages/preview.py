@@ -4,6 +4,8 @@ import json
 import os
 import sys
 import stat
+import subprocess
+import tempfile
 
 import apt
 import apt_pkg
@@ -45,9 +47,9 @@ def check_status(records):
 
 
 # Web 与 Helper 分别用自身权限核对，链接、父目录缺失或无权遍历均不能证明缺包。
-def missing_package(cache, names):
-    feature, = names
+def missing_package(cache, feature):
     name, path = {
+        "smart": ("smartmontools", "/usr/sbin/smartctl"),
         "zfs": ("zfsutils-linux", "/usr/sbin/zpool"),
         "smb": ("samba", "/usr/sbin/smbd"),
         "nfs": ("nfs-kernel-server", "/usr/sbin/exportfs"),
@@ -74,9 +76,37 @@ def missing_package(cache, names):
         sys.exit(11)
     return pkg
 
+
+# APT 的 trusted=yes 和自定义签名密钥都不能证明是 Debian 官方索引。
+def verify_index(index):
+    relative = f"{index.component}/binary-{index.architecture}/Packages"
+    filename = index.filename
+    suffix = "_" + relative.replace("/", "_")
+    prefix, found, extension = filename.rpartition(suffix)
+    if not found or extension not in ("", ".lz4", ".xz", ".gz", ".zst"):
+        sys.exit(11)
+    with tempfile.TemporaryDirectory(dir=".") as work:
+        output = work + "/release"
+        subprocess.run(["/usr/bin/sqv", "--keyring=/usr/share/keyrings/debian-archive-keyring.pgp",
+                        "--output=" + output, "--cleartext", prefix + "_InRelease"],
+                       check=True, stdout=subprocess.DEVNULL)
+        with open(output) as release:
+            hashes = apt_pkg.TagSection(release.read() + "\n")["SHA256"]
+    with subprocess.Popen(["/usr/lib/apt/apt-helper", "cat-file", filename],
+                          stdout=subprocess.PIPE) as proc:
+        digest = hashlib.file_digest(proc.stdout, "sha256").hexdigest()
+        if proc.wait() or not any(line.split()[::2] == [digest, relative]
+                                  for line in hashes.splitlines()):
+            sys.exit(11)
+
+
 def preview(request, execute=False):
     if (os.getuid() == 0) != execute or open("/etc/debian_version").read().split(".")[0] != "13":
         raise RuntimeError()
+    if request["action"] == "install" and not all(os.access(path, os.X_OK) for path in
+            ("/usr/bin/apt-get", "/usr/bin/dpkg", "/usr/bin/dpkg-query",
+             "/usr/bin/sqv", "/usr/lib/apt/apt-helper")):
+        sys.exit(18)
     config = apt_pkg.config
     config.clear("APT::Update")
     config.set("APT::Update::Error-Mode", "any")
@@ -106,23 +136,54 @@ def preview(request, execute=False):
     updates = [row(p) for p in upgrades.values()]
     selected = list(upgrades) if request["action"] == "all" else request["names"]
     if installing:
-        dependency = missing_package(cache, selected)
-        selected = [dependency.fullname]
-        upgrades = {dependency.fullname: dependency}
+        if any(name not in cache or not cache[name].is_installed for name in
+               ("python3", "python3-apt", "dpkg", "apt", "sqv", "debian-archive-keyring")):
+            sys.exit(18)
+        for feature in selected:
+            dependency = missing_package(cache, feature)
+            upgrades[dependency.fullname] = dependency
+        selected = sorted(upgrades)
     changes = []
     archives = {}
     services = set()
     if selected:
+        # 求解失败时只定位候选间明确声明的冲突，不把 APT 原始诊断传给 Web。
+        candidates = {name: upgrades[name].candidate for name in selected} if installing else {}
         resolver = apt.cache.ProblemResolver(cache)
-        with cache.actiongroup():
-            for name in selected:
-                pkg = upgrades[name]
-                pkg.mark_install(auto_fix=False, auto_inst=True, from_user=True)
-                resolver.protect(pkg)
-        resolver.resolve()
-        if cache.broken_count or any(not (upgrades[n].marked_install if installing else upgrades[n].marked_upgrade) for n in selected):
-            raise RuntimeError()
+        try:
+            with cache.actiongroup():
+                for name in selected:
+                    pkg = upgrades[name]
+                    pkg.mark_install(auto_fix=False, auto_inst=True, from_user=True)
+                    resolver.protect(pkg)
+            resolver.resolve()
+            if cache.broken_count or any(not (upgrades[n].marked_install if installing else upgrades[n].marked_upgrade) for n in selected):
+                raise RuntimeError()
+        except (SystemError, RuntimeError, apt_pkg.Error):
+            if installing:
+                if not execute:
+                    for name, candidate in candidates.items():
+                        for group in candidate.get_dependencies("Conflicts", "Breaks"):
+                            for dep in group:
+                                for target in dep.target_versions:
+                                    other = target.package.fullname
+                                    if other != name and candidates.get(other) == target:
+                                        print(json.dumps([name, other]))
+                                        sys.exit(17)
+                sys.exit(17)
+            raise
+        verified = set()
         for pkg in cache.get_changes():
+            if installing and not pkg.is_installed:
+                services.update({
+                    "smartmontools": ["smartmontools.service"],
+                    "samba": ["smbd.service", "nmbd.service", "samba-ad-dc.service"],
+                    "nfs-kernel-server": ["nfs-server.service"],
+                    "nfs-common": ["nfs-idmapd.service", "rpc-statd.service"],
+                    "rpcbind": ["rpcbind.service"],
+                    "zfsutils-linux": ["zfs-import-cache.service", "zfs-mount.service", "zfs-share.service"],
+                    "zfs-zed": ["zfs-zed.service"],
+                }.get(pkg.name, []))
             if not pkg.marked_delete:
                 version = pkg.candidate
                 checksum = version.record.get("SHA256", "")
@@ -131,6 +192,14 @@ def preview(request, execute=False):
                     for o in version.origins)]
                 if installing and (category(version) == "unknown" or len(checksum) != 64):
                     sys.exit(11)
+                if installing:
+                    for index, _ in version._cand.file_list:
+                        if index.filename not in verified:
+                            try:
+                                verify_index(index)
+                            except (OSError, subprocess.SubprocessError, KeyError, ValueError):
+                                sys.exit(11)
+                            verified.add(index.filename)
                 if execute and (len(checksum) != 64 or not version.origins
                                 or any(not o.trusted or o.codename not in
                                        ("trixie", "trixie-security", "trixie-updates", "trixie-backports")
@@ -144,7 +213,8 @@ def preview(request, execute=False):
                             and path.endswith(".service")):
                         services.add(os.path.basename(path))
     if installing:
-        missing_package(cache, request["names"])
+        for feature in request["names"]:
+            missing_package(cache, feature)
     after = os.stat(status)
     if before.st_ino != after.st_ino or before.st_ctime_ns != after.st_ctime_ns:
         raise RuntimeError()

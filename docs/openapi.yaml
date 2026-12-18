@@ -2325,14 +2325,15 @@ paths:
                     properties:
                       status: { type: string, enum: [unknown, running, success, failed, partial] }
                       target: { type: string }
-                      installReason: { type: string, enum: [check, present, source, apt], description: 安装预览拒绝原因 }
+                      installConflict: { type: array, items: { type: string }, description: 可核实的直接冲突包名对 }
+                      installReason: { type: string, enum: [check, present, source, apt, tools, helper, conflict], description: 安装预览拒绝原因 }
                       availability: { type: string, description: 最近安装功能的复扫状态，缺省表示未知 }
                       upgrade:
                         type: object
                         required: [code]
                         properties:
                           id: { type: string }
-                          feature: { type: string, enum: [zfs, smb, nfs, rclone] }
+                          feature: { type: string, description: 安装功能标识，批量按字典序去重并以逗号连接 }
                           code: { type: string }
                           reason: { type: string }
                           reboot:
@@ -2396,8 +2397,8 @@ paths:
               additionalProperties: false
               required: [action]
               properties:
-                action: { type: string, enum: [refresh, selected, all, install], description: install 时 names 仅允许一个功能标识 zfs、smb、nfs 或 rclone }
-                names: { type: array, uniqueItems: true, items: { type: string } }
+                action: { type: string, enum: [refresh, selected, all, install, cancel], description: cancel 时 names 只传本会话安装预览编号。install 时 names 仅允许一个或多个功能标识 zfs、smb、nfs、rclone 或 smart }
+                names: { type: array, items: { type: string } }
       responses: *packagesResponse
   /api/packages/upgrade:
     post:

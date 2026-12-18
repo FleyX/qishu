@@ -321,3 +321,62 @@ it.each([
     }
   },
 );
+
+it("selects eligible missing packages once across features", async () => {
+  const calls: unknown[] = [];
+  const data = {
+    mode: "native",
+    system: "test",
+    privilege: "ordinary",
+    helper: true,
+    scannedAt: Date.now(),
+    failed: false,
+    stale: false,
+    resources: [
+      { name: "smb", installed: false, state: "missing", reason: "absent" },
+    ],
+    software: ["samba", "smartmontools", "bsdutils"].map((name) => ({
+      name,
+      state: "missing",
+      category: "optional",
+      features: ["smart", "temperature"],
+    })),
+  };
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path === "/api/csrf") return Response.json({ data: { csrf: "test" } });
+    if (init.body) {
+      calls.push(JSON.parse(String(init.body)));
+      return Response.json({ error: { code: "busy" } }, { status: 409 });
+    }
+    return Response.json({ data });
+  });
+  const page = mount(Environment, {
+    props: { diagnostics: true },
+    global: { plugins: [VueQueryPlugin, i18n] },
+  });
+  try {
+    await flushPromises();
+    await page.findAll("[role=tab]")[1].trigger("click");
+    await flushPromises();
+    const boxes = page.findAll("tbody input[type=checkbox]");
+    expect(boxes).toHaveLength(2);
+    expect(page.text()).toContain(i18n.global.t("installManual"));
+    await boxes[0].setValue(true);
+    await page
+      .findAll("button")
+      .find((b) => b.text() === i18n.global.t("installAll"))!
+      .trigger("click");
+    expect(
+      boxes.every((box) => (box.element as HTMLInputElement).checked),
+    ).toBe(true);
+    await page
+      .findAll("button")
+      .find((b) => b.text().includes("(2)"))!
+      .trigger("click");
+    await flushPromises();
+    expect(calls).toEqual([{ action: "install", names: ["smart", "smb"] }]);
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});

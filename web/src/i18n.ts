@@ -318,6 +318,16 @@ export const i18n = createI18n({
       feature_nfs: "NFS",
       feature_rclone: "Rclone",
       rclone: "Rclone",
+      feature_smart: "SMART",
+      installAll: "全选可安装缺失项",
+      installManual: "此包不在安装白名单，请手动处理。",
+      install_tools:
+        "请手动检查 Python、python3-apt、APT、dpkg、sqv 和 Debian 密钥环。",
+      install_helper: "请检查 Helper 权限和运行状态后重扫。",
+      install_conflict: "依赖冲突或无法保留全部目标，整批已阻止。",
+      installRetry: "调整选择后重新预览。已有包更新请使用软件包更新。",
+      installUnits: "可能启动的服务（非完整列表）",
+      limit_smart: "请复查 smartctl。安装不会主动检测磁盘。",
       package_install: "预览安装",
       package_install_confirm: "确认安装",
       installLatest: "最近一次依赖安装",
@@ -336,7 +346,7 @@ export const i18n = createI18n({
       install_apt: "索引读取或依赖求解失败，请检查网络、索引和软件包状态。",
       install_unknown: "安装预览失败，原因未知。",
       installRisk:
-        "安装可能启动服务并启用已有配置。请备份配置并检查网络暴露范围。不会接管现有资源。",
+        "按 Debian 包默认行为启动服务，面板不额外启用服务。共享可能开始监听，磁盘监测可能影响休眠。请备份配置并检查网络暴露范围。不会接管现有资源。",
       package_refresh: "刷新索引",
       package_selected: "预览所选",
       package_all: "预览全部",
@@ -2275,6 +2285,19 @@ export const i18n = createI18n({
       feature_nfs: "NFS",
       feature_rclone: "Rclone",
       rclone: "Rclone",
+      feature_smart: "SMART",
+      installAll: "Select all eligible missing packages",
+      installManual: "Outside the installation allowlist. Handle manually.",
+      install_tools:
+        "Check Python, python3-apt, APT, dpkg, sqv and the Debian keyring manually.",
+      install_helper: "Check Helper permissions and status, then rescan.",
+      install_conflict:
+        "Dependency conflict or missing targets. The entire batch is blocked.",
+      installRetry:
+        "Revise the selection and preview again. Use package updates for existing packages.",
+      installUnits: "Services that may start (partial list)",
+      limit_smart:
+        "Verify smartctl. Installation does not initiate a disk test.",
       package_install: "Preview installation",
       package_install_confirm: "Confirm installation",
       installLatest: "Latest dependency installation",
@@ -2299,7 +2322,7 @@ export const i18n = createI18n({
         "Index retrieval or dependency resolution failed. Check the network, indexes and package state.",
       install_unknown: "Installation preview failed for an unknown reason.",
       installRisk:
-        "Installation may start services with existing settings. Back up configuration and check network exposure. Existing resources remain unmanaged.",
+        "Debian package defaults apply. The panel enables no extra services. Shares may start listening and disk monitoring may affect standby. Back up configuration and check network exposure. Existing resources remain unmanaged.",
       package_refresh: "Refresh index",
       package_selected: "Preview selected",
       package_all: "Preview all",

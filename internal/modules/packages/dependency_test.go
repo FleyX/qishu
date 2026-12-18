@@ -27,7 +27,7 @@ func TestDependencyScope(t *testing.T) {
 			t.Fatal(f)
 		}
 	}
-	for _, names := range [][]string{{"samba"}, {"smb", "zfs"}, {"timers"}, {"apt:amd64"}} {
+	for _, names := range [][]string{{"samba"}, {"smb", "invalid"}, {"timers"}, {"apt:amd64"}} {
 		if (Request{"install", names}).Valid() {
 			t.Fatal(names)
 		}
@@ -43,10 +43,13 @@ func TestDisposableDependency(t *testing.T) {
 	if _, err := os.Stat("/.dockerenv"); err != nil {
 		t.Fatal(err)
 	}
-	q := Request{"install", []string{feature}}
+	q := Request{"install", strings.Split(feature, ",")}
 	if os.Geteuid() != 0 {
 		report, err := Preview(t.Context(), q)
 		if want := os.Getenv("DENY"); want != "" {
+			if pair := os.Getenv("CONFLICT"); pair != "" && strings.Join(report.Conflicts, ",") != pair {
+				t.Fatal(report.Conflicts)
+			}
 			if err == nil || InstallReason(err) != want {
 				t.Fatal("expected", want, "got", InstallReason(err))
 			}
@@ -76,7 +79,29 @@ func TestDisposableDependency(t *testing.T) {
 		r = m.Apply(t.Context(), Frame{Action: "status", Owner: f.Owner})
 	}
 	t.Log(r)
-	if r.Feature != feature || r.Code != os.Getenv("EXPECT") || m.Apply(t.Context(), f).Code != "unavailable" {
+	if r.Feature != q.Feature() || r.Code != os.Getenv("EXPECT") || m.Apply(t.Context(), f).Code != "unavailable" {
 		t.Fatal(r)
+	}
+}
+
+func TestBatchScope(t *testing.T) {
+	q := Request{"install", []string{"smart", "smb", "smart"}}
+	if q.Feature() != "smart,smb" {
+		t.Fatal(q)
+	}
+	r := Report{Changes: []Row{{Name: "samba:amd64", Kind: "regular", Target: "1"}, {Name: "common:amd64", Kind: "security", Target: "2"}}}
+	f := Frame{Owner: strings.Repeat("a", 64), Digest: strings.Repeat("b", 64), Query: q, Action: "prepare", Target: "samba:amd64=1,common:amd64=2"}
+	if f.Valid() || r.Target(q) != "" {
+		t.Fatal("partial selection")
+	}
+	r.Changes = append(r.Changes, Row{Name: "smartmontools:amd64", Kind: "regular", Target: "3"})
+	f.Target = r.Target(q)
+	if !f.Valid() || f.Target != "samba:amd64=1,common:amd64=2,smartmontools:amd64=3" {
+		t.Fatal(f)
+	}
+	for _, row := range []Row{{Name: "existing:amd64", Current: "1", Target: "1", Kind: "regular"}, {Name: "existing:amd64", Current: "1", Kind: "regular"}, {Name: "existing:amd64", Current: "2", Target: "1", Downgrade: true, Kind: "regular"}} {
+		if (Report{Changes: append(r.Changes, row)}).Target(q) != "" {
+			t.Fatal(row)
+		}
 	}
 }

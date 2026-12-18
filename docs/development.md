@@ -137,7 +137,7 @@ Web 启动时生成进程内快照，首次采集失败或软件变更作废缓�
 
 ### 软件依赖
 
-环境诊断按[运行时清单](../internal/modules/environment/software.go)中的 Debian 二进制包去重。基础依赖仅指维持面板基本运行所需的软件。按当前 Debian 13 双服务部署，systemd 负责运行 Web 与 Helper，列为基础依赖。其余软件只影响特定功能，列为可选依赖，包括 SMART 检测的 smartmontools、备份失败通知的 bsdutils、软件安装与更新使用的 Python、python3-apt、APT 和 dpkg。即使多个功能共用软件，或启动扫描会调用某个工具，也不据此归入基础依赖。同一包列出涉及的全部功能。只统计面板及其后台任务直接使用的工具和组件，用户脚本自行调用的软件不纳入。
+环境诊断按[运行时清单](../internal/modules/environment/software.go)中的 Debian 二进制包去重。基础依赖仅指维持面板基本运行所需的软件。按当前 Debian 13 双服务部署，systemd 负责运行 Web 与 Helper，列为基础依赖。其余软件只影响特定功能，列为可选依赖，包括 SMART 检测的 smartmontools、备份失败通知的 bsdutils、软件安装与更新使用的 Python、python3-apt、APT 和 dpkg，以及安装来源核验所用的 sqv、debian-archive-keyring 和 APT 的 apt-helper。即使多个功能共用软件，或启动扫描会调用某个工具，也不据此归入基础依赖。同一包列出涉及的全部功能。只统计面板及其后台任务直接使用的工具和组件，用户脚本自行调用的软件不纳入。
 
 包归属对照 Debian 13 trixie 的 [main](https://deb.debian.org/debian/dists/trixie/main/) 和 [contrib](https://deb.debian.org/debian/dists/trixie/contrib/) 中 amd64、arm64 及 all 的 Contents 索引。两种架构各核对 55 个命令、组件和服务文件。按二进制包名识别 [login 的 nologin](https://packages.debian.org/trixie/amd64/login/filelist)、[bsdutils 的 wall](https://packages.debian.org/trixie/amd64/bsdutils/filelist)、[samba 的 smbstatus 和 shadow_copy2.so](https://packages.debian.org/trixie/amd64/samba/filelist)、[samba-common-bin 的 smbcontrol](https://packages.debian.org/trixie/amd64/samba-common-bin/filelist)。[python3-samba](https://packages.debian.org/trixie/amd64/python3-samba/filelist) 的 credentials、dcerpc/samr、samba3/param 和 samba3/passdb 使用 CPython 3.13 对应架构的扩展文件。索引核对不替代真实服务联验。
 

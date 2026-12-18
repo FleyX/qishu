@@ -321,7 +321,7 @@ Helper 用 root 私有的 /var/lib/qishu-package-upgrade.json 原子替换最近
 
 ## CORE-010 缺失依赖安装
 
-沿用 SYS-006 管理员、同源、CSRF、L3、单次会话票据与 Helper 对端校验。Web 预览和确认都按固定路径核实缺失。普通账户与 Helper 在各自的 APT 求解中独立解析功能、核对工具和包均缺失。仅接受 APT 信任且可分类的 Debian trixie、trixie-updates、trixie-security 候选，必要新增依赖逐项同查。目标须包含映射包，已安装包一律禁止变更。Helper 在锁内重新求解并匹配摘要及全部版本。预览与执行审计分别使用 package_install 和 package_install_confirm，目标仅含编号、功能和执行目标摘要，不记录凭据和源地址。见[安装与复查](package-preview.md#缺失依赖安装)。
+沿用 SYS-006 管理员、同源、CSRF、L3、单次会话票据与 Helper 对端校验。Web 预览和确认都按固定路径核实缺失。普通账户与 Helper 在各自的 APT 求解中独立解析功能、核对工具和包均缺失。仅接受 APT 信任且可分类的 Debian trixie、trixie-updates、trixie-security 候选，必要新增依赖逐项同查。安装额外要求标准 Debian 二进制索引和 InRelease。使用固定路径 sqv 和系统 debian-archive-keyring 验证签名，通过 apt-helper 解压实际候选索引并按签名内容复核路径和 SHA-256。仅有 trusted=yes、第三方密钥或发行信息不足以授权。主机管理员维护密钥环和验证工具。缺失、不可读或来源无法验证时拒绝，不自动改源。目标须包含全部映射包，已安装包一律禁止变更。取消使 Web 授权失效，已提交的后台操作不受离页影响。Helper 在锁内重新求解并匹配摘要及全部版本。预览与执行审计分别使用 package_install 和 package_install_confirm，目标仅含编号、功能和执行目标摘要，不记录凭据和源地址。见[安装与复查](package-preview.md#缺失依赖安装)。
 
 ## SYS-005 一次性预约
 

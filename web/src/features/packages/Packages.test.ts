@@ -273,7 +273,15 @@ it.each(["zh-CN", "en"] as const)(
     const old = i18n.global.locale.value;
     i18n.global.locale.value = locale;
     try {
-      for (const installReason of ["check", "present", "source", "apt"]) {
+      for (const installReason of [
+        "check",
+        "present",
+        "source",
+        "apt",
+        "tools",
+        "helper",
+        "conflict",
+      ]) {
         vi.stubGlobal("fetch", async () =>
           Response.json({
             data: {
@@ -290,12 +298,87 @@ it.each(["zh-CN", "en"] as const)(
           await flushPromises();
           const key = "install_" + installReason;
           expect(i18n.global.te(key, locale)).toBe(true);
-          expect(page.get('[role="alert"]').text()).toBe(i18n.global.t(key));
+          expect(page.get('[role="alert"]').text()).toContain("ZFS");
+          expect(page.get('[role="alert"]').text()).toContain(
+            i18n.global.t(key),
+          );
         } finally {
           page.unmount();
         }
       }
     } finally {
+      vi.unstubAllGlobals();
+      i18n.global.locale.value = old;
+    }
+  },
+);
+
+it.each(["zh-CN", "en"] as const)(
+  "removes a conflict and cancels without submitting credentials (%s)",
+  async (locale) => {
+    const old = i18n.global.locale.value;
+    i18n.global.locale.value = locale;
+    const calls: unknown[] = [];
+    const data = {
+      id: "batch",
+      status: "failed",
+      request: { action: "install", names: ["smart", "smb"] },
+      installReason: "conflict",
+      installConflict: ["samba:amd64", "smartmontools:amd64"],
+    };
+    const plan = {
+      ...data,
+      status: "success",
+      request: { action: "install", names: ["smb"] },
+      target: "samba:amd64=1",
+      report: {
+        updates: [],
+        services: ["smbd.service"],
+        changes: [
+          {
+            name: "samba:amd64",
+            current: "",
+            target: "1",
+            download: 1,
+            space: 2,
+            kind: "regular",
+          },
+        ],
+      },
+    };
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path === "/api/csrf")
+        return Response.json({ data: { csrf: "test" } });
+      if (init.body) calls.push(JSON.parse(String(init.body)));
+      return Response.json({ data: calls.length ? plan : data });
+    });
+    const page = mount(Packages, {
+      global: { plugins: [VueQueryPlugin, i18n] },
+    });
+    try {
+      await flushPromises();
+      expect(page.text()).toContain(i18n.global.t("install_conflict"));
+      expect(page.text()).toContain("samba:amd64 / smartmontools:amd64");
+      expect(page.find("form").exists()).toBe(false);
+      await page.get("input[type=checkbox]").setValue(false);
+      await page
+        .findAll("button")
+        .find((b) => b.text() === i18n.global.t("package_install"))!
+        .trigger("click");
+      await flushPromises();
+      expect(page.text()).toContain("smbd.service");
+      await page.get("input[type=password]").setValue("synthetic");
+      await page.findAll("form button")[1].trigger("click");
+      await flushPromises();
+      expect(calls).toEqual([
+        { action: "install", names: ["smb"] },
+        { action: "cancel", names: ["batch"] },
+      ]);
+      expect(page.get("input[type=password]").element).toMatchObject({
+        value: "",
+      });
+    } finally {
+      page.unmount();
       vi.unstubAllGlobals();
       i18n.global.locale.value = old;
     }

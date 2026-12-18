@@ -5,7 +5,7 @@ import PackageTable from "./PackageTable.vue";
 import ResourceList from "../../components/ResourceList.vue";
 import { computed, ref, watch } from "vue";
 import { useQuery, useMutation } from "@tanstack/vue-query";
-import { ElButton, ElInput } from "element-plus";
+import { ElCheckbox, ElButton, ElInput } from "element-plus";
 import { useI18n } from "vue-i18n";
 import type { paths } from "../../openapi";
 import { request } from "../../api";
@@ -50,9 +50,15 @@ const {
       password.value = target.value = "";
       return request<State>("packages/upgrade", await write(body));
     }
+    if (action === "cancel") password.value = target.value = "";
     const body: Input = {
       action,
-      names: action === "selected" ? selected.value : [],
+      names:
+        action === "cancel"
+          ? [data.value!.id]
+          : action === "selected" || action === "install"
+            ? selected.value
+            : [],
     };
     return request<State>("packages", await write(body));
   },
@@ -60,9 +66,14 @@ const {
   onSettled: () => refetch(),
 });
 watch([() => data.value?.id, () => data.value?.target, error, failure], () => {
-  selected.value = [];
+  selected.value =
+    data.value?.request.action === "install"
+      ? [...data.value.request.names]
+      : [];
   password.value = target.value = "";
 });
+const featureNames = (names: string[]) =>
+  names.map((name) => t("feature_" + name)).join(", ");
 const installing = computed(() => data.value?.request.action === "install");
 const report = computed(() =>
   data.value?.status === "success" ? data.value.report : undefined,
@@ -123,11 +134,24 @@ const running = computed(
       "
       >{{ t("refresh") }}</ElButton
     >
+    <p
+      v-if="
+        data?.request.action === 'upgrade' &&
+        data.request.names?.length &&
+        !error &&
+        !failure
+      "
+    >
+      {{ t("package_install_confirm") }} ·
+      {{ featureNames(data.request.names) }} · <code>{{ data.id }}</code>
+    </p>
     <aside v-if="latest" aria-live="polite">
       <h3>
         {{
           latest.feature
-            ? t("installLatest") + " · " + t("feature_" + latest.feature)
+            ? t("installLatest") +
+              " · " +
+              featureNames(latest.feature.split(","))
             : t("pkgLatest")
         }}
         ·
@@ -135,6 +159,7 @@ const running = computed(
           latest.started ? new Date(latest.started).toLocaleString(locale) : "—"
         }}
       </h3>
+      <code v-if="latest.feature && latest.id">{{ latest.id }}</code>
       <p>
         {{
           latest.feature && latest.code === "success"
@@ -146,7 +171,13 @@ const running = computed(
       <p v-if="latest.feature && latest.code !== 'running'">
         {{ t("availability") }} ·
         {{ data?.availability ? t("scan_" + data.availability) : t("unknown") }}
-        · {{ t("limit_" + latest.feature) }}
+        ·
+        {{
+          latest.feature
+            .split(",")
+            .map((name) => t("limit_" + name))
+            .join(" ")
+        }}
       </p>
       <p v-if="latest.recordedReboot">
         {{ t("pkgRecordedReboot") }} ·
@@ -200,6 +231,7 @@ const running = computed(
       </p>
     </template>
     <p v-else-if="data?.status === 'failed'" role="alert">
+      <span v-if="installing">{{ featureNames(data.request.names) }} · </span>
       {{
         t(
           installing
@@ -207,6 +239,9 @@ const running = computed(
             : "pkgFailed",
         )
       }}
+      <span v-if="data.installConflict">
+        · {{ data.installConflict.join(" / ") }}</span
+      >
     </p>
     <p v-else-if="!report || !data" role="status">{{ t("pkgUnknown") }}</p>
     <template v-else>
@@ -215,7 +250,7 @@ const running = computed(
         {{ t("package_" + data.request.action) }}
         {{
           installing
-            ? t("feature_" + data.request.names[0])
+            ? featureNames(data.request.names)
             : data.request.names.join(", ")
         }}
       </p>
@@ -236,7 +271,8 @@ const running = computed(
         <template v-if="changes.length">
           <p role="alert">{{ t("pkgService") }}</p>
           <p v-if="report.services.length">
-            {{ t("pkgUnits") }} · {{ report.services.join(", ") }}
+            {{ t(installing ? "installUnits" : "pkgUnits") }} ·
+            {{ report.services.join(", ") }}
           </p>
           <p v-if="kernel" role="alert">{{ t("pkgKernel") }}</p>
           <p>
@@ -300,9 +336,33 @@ const running = computed(
             t(installing ? "package_install_confirm" : "package_upgrade")
           }}</ElButton
         >
+        <ElButton
+          v-if="installing"
+          native-type="button"
+          @click="mutate('cancel')"
+          >{{ t("cancel") }}</ElButton
+        >
       </form>
       <p v-else-if="changes.length" role="alert">{{ t("pkgDenied") }}</p>
     </template>
+    <div v-if="data && installing && !running && !error && !data.target">
+      <p>{{ t("installRetry") }}</p>
+      <ElCheckbox
+        v-for="name in data.request.names"
+        :key="name"
+        :model-value="selected.includes(name)"
+        @change="
+          selected = $event
+            ? [...selected, name]
+            : selected.filter((key) => key !== name)
+        "
+        :value="name"
+        >{{ t("feature_" + name) }}</ElCheckbox
+      >
+      <ElButton :disabled="!selected.length" @click="mutate('install')">{{
+        t("package_install")
+      }}</ElButton>
+    </div>
   </section>
 </template>
 <style scoped>
