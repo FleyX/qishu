@@ -5,12 +5,12 @@
 ## 本地准备
 
 - 构建机和来宾需 Python 3.11 以上。来宾需 systemd、iproute2、dpkg、diffutils、coreutils、runuser 和 useradd。脚本不安装依赖。保留控制台，限制测试网络，在维护窗口结束访问配置待确认操作，暂停并发编辑，预留完整备份和迁移空间。
-- 在受信工作树的私有 local 目录，将 [入口模板](../deploy/vm/deploy.sh.in) 复制为 deploy.sh，仅将占位符替换成本地 test-vm.md 指定的 root@IPv4，权限设为 0700。入口不接受目标参数。先通过独立可信渠道核对来宾 SSH 主机密钥并配置 known_hosts。脚本禁用 SSH 配置文件、交互登录和自动接受新密钥。身份未知或不符时停止，禁止改用其他主机。
-- 开发完成并通过本地检查后，由开发助手在仓库根目录单独执行 `./local/deploy.sh`，使用刚构建的 bin/qishu 和两个版本受控的服务单元。普通构建、检查和 CI 不调用入口。隔离自测运行 `python3 -B -m unittest discover -s deploy/vm`，只用临时文件及命令替身。
+- 在受信工作树的私有 local 目录，将 [入口模板](../deploy/vm/deploy-test.sh.in) 复制为 deploy-test.sh，仅将占位符替换成本地 test/test-vm.md 指定的 root@IPv4，权限设为 0700。入口不接受目标参数。先通过独立可信渠道核对来宾 SSH 主机密钥并配置 known_hosts。脚本禁用 SSH 配置文件、交互登录和自动接受新密钥。身份未知或不符时停止，禁止改用其他主机。
+- 开发完成并通过本地检查后，由开发助手在仓库根目录单独执行 `./local/deploy-test.sh`，使用刚构建的 bin/qishu 和两个版本受控的服务单元。普通构建、检查和 CI 不调用入口。隔离自测运行 `python3 -B -m unittest discover -s deploy/vm`，只用临时文件及命令替身。
 
 ## 安装与恢复
 
-来宾核对 root、虚拟化环境、Debian 版本、ELF 架构和传输摘要。仅在无冲突时创建 qishu 系统账户、配置和状态目录，按[手动部署](deployment.md)安装服务。首次初始化面板管理员 admin，口令仅通过标准输入传输，构建机独占创建 local/admin.password（0600），只打印位置。已有同名凭据会阻止首次安装。升级不读取或重建口令。
+来宾核对 root、虚拟化环境、Debian 版本、ELF 架构和传输摘要。仅在无冲突时创建 qishu 系统账户、配置和状态目录，按[手动部署](deployment.md)安装服务。首次初始化面板管理员 admin，口令仅通过标准输入传输，构建机独占创建 local/test/admin.password（0600），只打印位置。已有同名凭据会阻止首次安装。升级不读取或重建口令。
 
 只升级本入口已登记、双服务正常且启用的安装。来宾 /root/qishu-install.json 记录专用账户编号及受管文件摘要。手动安装、残留资源、不可信目录、额外单元覆盖或清单不符均须人工核查。脚本不接管、不修权限。停服后在 /root 下新建私有备份，复制并比对程序、服务单元、覆盖文件、清单、配置和完整状态目录，执行旧版 db-check。与手动部署一致，备份目录内的 `binary` 是旧程序，`qishu/` 是完整状态目录，其他文件和目录沿用原名。自动撤回按同一映射读取旧文件。备份不自动清理。
 

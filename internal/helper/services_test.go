@@ -35,3 +35,26 @@ func TestServiceFrame(t *testing.T) {
 	f.Deadline = now
 	check(false)
 }
+
+func TestObservationFrames(t *testing.T) {
+	f := taskFrame{Service: &services.Frame{Admin: true, Owner: strings.Repeat("a", 64), Query: services.Request{Action: "list"}}, Deadline: time.Now().Add(time.Second)}
+	check := func(want bool) {
+		t.Helper()
+		b, err := json.Marshal(f)
+		if err != nil || observationFrame("editor", b) != want {
+			t.Fatalf("unexpected observation decision: %v", err)
+		}
+	}
+	check(true)
+	f.Service.Query = services.Request{Action: "stop", Name: "sample.service"}
+	check(false)
+	f.Service.Query.Action = "detail"
+	check(true)
+	f.Request = &tasks.Request{}
+	check(false)
+	for _, kind := range []string{"disk", "poolConfirm", "transfer", "future"} {
+		if observationFrame(kind, nil) {
+			t.Fatal(kind)
+		}
+	}
+}

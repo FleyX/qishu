@@ -37,6 +37,7 @@ var (
 )
 
 type Service struct {
+	ObservationOnly    bool
 	fileMu             sync.Mutex
 	backupMu           sync.Mutex
 	backupTrial        backupTrial

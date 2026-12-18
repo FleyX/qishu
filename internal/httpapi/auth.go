@@ -80,6 +80,18 @@ func authError(w http.ResponseWriter, err error) {
 
 func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, live *monitor.Sampler, inventory tasks.Reader, disksRead disks.Reader, poolsRead zfs.Reader, datasetsRead zfs.DatasetReader, monitorRead zfs.MonitorReader, netRead network.Reader) {
 	snapshotsRead := zfs.NewSnapshots(poolsRead)
+	if s != nil && s.ObservationOnly {
+		r.Use(observation)
+	}
+	sessionData := func(user auth.Identity) any {
+		if s != nil && s.ObservationOnly {
+			return struct {
+				auth.Identity
+				Observation bool `json:"observation"`
+			}{user, true}
+		}
+		return user
+	}
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if s == nil {
@@ -368,6 +380,10 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				authError(w, auth.Invalid)
 				return
 			}
+			if s.ObservationOnly && q.Action != "summary" && q.Action != "list" {
+				authError(w, auth.Forbidden)
+				return
+			}
 			out, err := s.Processes(ctx, token, source, q.Password, q.Confirm, q.Request)
 			if err != nil {
 				authError(w, err)
@@ -390,6 +406,10 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 8192) {
 				authError(w, auth.Invalid)
+				return
+			}
+			if s.ObservationOnly && q.Action != "list" && q.Action != "detail" {
+				authError(w, auth.Forbidden)
 				return
 			}
 			out, err := s.Services(ctx, token, source, q.Password, q.Confirm, q.Request)
@@ -424,6 +444,10 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				}
 				q.Request.ID = *q.ID
 			}
+			if s.ObservationOnly && q.Action != "list" {
+				authError(w, auth.Forbidden)
+				return
+			}
 			out, err := s.Identities(ctx, token, source, q.Password, q.Confirm, q.Request)
 			if err != nil {
 				authError(w, err)
@@ -442,6 +466,10 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			}
 			if r.URL.RawQuery != "" || r.URL.ForceQuery || !decodeBody(r, &q, 8192) {
 				authError(w, auth.Invalid)
+				return
+			}
+			if s.ObservationOnly && q.Action != "list" {
+				authError(w, auth.Forbidden)
 				return
 			}
 			out, err := s.Share(ctx, token, source, q.Password, q.Request)
@@ -975,9 +1003,11 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				}
 			default:
 				if r.URL.Query().Get("observe") == "true" {
-					data, err = s.Observe(ctx, token, false)
+					user, e := s.Observe(ctx, token, false)
+					data, err = sessionData(user), e
 				} else {
-					data, err = s.Current(ctx, token)
+					user, e := s.Current(ctx, token)
+					data, err = sessionData(user), e
 					if err == nil {
 						s.ResetDrill(token)
 					}
@@ -1083,7 +1113,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 				return
 			}
 			set(value, 0)
-			respond(w, 200, map[string]any{"data": user})
+			respond(w, 200, map[string]any{"data": sessionData(user)})
 			return
 		}
 		if err != nil {
@@ -1176,4 +1206,22 @@ func respondEditor(w http.ResponseWriter, out tasks.Result) {
 		out.Times = []string{}
 	}
 	respond(w, 200, map[string]any{"data": out})
+}
+
+// 默认拒绝新增写接口。复用 POST 查询的模块在强类型解码后再检查动作。
+func observation(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" || r.Method == "HEAD" || r.URL.Path == "/api/session" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Method == "POST" {
+			switch r.URL.Path {
+			case "/api/identities", "/api/services", "/api/processes", "/api/shares", "/api/journal":
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+		failure(w, 403, "forbidden")
+	})
 }

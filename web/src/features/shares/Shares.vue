@@ -16,7 +16,7 @@ import { messages } from "./messages";
 type Post = paths["/api/shares"]["post"];
 type Result = Post["responses"][200]["content"]["application/json"]["data"];
 type Query = Post["requestBody"]["content"]["application/json"];
-const props = defineProps<{ admin: boolean }>();
+const props = defineProps<{ admin: boolean; observation?: boolean }>();
 const { t } = useI18n({ messages });
 const { t: common } = useI18n({ useScope: "global" });
 const protocols = ["smb", "nfs"] as const;
@@ -35,7 +35,7 @@ const selected = ref<Protocol>(),
   notice = ref(""),
   busy = ref(false);
 const { data, error, isFetching, refetch } = useQuery({
-  queryKey: ["shareSetup", () => props.admin],
+  queryKey: ["shareSetup", () => props.admin, () => props.observation],
   enabled: computed(() => props.admin),
   gcTime: 0,
   retry: false,
@@ -43,10 +43,15 @@ const { data, error, isFetching, refetch } = useQuery({
   refetchOnWindowFocus: false,
   queryFn: async ({ signal }) => {
     const r = await request<Result>("shares", {
-      ...(await write({ action: "preview" })),
+      ...(await write({ action: props.observation ? "list" : "preview" })),
       signal,
     });
-    if (r.code !== "preview" || !r.smb || !r.nfs || !r.references)
+    if (
+      r.code !== (props.observation ? "ok" : "preview") ||
+      !r.smb ||
+      !r.nfs ||
+      !r.references
+    )
       throw new Error();
     return r;
   },
@@ -123,7 +128,7 @@ async function apply() {
     <p v-if="isFetching || busy" role="status">{{ t("reading") }}</p>
     <p v-else-if="error" role="alert">{{ failure(error) }}</p>
     <ManagedShares
-      v-if="data && !error"
+      v-if="!observation && data && !error"
       :disabled="busy || isFetching"
       :data="data"
       @refresh="refetch()"
@@ -160,6 +165,7 @@ async function apply() {
             </p>
             <ElButton
               v-if="
+                !observation &&
                 status.state === 'ready' &&
                 status.service === 'active' &&
                 data.ticket
@@ -233,11 +239,11 @@ async function apply() {
     </ElDialog>
     <ShareHistory
       class="q-panel"
-      v-if="data && !error"
+      v-if="!observation && data && !error"
       :disabled="busy || isFetching"
       @refresh="refetch()"
     />
-    <Directories :admin="admin" />
+    <Directories v-if="!observation" :admin="admin" />
   </section>
 </template>
 <style scoped>

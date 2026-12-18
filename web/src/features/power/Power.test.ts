@@ -9,9 +9,14 @@ afterEach(() => {
   i18n.global.locale.value = original;
   document.documentElement.classList.remove("dark");
 });
-it.each(["zh-CN", "en"] as const)(
-  "checks impact and never replays after disconnection (%s)",
-  async (locale) => {
+it.each([
+  ["zh-CN", "offline"],
+  ["en", "offline"],
+  ["zh-CN", "unavailable"],
+  ["en", "unavailable"],
+] as const)(
+  "checks impact and never replays after an uncertain response (%s, %s)",
+  async (locale, failure) => {
     i18n.global.locale.value = locale;
     document.documentElement.classList.toggle("dark", locale === "en");
     const calls: Record<string, unknown>[] = [];
@@ -20,7 +25,10 @@ it.each(["zh-CN", "en"] as const)(
         return Response.json({ data: { csrf: "token" } });
       const q = JSON.parse(String(init.body));
       calls.push(q);
-      if (q.ticket) throw new Error();
+      if (q.ticket) {
+        if (failure === "offline") throw new Error();
+        return Response.json({ error: { code: failure } }, { status: 503 });
+      }
       return Response.json({
         data:
           q.action === "status"

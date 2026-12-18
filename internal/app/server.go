@@ -56,6 +56,7 @@ func Serve(ctx context.Context, c config.Config) error {
 		}
 		defer db.Close()
 		service = auth.New(db, c)
+		service.ObservationOnly = c.Mode == "native" && config.ObservationOnly()
 		if c.Mode == "native" {
 			service.TaskArchive.Read = helper.Evidence
 			service.Protection = helper.Protection
@@ -126,29 +127,34 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		workerCtx, stop := context.WithCancel(ctx)
 		var workers sync.WaitGroup
 		defer func() { stop(); workers.Wait() }()
-		samples := live.AlertSamples()
-		workers.Go(func() { service.RunDeliveries(workerCtx) })
-		workers.Go(func() { service.RunAlerts(workerCtx, samples) })
-		if c.Mode == "native" {
+		if !service.ObservationOnly {
+			samples := live.AlertSamples()
+			workers.Go(func() { service.RunDeliveries(workerCtx) })
+			workers.Go(func() { service.RunAlerts(workerCtx, samples) })
+		}
+
+		if c.Mode == "native" && !service.ObservationOnly {
 			workers.Go(func() { service.RunServiceAlerts(workerCtx) })
 		}
 		workers.Go(func() { live.Run(workerCtx) })
 		workers.Go(func() { service.RunNotificationCleanup(workerCtx) })
-		if c.Mode == "native" && service.PowerOperation != nil {
+		if !service.ObservationOnly && c.Mode == "native" && service.PowerOperation != nil {
 			workers.Go(func() { service.RunPowerNotifications(workerCtx) })
 		}
-		workers.Go(func() {
-			var inventory tasks.Reader
-			if c.Mode == "native" {
-				inventory = tasks.New(c.Mode)
-			}
-			service.TaskArchive.Collect(workerCtx, inventory, func(ctx context.Context) {
-				service.ReconcileFailures(ctx)
+		if !service.ObservationOnly {
+			workers.Go(func() {
+				var inventory tasks.Reader
 				if c.Mode == "native" {
-					service.ReconcileGoals(ctx, pools)
+					inventory = tasks.New(c.Mode)
 				}
+				service.TaskArchive.Collect(workerCtx, inventory, func(ctx context.Context) {
+					service.ReconcileFailures(ctx)
+					if c.Mode == "native" {
+						service.ReconcileGoals(ctx, pools)
+					}
+				})
 			})
-		})
+		}
 		if err := service.RecoverScans(ctx); err != nil {
 			return err
 		}

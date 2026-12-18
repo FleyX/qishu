@@ -19,7 +19,7 @@ func temporary(t *testing.T) endpoint {
 		t.Fatal(err)
 	}
 	uid := uint32(os.Geteuid())
-	return endpoint{filepath.Join(dir, "helper.sock"), uid, uint32(os.Getegid()), uid}
+	return endpoint{false, filepath.Join(dir, "helper.sock"), uid, uint32(os.Getegid()), uid}
 }
 
 func start(t *testing.T, e endpoint) func() {

@@ -197,15 +197,7 @@ func (s channelSender) send(ctx context.Context, c ChannelConfig, summary string
 			if c.Kind == "webhook" {
 				return ""
 			}
-			const limit = 64 << 10
-			var body []byte
-			body, e = io.ReadAll(io.LimitReader(res.Body, limit+1))
-			if e == nil {
-				if len(body) > limit {
-					return "unavailable"
-				}
-				return receipt(c.Kind, body)
-			}
+			return readReceipt(ctx, c.Kind, res.Body)
 		}
 		err = e
 	} else {
@@ -214,6 +206,27 @@ func (s channelSender) send(ctx context.Context, c ChannelConfig, summary string
 	if err == nil {
 		return ""
 	}
+	return deliveryFailure(ctx, err)
+}
+
+func readReceipt(ctx context.Context, kind string, reader io.Reader) string {
+	const limit = 64 << 10
+	body, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if err != nil {
+		return deliveryFailure(ctx, err)
+	}
+	if len(body) > limit {
+		return "unavailable"
+	}
+	// 到期关闭连接可能只读到 EOF，没有读取错误。明确的成功或拒绝回执仍然有效。
+	result := receipt(kind, body)
+	if result == "unavailable" && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "timeout"
+	}
+	return result
+}
+
+func deliveryFailure(ctx context.Context, err error) string {
 	var n net.Error
 	var p *textproto.Error
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.As(err, &n) && n.Timeout() {

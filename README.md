@@ -4,9 +4,11 @@
 
 面向个人 NAS 和 HomeLab 的自托管 Linux 管理面板。首期面向 Debian 13 单机，目标是逐步替代 Cockpit 中常用的存储、共享、任务和系统管理功能。
 
-**Phase 1 基础运行已通过[隔离验收](docs/validation.md)。** Web 仅允许普通账户启动。可以启动本地 Web 服务，切换主题、语言和导航。概览显示主机、[实时趋势](docs/development.md#实时概览)和环境摘要，管理员可在[环境诊断](docs/development.md#环境扫描)重扫。native 默认启用自签名 HTTPS。支持本机初始化面板管理员、登录和本人改密。面板管理员可管理账户、调整角色、[编辑和恢复面板策略](docs/development.md#面板设置与恢复)并查看[安全审计](docs/security.md#面板账户与审计)。系统资源仅做只读统计，仅限隔离测试。健康接口只表示 HTTP 服务能响应。
+**Phase 1 基础运行已通过[隔离验收](docs/validation.md)。** Web 仅允许普通账户启动。可以启动本地 Web 服务，切换主题、语言和导航。概览显示主机、[实时趋势](docs/development.md#实时概览)和环境摘要，管理员可在[环境诊断](docs/development.md#环境扫描)重扫。native 默认启用自签名 HTTPS。支持本机初始化面板管理员、登录和本人改密。面板管理员可管理账户、调整角色、[编辑和恢复面板策略](docs/development.md#面板设置与恢复)并查看[安全审计](docs/security.md#面板账户与审计)。开发与回归仅限隔离测试。健康接口只表示 HTTP 服务能响应。
 
-隔离 Debian 13 测试机见[手动部署、恢复与卸载](docs/deployment.md)。
+隔离 Debian 13 测试机见[手动部署、恢复与卸载](docs/deployment.md)、[只读观察模式](docs/deployment.md#只读观察模式)和[来宾回归矩阵](docs/vm-regression.md)。
+
+开发完成后只用 `./local/deploy-test.sh` 部署测试虚拟机。生产入口 `./local/deploy.sh` 仅供用户[手动部署生产实例](docs/deployment.md#手动部署生产实例)，新安装默认正常管理，升级保留原模式，未做生产业务验收。
 
 ## 本地运行
 

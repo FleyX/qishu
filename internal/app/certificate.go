@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"qishu/internal/config"
+	"regexp"
 	"syscall"
 	"time"
 )
@@ -66,6 +67,14 @@ func createCertificate(dir, path string, ip net.IP) error {
 		DNSNames:    []string{"localhost"},
 		KeyUsage:    x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	// 仅首次签发时加入部署域名，升级不得更换用户已核对的证书。
+	if name := os.Getenv("QISHU_TLS_DNS_NAME"); name != "" {
+		valid, _ := regexp.MatchString(`^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{1,63}$`, name)
+		if len(name) > 253 || !valid {
+			return errors.New("证书域名无效")
+		}
+		tmpl.DNSNames = append(tmpl.DNSNames, name)
 	}
 	if ip.IsUnspecified() {
 		addrs, err := net.InterfaceAddrs()

@@ -18,10 +18,12 @@ type Inventory =
   paths["/api/tasks"]["get"]["responses"][200]["content"]["application/json"]["data"];
 type Task = Inventory["items"][number];
 const props = defineProps<{ recent?: boolean }>();
+const session = useQueryClient().getQueryData<{
+  role: string;
+  observation?: boolean;
+}>(["session"]);
 const admin =
-  !props.recent &&
-  useQueryClient().getQueryData<{ role: string }>(["session"])?.role ===
-    "admin";
+  !props.recent && session?.role === "admin" && !session.observation;
 const route = props.recent ? undefined : useRoute();
 const { t, te, locale } = useI18n();
 const { data, isPending, isFetching, error, refetch } = useQuery({

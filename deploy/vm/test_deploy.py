@@ -1,5 +1,6 @@
 """只在临时目录操作文件，禁止调用真实 SSH、账户及服务命令。"""
 from contextlib import redirect_stdout, redirect_stderr
+import hashlib
 import io
 import json
 import os
@@ -45,6 +46,8 @@ class Deployment(unittest.TestCase):
         real_run = subprocess.run
 
         def isolated(args, **kwargs):
+            if args[0] == "runuser" and args[-1] == guest.STATE / "https.pem":
+                return subprocess.CompletedProcess(args, 0, b"200\n403\n")
             if args[0] == "runuser" and args[-1] == guest.CONFIG:
                 return subprocess.CompletedProcess(args, 0, guest.CONFIG.read_bytes())
             self.assertIn(args[0], ("cp", "diff", "install"))
@@ -134,6 +137,116 @@ class Deployment(unittest.TestCase):
         channel.stdin.write.assert_called_with(password)
         self.assertNotIn(password.decode().strip(), str(ssh.call_args))
         self.assertNotIn(password.decode().strip(), self.log.getvalue())
+
+    def test_production_install_upgrade_and_isolation(self):
+        marker = guest.PANEL.parent / "observe"
+        guest.sys.argv[1] = "nas.example"
+        manage, action = guest.production_mode(None, False)
+        self.assertEqual((manage, action), (True, "fresh"))
+        with patch.object(guest, "preflight", return_value=None), patch.object(guest, "check_observation_http") as probe:
+            guest.deploy(self.stage, io.BytesIO(b"x" * 43 + b"\n"), True, manage=manage)
+            self.assertFalse(marker.exists())
+            probe.assert_called_with("*:9443", True)
+        old = json.loads(guest.MARK.read_text())
+        self.assertEqual(old["environment"], "prod")
+        self.assertIn("https://nas.example:9443", self.log.getvalue())
+        with self.assertRaisesRegex(RuntimeError, "清单"):
+            guest.deploy(self.stage, io.BytesIO())
+        with self.assertRaisesRegex(RuntimeError, "确认期间"):
+            guest.deploy(self.stage, io.BytesIO(), True)
+        self.assertEqual(guest.production_mode(old, False), (True, "manage"))
+        with patch.object(guest, "check_observation_http"):
+            guest.deploy(self.stage, io.BytesIO(), True, old, True)
+        guest.ctl.reset_mock()
+        marker.write_bytes(b"unknown")
+        with self.assertRaisesRegex(RuntimeError, "开关"):
+            guest.deploy(self.stage, io.BytesIO(), True, old)
+        guest.ctl.assert_not_called()
+
+    def test_production_switch_and_upgrade(self):
+        marker = guest.PANEL.parent / "observe"
+        self.fresh()
+        marker.touch(mode=0o644)
+        old = guest.snapshot(True)
+        guest.MARK.write_text(json.dumps(old))
+        self.assertEqual(guest.production_mode(old, False), (False, "upgrade"))
+        self.assertEqual(guest.production_mode(old, True), (True, "manage"))
+        guest.deploy(self.stage, io.BytesIO(), True, old)
+        old = json.loads(guest.MARK.read_text())
+        with self.assertRaisesRegex(RuntimeError, "开关已变化"):
+            guest.deploy(self.stage, io.BytesIO(), True, old, True, (0, 0, 0))
+        self.assertTrue(marker.exists())
+        with patch.object(guest, "check_observation_http") as probe:
+            guest.deploy(self.stage, io.BytesIO(), True, old, True, guest.observation_identity())
+            self.assertFalse(marker.exists())
+            self.assertTrue(list(self.root.glob("qishu.*/observe")))
+            current = json.loads(guest.MARK.read_text())
+            self.assertTrue(current["management"])
+            guest.deploy(self.stage, io.BytesIO(), True, current, True)
+            probe.assert_called_with("*:9443", True)
+        with patch.object(guest, "run", return_value="200\n405"):
+            guest.check_observation_http("*:9443", True)
+        with patch.object(guest, "run", return_value="200\n403"), self.assertRaisesRegex(RuntimeError, "管理模式"):
+            guest.check_observation_http("*:9443", True)
+
+    def test_reject_ordinary_or_inaccessible_web(self):
+        for result in ("200\n405", "403\n403"):
+            with patch.object(guest, "run", return_value=result), self.assertRaisesRegex(RuntimeError, "观察模式"):
+                guest.check_observation_http("*:7380")
+
+    def test_production_unit_guard(self):
+        guest.sys.argv[1] = "nas.example"
+        binary = b"\x7fELF\x02\x01" + bytes(12) + b">\x00"
+        files = [binary, b"helper", b"web"]
+        specs = [[len(data), hashlib.sha256(data).hexdigest()] for data in files]
+        payload = json.dumps(specs).encode() + b"\n" + b"".join(files)
+        with patch.object(guest, "run", return_value="amd64"):
+            for production, manage in ((True, False), (True, True), (False, False)):
+                guest.receive(self.stage, io.BytesIO(payload), production, manage)
+                self.assertEqual("QISHU_TLS_DNS_NAME=nas.example" in
+                                 (self.stage / guest.DROP.name).read_text(), production)
+                for unit in guest.UNITS:
+                    self.assertEqual("ConditionPathExists=/etc/qishu/observe" in
+                                     (self.stage / unit).read_text(), production and not manage)
+
+    def test_production_confirmation(self):
+        channel = Mock()
+        binary = b"\x7fELF\x02\x01" + bytes(12) + b">\x00"
+        for ready, reply in [(b"READY arm64 fresh", "nas.example"),
+                             (b"READY amd64 upgrade", "yes"), (b"", "nas.example")]:
+            channel.stdout = io.BytesIO(ready)
+            with patch("builtins.input", return_value=reply), self.assertRaises(SystemExit):
+                send.confirm(channel, "nas.example", binary)
+        channel.stdin.write.assert_not_called()
+
+    def test_production_transport(self):
+        channel = Mock()
+        channel.stdout = io.BytesIO(b"READY amd64 fresh\nFRESH\nOK complete\n")
+        channel.wait.return_value = 0
+        files = [self.stage / path.name for path in guest.FILES]
+        files[0].write_bytes(b"\x7fELF\x02\x01" + bytes(12) + b">\x00")
+        password = self.root / "prod" / "admin.password"
+        with patch.dict(os.environ, CI=""), patch("subprocess.Popen") as ssh, \
+                patch.multiple(send, PROD_PASSWORD=password, FILES=files), \
+                patch.object(send, "Path", side_effect=lambda name: self.root if name == "local" else Path(name)), \
+                patch("subprocess.run") as run, patch("builtins.input", return_value="nas.example"), \
+                patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True):
+            ssh.return_value.__enter__.return_value = channel
+            send.deploy("root@nas.example", True)
+        self.assertEqual([c.args[0] for c in run.call_args_list][-2:],
+                         [["make", "check"], ["go", "test", "-tags", "embedded", "./..."]])
+        for command in run.call_args_list[-2:]:
+            self.assertEqual(command.kwargs["umask"], 0o022)
+        self.assertEqual(password.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(send.PASSWORD.exists())
+        channel.stdin.write.assert_called_with(password.read_bytes())
+        self.assertNotIn(password.read_text().strip(), self.log.getvalue())
+
+    def test_production_requires_terminal(self):
+        with patch("sys.stdin.isatty", return_value=False), patch("subprocess.Popen") as ssh:
+            with self.assertRaises(SystemExit):
+                send.deploy("root@nas.example", True)
+            ssh.assert_not_called()
 
     def test_ci(self):
         with patch.dict(os.environ, CI="1"), patch("subprocess.Popen") as ssh:

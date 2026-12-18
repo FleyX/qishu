@@ -123,7 +123,7 @@ func TestMessageChannels(t *testing.T) {
 				replies <- v.reply
 				r := change(trial)
 				if r.Reason != v.reason || (r.Result == "success") != (v.reason == "") || len(received) != 1 || <-received != "Qishu test" {
-					t.Fatal(r)
+					t.Fatalf("expected reason %q, got %+v, received %d", v.reason, r, len(received))
 				}
 			}
 			change(ChannelChange{Action: "enable", Confirmed: true, ID: id})
@@ -193,5 +193,22 @@ func TestAmbiguousReceipt(t *testing.T) {
 	}
 	if receipt("feishu", []byte(`{"code":0,"StatusCode":1}`)) == "" {
 		t.Fatal("ambiguous response")
+	}
+}
+
+func TestMessageReceiptDeadline(t *testing.T) {
+	expired, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	for _, tc := range []struct {
+		ctx        context.Context
+		body, want string
+	}{
+		{t.Context(), "", "unavailable"}, {expired, "", "timeout"},
+		{expired, `{"errcode":`, "timeout"}, {expired, `{"errcode":0}`, ""},
+		{expired, `{"errcode":1}`, "rejected"},
+	} {
+		if got := readReceipt(tc.ctx, "wecom", strings.NewReader(tc.body)); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
 	}
 }

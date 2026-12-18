@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import platform
 import pwd
+import re
 import shutil
 import stat
 import subprocess
@@ -52,7 +53,7 @@ def digest(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def receive(stage, stream):
+def receive(stage, stream, production=False, manage=False):
     specs = json.loads(stream.readline())
     require(len(specs) == 3, "传输清单不完整")
     for path, (size, expected) in zip(FILES, specs):
@@ -60,7 +61,19 @@ def receive(stage, stream):
         target.write_bytes(stream.read(size))
         require(target.stat().st_size == size and digest(target) == expected,
                 f"传输摘要异常 {path.name}")
-    (stage / DROP.name).write_text(f"[Service]\nEnvironment=QISHU_CONFIG={CONFIG}\n")
+    if production and not manage:
+        # 开关丢失时即使由 systemd 单独重启，也不能以管理模式运行。
+        for unit in UNITS:
+            with (stage / unit).open("a") as file:
+                file.write("\n[Unit]\nConditionPathExists=/etc/qishu/observe\n")
+    settings = f"[Service]\nEnvironment=QISHU_CONFIG={CONFIG}\n"
+    if production:
+        name = sys.argv[1]
+        require(len(name) <= 253 and re.fullmatch(
+            r"([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{1,63}", name),
+            "生产域名无效")
+        settings += f"Environment=QISHU_TLS_DNS_NAME={name}\n"
+    (stage / DROP.name).write_text(settings)
     header = (stage / BIN.name).read_bytes()[:20]
     arch = run("dpkg", "--print-architecture")
     machine = {"amd64": 62, "arm64": 183}.get(arch)
@@ -88,7 +101,21 @@ def identity():
     return user.pw_uid, user.pw_gid
 
 
-def snapshot():
+def observation_identity():
+    info = (PANEL.parent / "observe").lstat()
+    return info.st_dev, info.st_ino, info.st_ctime_ns
+
+
+def verify_observation(manage=False):
+    marker = PANEL.parent / "observe"
+    if manage:
+        require(not os.path.lexists(marker), "管理模式下存在观察开关")
+        return
+    trusted(marker, mode=0o644)
+    require(marker.stat().st_size == 0, "观察开关内容异常")
+
+
+def snapshot(production=False, manage=False):
     uid, gid = identity()
     for path in FILES:
         trusted(path, mode=0o755 if path == BIN else 0o644)
@@ -101,7 +128,13 @@ def snapshot():
     for path in (CONFIG, STATE / "qishu.db"):
         trusted(path, uid, mode=0o600)
     require(not os.path.lexists(STATE / "settings.pending"), "存在未决配置")
-    return dict(uid=uid, gid=gid, files={p.name: digest(p) for p in FILES})
+    result = dict(uid=uid, gid=gid, files={p.name: digest(p) for p in FILES})
+    if production:
+        verify_observation(manage)
+        result["environment"] = "prod"
+        if manage:
+            result["management"] = True
+    return result
 
 
 def verify_runtime():
@@ -121,7 +154,7 @@ def verify_units():
                 f"单元来源或覆盖冲突 {path.name}")
 
 
-def preflight():
+def preflight(production=False):
     for parent in (BIN.parent, SYSTEM, PANEL.parent, STATE.parent, RUNTIME.parent, MARK.parent):
         for path in reversed([parent, *parent.parents]):
             if path != PANEL.parent or os.path.lexists(path):
@@ -131,7 +164,7 @@ def preflight():
     if os.path.lexists(MARK):
         trusted(MARK, mode=0o600)
         old = json.loads(MARK.read_text())
-        require(snapshot() == old, "已有安装与清单不符")
+        require(snapshot(production, old.get("management", False)) == old, "已有安装与清单不符")
         verify_units()
         for unit in UNITS:
             require(ctl("is-enabled", unit) == "enabled", "服务已被停用")
@@ -139,6 +172,7 @@ def preflight():
         verify_runtime()
         return old
 
+    require(not os.path.lexists(PANEL.parent / "observe"), "已有观察开关，拒绝接管")
     for path in (*FILES[:3], DROP.parent, SYSTEM / "qishu-helper.service.d",
                  PANEL, PANEL.parent / "config.json", STATE, RUNTIME):
         require(not os.path.lexists(path), f"已有资源 {path}")
@@ -189,13 +223,15 @@ def stop():
         require(prop(unit, "ActiveState") == "inactive", "服务未停稳")
 
 
-def backup(old):
+def backup(old, production=False):
     dest = Path(tempfile.mkdtemp(prefix="qishu.", dir=MARK.parent))
     print(f"备份目录 {dest}", file=sys.stderr)
-    require(snapshot() == old, "停服期间资源发生变化")
+    require(snapshot(production, old.get("management", False)) == old, "停服期间资源发生变化")
     # 程序和状态目录同名，沿用手动部署的备份布局。
     saved = {path: dest / ("binary" if path == BIN else path.name)
              for path in (*FILES, MARK, PANEL, STATE)}
+    if production and not old.get("management"):
+        saved[PANEL.parent / "observe"] = dest / "observe"
     for path, copy in saved.items():
         run("cp", "-aT", path, copy)
         run("diff", "--no-dereference", "-qr", path, copy)
@@ -243,18 +279,53 @@ def link(endpoint, host, config):
     return "监听未覆盖已知 IPv4 地址，无法确定外部链接"
 
 
-def activate():
+def check_observation_http(endpoint, manage=False):
+    # 在 Web 身份下使用本机证书，只请求健康路径。正常模式会为 OPTIONS 返回 405。
+    address, port = endpoint.rsplit(":", 1)
+    address = address.strip("[]")
+    if address in ("*", "0.0.0.0", "::"):
+        address = "127.0.0.1" if address == "0.0.0.0" else "::1"
+    probe = """
+import http.client, ssl, sys
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+context.load_verify_locations(cafile=sys.argv[3])
+client = http.client.HTTPSConnection(sys.argv[1], int(sys.argv[2]), context=context, timeout=5)
+for method in ("GET", "OPTIONS"):
+    client.request(method, "/api/health")
+    response = client.getresponse()
+    response.read(4096)
+    print(response.status)
+client.close()
+"""
+    result = run("runuser", "-u", "qishu", "--", "python3", "-I", "-c",
+                 probe, address, port, STATE / "https.pem")
+    require(result.splitlines() == ["200", "405" if manage else "403"],
+            "未确认 Web 管理模式" if manage else "未确认 Web 观察模式")
+
+
+def activate(production=False, manage=False):
     verify_units()
+    if production:
+        verify_observation(manage)
     ctl("start", *UNITS)
-    return listening()
+    endpoint = listening()
+    if production:
+        verify_observation(manage)
+        check_observation_http(endpoint, manage)
+    return endpoint
 
 
-def deploy(stage, stream):
-    old = preflight()
+def deploy(stage, stream, production=False, expected=None, manage=False, marker_id=None):
+    old = preflight(production)
+    if production:
+        require(expected == old, "确认期间安装状态变化")
+    previous = bool(old and old.get("management"))
+    require(not production or old or manage, "首次安装须为管理模式")
+    require(not previous or manage, "禁止隐式切换管理模式")
     password = None
     if old:
         stop()
-        saved = backup(old)
+        saved = backup(old, production)
     else:
         print("FRESH", flush=True)
         password = stream.readline()
@@ -274,6 +345,13 @@ def deploy(stage, stream):
             changed[path] = expected
         ctl("daemon-reload")
         verify_units()
+        if old and manage and not previous:
+            # 停服、备份、单元替换均成功后，最后移除确认前核对的开关。
+            marker = PANEL.parent / "observe"
+            verify_observation()
+            require(observation_identity() == marker_id and digest(marker) == digest(saved[marker]),
+                    "观察开关已变化，拒绝移除")
+            marker.unlink()
     except Exception:
         # 新服务尚未运行，只撤回本次确定已写入且仍匹配的文件。
         if old:
@@ -282,9 +360,9 @@ def deploy(stage, stream):
                 require(digest(path) == expected and digest(saved[path]) == old["files"][path.name],
                         "无法安全恢复")
                 replace(path, saved[path])
-            require(snapshot() == old, "旧文件复核失败")
+            require(snapshot(production, old.get("management", False)) == old, "旧文件复核失败")
             ctl("daemon-reload")
-            activate()
+            activate(production, previous)
             print("已恢复旧版并核实监听", file=sys.stderr)
         raise
 
@@ -292,11 +370,13 @@ def deploy(stage, stream):
         panel("admin-init", "admin", data=password)
         ctl("enable", *UNITS)
     try:
-        endpoint = activate()
-        current = snapshot()
+        endpoint = activate(production, manage)
+        current = snapshot(production, manage)
         require(current["files"] == {p.name: value for p, value in changed.items()}, "安装后摘要变化")
         config = json.loads(run("runuser", "-u", "qishu", "--", "cat", CONFIG))
-        result = link(endpoint, str(ipaddress.IPv4Address(sys.argv[1])), config)
+        result = link(endpoint, sys.argv[1], config)
+        if production:
+            result = ("已核验正常管理模式和双服务 " if manage else "已核验只读观察开关和双服务 ") + result
         (stage / MARK.name).write_text(json.dumps(current))
         (stage / MARK.name).replace(MARK)
     except Exception:
@@ -305,23 +385,48 @@ def deploy(stage, stream):
     print("OK", result)
 
 
+def production_mode(old, explicit):
+    # 旧观察实例只在明确要求时提权，常规升级沿用登记模式。
+    if old is None:
+        return True, "fresh"
+    if explicit or old.get("management"):
+        return True, "manage"
+    return False, "upgrade"
+
+
 def main():
     os.umask(0o077)
     os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"
     release = platform.freedesktop_os_release()
     require(os.getuid() == os.geteuid() == 0 and release["ID"] == "debian"
             and release["VERSION_ID"] == "13", "需要 Debian 13 来宾 root")
-    require(run("systemd-detect-virt", "--vm") != "none", "未识别虚拟机")
+    require(len(sys.argv) == 3 and sys.argv[2] in ("prod", "manage", "test"), "部署环境无效")
+    production = sys.argv[2] != "test"
+    manage = sys.argv[2] == "manage"
+    marker_id = None
+    if not production:
+        ipaddress.IPv4Address(sys.argv[1])
+        require(run("systemd-detect-virt", "--vm") != "none", "未识别虚拟机")
     trusted(MARK.parent, directory=True)
-    for tool in ("ss", "diff", "cp", "install", "runuser", "systemctl", "useradd"):
+    for tool in ("dpkg", "ss", "diff", "cp", "install", "runuser", "systemctl", "useradd"):
         require(shutil.which(tool), f"来宾缺少 {tool}")
+    expected = None
+    if production:
+        expected = preflight(True)
+        manage, action = production_mode(expected, manage)
+        if manage and expected and not expected.get("management"):
+            marker_id = observation_identity()
+        arch = run("dpkg", "--print-architecture")
+        print("READY", arch, action, flush=True)
+        # 确认前不在远端创建临时文件。
+        require(sys.stdin.buffer.peek(1), "未确认部署")
     with tempfile.TemporaryDirectory(dir=MARK.parent) as tmp:
         stage = Path(tmp)
-        receive(stage, sys.stdin.buffer)
+        receive(stage, sys.stdin.buffer, production, manage)
         lock = os.open(MARK.parent, os.O_DIRECTORY | os.O_RDONLY)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            deploy(stage, sys.stdin.buffer)
+            deploy(stage, sys.stdin.buffer, production, expected, manage, marker_id)
         finally:
             os.close(lock)
 

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"qishu/internal/config"
 	"qishu/internal/modules/directories"
 	"qishu/internal/modules/disks"
 	"qishu/internal/modules/identities"
@@ -36,6 +37,7 @@ const (
 )
 
 type endpoint struct {
+	observe              bool
 	path                 string
 	owner, group, caller uint32
 }
@@ -56,7 +58,7 @@ func Run(ctx context.Context) error {
 	if err != nil || !info.IsDir() || info.Mode()&0022 != 0 || info.Sys().(*syscall.Stat_t).Uid != 0 {
 		return errors.New("请检查 /run 的属主和权限")
 	}
-	e := endpoint{socket, 0, uint32(os.Getegid()), uint32(uid)}
+	e := endpoint{config.ObservationOnly(), socket, 0, uint32(os.Getegid()), uint32(uid)}
 	l, err := e.listen()
 	if err != nil {
 		return err
@@ -129,6 +131,12 @@ func (e endpoint) dispatch(ctx context.Context, c *net.UnixConn) (owned bool) {
 	kind, body, err := readFrame(c)
 	if err != nil || !e.safeDir() || !e.matches(e.path, os.ModeSocket|0660) {
 		return
+	}
+	// 只允许明确列出的只读帧。已有 Helper 在切换时也不得接受新的写入。
+	if e.observe || (e.path == socket && config.ObservationOnly()) {
+		if !observationFrame(kind, body) {
+			return
+		}
 	}
 	switch kind {
 	case "transfer":
@@ -447,4 +455,28 @@ func watchSearch(ctx context.Context, c *net.UnixConn, cancel context.CancelFunc
 			}
 		}
 	}
+}
+
+// 编辑帧包含多种特权请求，先做完整解码和互斥检查，再核对动作。
+func observationFrame(kind string, body []byte) bool {
+	switch kind {
+	case "diagnose", "listeners", "poolEvents", "journal", "task":
+		return true
+	case "editor":
+		f, ok := decodeEditor(body, time.Now())
+		if !ok {
+			return false
+		}
+		switch {
+		case f.Process != nil:
+			return f.Process.Query.Action == "summary" || f.Process.Query.Action == "list"
+		case f.Service != nil:
+			return f.Service.Query.Action == "list" || f.Service.Query.Action == "detail"
+		case f.Identity != nil:
+			return f.Identity.Query.Action == "list"
+		case f.Share != nil:
+			return f.Share.Query.Action == "list"
+		}
+	}
+	return false
 }

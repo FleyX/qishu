@@ -1050,3 +1050,40 @@ func TestEditorEmptyArrays(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 }
+
+func TestObservationGate(t *testing.T) {
+	h := observation(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{"GET", "disks", 204}, {"POST", "session", 204}, {"DELETE", "session", 204},
+		{"POST", "power", 403}, {"POST", "zfs/create", 403}, {"POST", "settings", 403},
+		{"POST", "operations/id/cancel", 403}, {"POST", "transfer", 403}, {"PUT", "future", 403},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(tc.method, "/api/"+tc.path, nil))
+		if w.Code != tc.status {
+			t.Errorf("%s %s: %d", tc.method, tc.path, w.Code)
+		}
+	}
+}
+
+// 部署探针仅访问健康路径，须区分普通模式和观察模式。
+func TestObservationHealthProbe(t *testing.T) {
+	for _, observing := range []bool{false, true} {
+		s := &auth.Service{ObservationOnly: observing}
+		h := New(nil, s, nil, nil, nil, nil, nil, nil, nil, network.Reader{})
+		options := http.StatusMethodNotAllowed
+		if observing {
+			options = http.StatusForbidden
+		}
+		for method, want := range map[string]int{"GET": http.StatusOK, "OPTIONS": options} {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest(method, "/api/health", nil))
+			if w.Code != want {
+				t.Fatalf("observation=%v %s: %d", observing, method, w.Code)
+			}
+		}
+	}
+}

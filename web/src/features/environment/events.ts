@@ -6,7 +6,9 @@ import type { paths } from "../../openapi";
 type Topic =
   paths["/api/events"]["get"]["parameters"]["query"]["topic"][number];
 export function useEvents(
-  user: Ref<{ username: string; role: string } | null | undefined>,
+  user: Ref<
+    { username: string; role: string; observation?: boolean } | null | undefined
+  >,
 ) {
   const client = useQueryClient();
   const disconnected = ref(false);
@@ -16,7 +18,8 @@ export function useEvents(
       if (
         previous &&
         (previous.username !== identity?.username ||
-          previous.role !== identity?.role)
+          previous.role !== identity?.role ||
+          previous.observation !== identity?.observation)
       ) {
         client.removeQueries({ predicate: (q) => q.queryKey[0] !== "session" });
       }
@@ -46,7 +49,8 @@ export function useEvents(
             throw new Error();
           if (
             current.username !== identity?.username ||
-            current.role !== identity.role
+            current.role !== identity.role ||
+            current.observation !== identity.observation
           ) {
             client.setQueryData(["session"], current);
             return;

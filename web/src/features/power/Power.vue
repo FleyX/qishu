@@ -61,9 +61,11 @@ async function load(body: Body) {
   notice.value = "";
   action.value = body.action;
   if (body.action === "status" || body.ticket) status.value = undefined;
+  let submitted = false;
   try {
     const init = await write(body);
     if (id !== generation) return;
+    submitted = !!body.ticket;
     const result = await request<Result>("power", init);
     if (id !== generation) return;
     if (result.code === "status" && result.host) status.value = result;
@@ -104,8 +106,9 @@ async function load(body: Body) {
     if (["unauthorized", "forbidden"].includes(notice.value))
       status.value = undefined;
     else if (
-      body.ticket &&
-      ["offline", "invalid_response"].includes(notice.value)
+      // 重启可能在执行后中断会话复核，此时 503 也不能证明请求失败。
+      submitted &&
+      ["offline", "invalid_response", "unavailable"].includes(notice.value)
     )
       notice.value = "unknown";
   } finally {

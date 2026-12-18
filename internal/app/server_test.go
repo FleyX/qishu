@@ -54,6 +54,29 @@ func TestHTTPS(t *testing.T) {
 	}
 }
 
+func TestDeploymentCertificate(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("QISHU_TLS_DNS_NAME", "*.example")
+	if _, err := certificate(dir, net.IPv4(127, 0, 0, 1)); err == nil {
+		t.Fatal("接受了通配域名")
+	}
+	t.Setenv("QISHU_TLS_DNS_NAME", "nas.example")
+	cert, err := certificate(dir, net.IPv4(127, 0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"nas.example", "localhost", "127.0.0.1"} {
+		if err := cert.Leaf.VerifyHostname(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("QISHU_TLS_DNS_NAME", "other.example")
+	again, err := certificate(dir, nil)
+	if err != nil || !bytes.Equal(again.Certificate[0], cert.Certificate[0]) {
+		t.Fatal("已有证书未保留", err)
+	}
+}
+
 func TestUnsafeCertificate(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "https.pem")

@@ -203,3 +203,52 @@ it.each(["diagnostics", "packages", "zfs/schedules", "operations"])(
     }
   },
 );
+
+it("keeps the administrator out of management routes while observing", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      data: { username: "observer", role: "admin", observation: true },
+    }),
+  );
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/power", component: { template: "<form/>" } },
+      { path: "/password", component: AuthForm },
+      {
+        path: "/services",
+        component: {
+          props: ["admin"],
+          template: "<p id='service-role'>{{ admin }}</p>",
+        },
+      },
+    ],
+  });
+  await router.push("/power");
+  const page = mount(App, {
+    global: { plugins: [router, i18n, VueQueryPlugin] },
+  });
+  try {
+    await flushPromises();
+    expect(page.text()).toContain(i18n.global.t("observation"));
+    expect(page.find('a[href="/power"]').exists()).toBe(false);
+    expect(page.find('a[href="/settings"]').exists()).toBe(false);
+    for (const path of ["/power", "/password"]) {
+      await router.push(path);
+      await flushPromises();
+      expect(page.find("form").exists()).toBe(false);
+      expect(page.text()).toContain(i18n.global.t("observationDenied"));
+    }
+    await router.push("/services");
+    await flushPromises();
+    expect(page.get("#service-role").text()).toBe("false");
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});

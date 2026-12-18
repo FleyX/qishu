@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from "vue";
 import GlobalSearch from "./features/search/GlobalSearch.vue";
 import { useEvents } from "./features/environment/events";
 import AuthForm from "./features/auth/AuthForm.vue";
@@ -35,7 +36,30 @@ const page = computed(() =>
   navigation.find((item) => item.path === path.value),
 );
 const admin = computed(() => user.value?.role === "admin");
-const denied = computed(() => page.value?.admin && !admin.value);
+const observation = computed(() => user.value?.observation === true);
+const Overview = defineAsyncComponent(
+  () => import("./features/monitor/Overview.vue"),
+);
+const observationPages = new Set([
+  "/",
+  "/disks",
+  "/zfs/pools",
+  "/zfs/datasets",
+  "/zfs/snapshots",
+  "/tasks",
+  "/linux/users",
+  "/linux/groups",
+  "/services",
+  "/processes",
+  "/network",
+  "/shares",
+  "/journal",
+]);
+const denied = computed(
+  () =>
+    (page.value?.admin && !admin.value) ||
+    (observation.value && !observationPages.has(path.value ?? "")),
+);
 const title = computed(() => {
   if (isPending.value) return "loading";
   if (failure.value) return "brand";
@@ -45,6 +69,7 @@ const title = computed(() => {
 const groups = computed(() => {
   const result = new Map<string, typeof navigation>();
   for (const item of visiblePages(admin.value)) {
+    if (observation.value && !observationPages.has(item.path)) continue;
     if (item.group === "account") continue;
     const items = result.get(item.group) ?? [];
     items.push(item);
@@ -190,13 +215,13 @@ watchEffect(() => {
         </template>
         <div class="tools">
           <GlobalSearch
-            v-if="user && !disconnected"
+            v-if="user && !disconnected && !observation"
             :key="user.username + '/' + user.role"
             :user="user"
             @service="searchService = $event"
             @target="searchTarget = $event"
           />
-          <template v-if="user">
+          <template v-if="user && !observation">
             <RouterLink
               v-if="admin"
               to="/operations"
@@ -242,6 +267,7 @@ watchEffect(() => {
               >
               <template v-if="user">
                 <ElButton
+                  v-if="!observation"
                   text
                   @click="
                     closeAccount();
@@ -264,7 +290,10 @@ watchEffect(() => {
           </div>
         </div>
       </header>
-      <main :key="user ? user.username + '/' + user.role : ''">
+      <main
+        :key="user ? user.username + '/' + user.role + '/' + observation : ''"
+      >
+        <p v-if="observation" role="status">{{ t("observation") }}</p>
         <p v-if="isPending" role="status">{{ t("loading") }}</p>
         <div v-else-if="failure" role="alert">
           {{ t(failure) }}
@@ -283,6 +312,10 @@ watchEffect(() => {
             :busy="busy"
             @submit="submit"
           />
+          <p v-else-if="observation && denied" role="alert">
+            {{ t("observationDenied") }}
+          </p>
+          <Overview v-else-if="observation && path === '/'" />
           <RouterView v-else-if="path === '/password'" v-slot="{ Component }"
             ><component
               :is="Component"
@@ -326,7 +359,12 @@ watchEffect(() => {
             <component
               :is="Component"
               :key="user.username + user.role"
-              :admin="user.role === 'admin' && !disconnected"
+              :admin="
+                user.role === 'admin' &&
+                !disconnected &&
+                (!observation || path === '/shares' || path === '/journal')
+              "
+              v-bind="path === '/shares' ? { observation } : {}"
             />
           </RouterView>
           <p v-else-if="route.name === 'packages' && disconnected" role="alert">

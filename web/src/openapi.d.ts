@@ -2949,6 +2949,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: {
+                                /** @description 主机只读观察模式 */
+                                observation?: boolean;
                                 /** @enum {string} */
                                 role: "admin" | "reader";
                                 username: string;
@@ -3015,6 +3017,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             data: {
+                                /** @description 主机只读观察模式 */
+                                observation?: boolean;
                                 /** @enum {string} */
                                 role: "admin" | "reader";
                                 username: string;

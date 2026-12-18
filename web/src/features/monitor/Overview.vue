@@ -97,8 +97,10 @@ function validPoint(p: Live["points"][number]) {
   );
 }
 const denied = ref(false);
-const admin =
-  client.getQueryData<{ role: string }>(["session"])?.role === "admin";
+const session = client.getQueryData<{ role: string; observation?: boolean }>([
+  "session",
+]);
+const admin = session?.role === "admin" && !session.observation;
 function deny(status: number) {
   denied.value = true;
   if (status === 401) client.setQueryData(["session"], null);

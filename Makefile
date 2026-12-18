@@ -15,6 +15,7 @@ build:
 	CGO_ENABLED=0 go build -tags embedded -trimpath -o bin/qishu ./cmd/qishu
 
 test:
+	python3 -B -m unittest discover -s deploy/vm
 	python3 -B -m unittest discover -s tests/monitor
 	go test ./...
 	cd web && pnpm test

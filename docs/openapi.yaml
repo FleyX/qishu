@@ -1855,6 +1855,7 @@ paths:
                     type: object
                     required: [username, role]
                     properties:
+                      observation: { type: boolean, description: 主机只读观察模式 }
                       role: &role { type: string, enum: [admin, reader] }
                       username: { type: string }
         '401': *error
