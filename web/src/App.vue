@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { defineAsyncComponent } from "vue";
+import { trackingInstallation } from "./features/packages/installation";
+import InstallProgress from "./features/packages/InstallProgress.vue";
 import GlobalSearch from "./features/search/GlobalSearch.vue";
 import { useEvents } from "./features/environment/events";
 import AuthForm from "./features/auth/AuthForm.vue";
@@ -31,6 +33,18 @@ const searchTarget = ref("");
 provide("searchTarget", () => searchTarget.value);
 provide("searchService", () => searchService.value);
 const disconnected = useEvents(user);
+const tracking = ref(false);
+provide(trackingInstallation, tracking);
+watch(
+  [
+    () => user.value?.username,
+    () => user.value?.role,
+    () => user.value?.observation,
+  ],
+  () => {
+    tracking.value = false;
+  },
+);
 const path = computed(() => route.matched[0]?.path);
 const page = computed(() =>
   navigation.find((item) => item.path === path.value),
@@ -223,6 +237,10 @@ watchEffect(() => {
             @target="searchTarget = $event"
           />
           <template v-if="user && !observation">
+            <InstallProgress
+              v-if="tracking && admin && !disconnected"
+              :on-page="path === '/packages'"
+            />
             <RouterLink
               v-if="admin"
               to="/operations"

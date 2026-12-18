@@ -331,6 +331,12 @@ export const i18n = createI18n({
       package_install: "预览安装",
       package_install_confirm: "确认安装",
       installLatest: "最近一次依赖安装",
+      installOutcome: "安装结果",
+      installSuccess: "成功",
+      installFailed: "失败",
+      installUnknown: "结果未知，请人工核实",
+      installRescan: "未取得有效复扫结果，请到环境诊断重扫并人工核实功能。",
+      installRemaining: "预览剩余缺失项",
       installVerified: "安装版本和包状态已核实",
       availability: "功能复扫",
       limit_zfs:
@@ -2301,6 +2307,13 @@ export const i18n = createI18n({
       package_install: "Preview installation",
       package_install_confirm: "Confirm installation",
       installLatest: "Latest dependency installation",
+      installOutcome: "Installation outcome",
+      installSuccess: "Succeeded",
+      installFailed: "Failed",
+      installUnknown: "Unknown. Verify manually.",
+      installRescan:
+        "No valid rescan. Rescan in diagnostics and verify features manually.",
+      installRemaining: "Preview remaining missing dependencies",
       installVerified: "Installed versions and package status verified",
       availability: "Feature rescan",
       limit_zfs:

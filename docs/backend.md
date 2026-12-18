@@ -786,7 +786,7 @@ GET /api/packages 的 request.action 为 upgrade 时，status 表示本次提交
 
 ## CORE-010 依赖安装
 
-POST /api/packages 的 install 动作接受 names 中一个或多个功能标识 zfs、smb、nfs、rclone、smart。按标识排序去重，任一非白名单值均拒绝整批。cancel 动作的 names 只传一个预览编号，仅创建预览的会话能取消尚未提交的安装确认。GET /api/packages 查询共享进度，POST /api/packages/upgrade 沿用完整目标、当前密码及确认编号。安装预览失败时 installReason 限定为 check（检查失败或权限不足）、present（工具或包已存在）、source（无候选或无法核实来源）、apt（索引或求解失败）、tools（安装工具不全）、helper（特权操作不可用）、conflict（无法保留完整选择，可核实时 installConflict 给出直接冲突的两个包名），不传递原始输出。受理安装后 request.action 为 upgrade，request.names 保留本批功能，id 沿用预览编号。upgrade.id 是 Helper 操作编号，upgrade.feature 沿用单项标识，多项以逗号连接，availability 独立表示环境复扫状态，缺省时未知。详见[固定映射和验收](package-preview.md#缺失依赖安装)。
+POST /api/packages 的 install 动作接受 names 中一个或多个功能标识 zfs、smb、nfs、rclone、smart。按标识排序去重，任一非白名单值均拒绝整批。cancel 动作的 names 只传一个预览编号，仅创建预览的会话能取消尚未提交的安装确认。GET /api/packages 查询共享进度，POST /api/packages/upgrade 沿用完整目标、当前密码及确认编号。安装预览失败时 installReason 限定为 check（检查失败或权限不足）、present（工具或包已存在）、source（无候选或无法核实来源）、apt（索引或求解失败）、tools（安装工具不全）、helper（特权操作不可用）、conflict（无法保留完整选择，可核实时 installConflict 给出直接冲突的两个包名），不传递原始输出。受理安装后 request.action 为 upgrade，request.names 保留本批功能，id 沿用预览编号。upgrade.id 是 Helper 操作编号，upgrade.feature 沿用单项标识，多项以逗号连接，availability 保留单项资源复扫状态。reviews 按本批功能分别返回 feature、软件检查 software、可核实的资源范围 resource 和剩余项预览资格 eligible。缺少 reviews 表示没有有效复扫结果。eligible 要求 Helper 记录明确 absent、有效原生快照和工具检查均确认缺失、安装工具正常且 Helper 可用。候选来源和求解仍须重新预览验证。详见[固定映射和验收](package-preview.md#缺失依赖安装)。
 
 ## UX-002 仪表盘布局
 

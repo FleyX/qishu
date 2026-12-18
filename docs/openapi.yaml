@@ -2327,6 +2327,17 @@ paths:
                       target: { type: string }
                       installConflict: { type: array, items: { type: string }, description: 可核实的直接冲突包名对 }
                       installReason: { type: string, enum: [check, present, source, apt, tools, helper, conflict], description: 安装预览拒绝原因 }
+                      reviews:
+                        type: array
+                        description: 最近安装逐功能复扫，缺省表示未取得有效快照
+                        items:
+                          type: object
+                          required: [feature, software, eligible]
+                          properties:
+                            feature: { type: string }
+                            software: { type: string, enum: [ok, inactive, missing, broken, unknown] }
+                            resource: { type: string }
+                            eligible: { type: boolean }
                       availability: { type: string, description: 最近安装功能的复扫状态，缺省表示未知 }
                       upgrade:
                         type: object

@@ -8,14 +8,19 @@ import { useQuery, useMutation } from "@tanstack/vue-query";
 import { ElCheckbox, ElButton, ElInput } from "element-plus";
 import { useI18n } from "vue-i18n";
 import type { paths } from "../../openapi";
-import { request } from "../../api";
+import {
+  useInstallationTracking,
+  type PackageState as State,
+} from "./installation";
+import { softwareMessages } from "../environment/softwareMessages";
+import { ApiError, request } from "../../api";
 import { message, write } from "../auth/session";
 
 type Endpoint = paths["/api/packages"];
-type State =
-  Endpoint["get"]["responses"][200]["content"]["application/json"]["data"];
+const track = useInstallationTracking();
 type Input = Endpoint["post"]["requestBody"]["content"]["application/json"];
 const { t, locale } = useI18n();
+const { t: software } = useI18n({ messages: softwareMessages });
 const password = ref(""),
   target = ref("");
 const selected = ref<string[]>([]);
@@ -26,12 +31,21 @@ const { data, error, isPending, refetch } = useQuery({
   queryFn: ({ signal }) => request<State>("packages", { signal }),
   refetchInterval: (q) =>
     q.state.error
-      ? false
+      ? q.state.error instanceof ApiError && !q.state.error.status
+        ? 3000
+        : false
       : q.state.data?.status === "running" ||
           q.state.data?.upgrade?.code === "running"
         ? 1500
         : 15000,
 });
+watch(
+  data,
+  (state) => {
+    if (state) track(state);
+  },
+  { immediate: true },
+);
 const {
   mutate,
   error: failure,
@@ -63,7 +77,21 @@ const {
     return request<State>("packages", await write(body));
   },
   retry: false,
+  onSuccess: (state, action) => {
+    if (action === "upgrade") track(state);
+  },
   onSettled: () => refetch(),
+});
+// 确认请求断线时只读回查，不重复提交。重新获得状态后解除网络错误遮挡。
+watch([failure, error, data], () => {
+  if (
+    failure.value instanceof ApiError &&
+    !failure.value.status &&
+    !error.value &&
+    (data.value?.request.action === "upgrade" ||
+      (data.value?.upgrade?.feature && !data.value?.request.action))
+  )
+    reset();
 });
 watch([() => data.value?.id, () => data.value?.target, error, failure], () => {
   selected.value =
@@ -110,6 +138,25 @@ const totals = computed(() =>
 const latest = computed(() =>
   error.value || failure.value ? undefined : data.value?.upgrade,
 );
+const remaining = computed(
+  () =>
+    data.value?.reviews
+      ?.filter((row) => row.eligible)
+      .map((row) => row.feature) ?? [],
+);
+function previewRemaining() {
+  selected.value = [...remaining.value];
+  mutate("install");
+}
+function outcome(
+  item: NonNullable<NonNullable<State["upgrade"]>["rows"]>[number],
+) {
+  if (item.status === "absent") return "installFailed";
+  if (!item.version || !item.status || !item.target) return "installUnknown";
+  return item.status === "install ok installed" && item.version === item.target
+    ? "installSuccess"
+    : "installFailed";
+}
 const running = computed(
   () =>
     submitting.value ||
@@ -167,18 +214,41 @@ const running = computed(
             : t("upgrade_" + latest.code)
         }}
         {{ latest.reason ? t("reason_" + latest.reason) : "" }}
+        <progress
+          v-if="latest.feature && latest.code === 'running'"
+          :aria-label="t('installLatest')"
+          :value="
+            latest.reason === 'configure'
+              ? 3
+              : latest.reason === 'download'
+                ? 2
+                : 1
+          "
+          max="3"
+        />
       </p>
-      <p v-if="latest.feature && latest.code !== 'running'">
-        {{ t("availability") }} ·
-        {{ data?.availability ? t("scan_" + data.availability) : t("unknown") }}
-        ·
-        {{
-          latest.feature
-            .split(",")
-            .map((name) => t("limit_" + name))
-            .join(" ")
-        }}
-      </p>
+      <template v-if="latest.feature && latest.code !== 'running'">
+        <h4>{{ t("availability") }}</h4>
+        <p v-if="!data?.reviews?.length && !data?.availability" role="alert">
+          {{ t("installRescan") }}
+        </p>
+        <p v-for="row in data?.reviews" :key="row.feature">
+          <strong>{{ t("feature_" + row.feature) }}</strong> ·
+          {{ software("checks") }} · {{ software(row.software) }}
+          <span v-if="row.resource"> · {{ t("scan_" + row.resource) }}</span>
+          · {{ t("limit_" + row.feature) }}
+        </p>
+        <p v-if="!data?.reviews?.length && data?.availability">
+          {{ t("scan_" + data.availability) }} ·
+          {{ t("limit_" + latest.feature) }}
+        </p>
+        <ElButton
+          v-if="remaining.length && !running && !data?.target && !installing"
+          @click="previewRemaining"
+        >
+          {{ t("installRemaining") }} · {{ featureNames(remaining) }}
+        </ElButton>
+      </template>
       <p v-if="latest.recordedReboot">
         {{ t("pkgRecordedReboot") }} ·
         {{ t("reboot_" + latest.recordedReboot) }}
@@ -196,6 +266,7 @@ const running = computed(
             <th>{{ t("pkgName") }}</th>
             <th>{{ t("pkgActual") }}</th>
             <th>dpkg</th>
+            <th v-if="latest.feature">{{ t("installOutcome") }}</th>
           </tr>
         </thead>
         <tbody>
@@ -203,6 +274,9 @@ const running = computed(
             <td>{{ item.name }}</td>
             <td>{{ item.version || "—" }} / {{ item.target }}</td>
             <td>{{ item.status || "—" }}</td>
+            <td v-if="latest.feature">
+              {{ latest.code === "running" ? "—" : t(outcome(item)) }}
+            </td>
           </tr>
         </tbody>
       </table>

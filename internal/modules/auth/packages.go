@@ -20,7 +20,15 @@ type packageScanner interface {
 	Read(context.Context, bool, *environment.Rescan) (environment.Snapshot, error)
 }
 
+type FeatureReview struct {
+	Feature  string `json:"feature"`
+	Software string `json:"software"`
+	Resource string `json:"resource,omitempty"`
+	Eligible bool   `json:"eligible"`
+}
+
 type PackageState struct {
+	Reviews         []FeatureReview  `json:"reviews,omitempty"`
 	InstallConflict []string         `json:"installConflict,omitempty"`
 	InstallReason   string           `json:"installReason,omitempty"`
 	Availability    string           `json:"availability,omitempty"`
@@ -86,7 +94,10 @@ func (s *Service) Packages(ctx context.Context, token string, r *packages.Reques
 			result := s.PackageOperation(ctx, packages.Frame{Action: "status", Owner: owner})
 			if result.Code != "empty" {
 				state.Upgrade = &result
-				state.Availability = s.packageAvailability(ctx, result)
+				state.Reviews = s.packageReviews(ctx, result)
+				if len(state.Reviews) == 1 {
+					state.Availability = state.Reviews[0].Resource
+				}
 			}
 			if _, err = s.Observe(ctx, token, true); err != nil {
 				return PackageState{}, err
@@ -278,7 +289,7 @@ func (s *Service) Upgrade(ctx context.Context, token, source string, in UpgradeI
 		defer close(j.done)
 		j.cancel = nil
 		scanCtx, stopScan := context.WithTimeout(context.Background(), 5*time.Second)
-		s.packageAvailability(scanCtx, r)
+		s.packageReviews(scanCtx, r)
 		stopScan()
 		audit, stop := context.WithTimeout(context.Background(), 2*time.Second)
 		defer stop()
@@ -308,35 +319,57 @@ func (s *Service) dependencyRefusal(feature string) string {
 }
 
 // 持有 packages.mu。重启或查询中断后，首次看到 Helper 终态必须排除安装期间的缓存。
-func (s *Service) packageAvailability(ctx context.Context, r packages.Result) string {
+func (s *Service) packageReviews(ctx context.Context, r packages.Result) []FeatureReview {
 	if r.Feature == "" || r.ID == "" || s.PackageScanner == nil {
-		return ""
+		return nil
 	}
 	switch r.Code {
 	case "success", "partial", "failed", "unknown":
 	default:
-		return ""
+		return nil
 	}
 	if s.packages.scannedID != r.ID {
 		s.PackageScanner.Invalidate()
 		defer s.scans.revision.Add(1)
 	}
 	snapshot, err := s.PackageScanner.Read(ctx, true, nil)
-	if err != nil || snapshot.Stale || snapshot.Mode != "native" {
-		return ""
+	if err != nil || snapshot.Stale || snapshot.Failed || snapshot.Mode != "native" {
+		return nil
 	}
-	if strings.Contains(r.Feature, ",") || r.Feature == "smart" {
-		s.packages.scannedID = r.ID
-		return ""
+
+	s.packages.scannedID = r.ID
+	states := map[string]string{}
+	for _, row := range snapshot.Software {
+		states[row.Name] = row.State
 	}
-	for _, row := range snapshot.Resources {
-		if row.Name == r.Feature {
-			s.packages.scannedID = r.ID
-			if row.Installed == nil {
-				return ""
-			}
-			return row.State
+	ready := snapshot.Helper != nil && *snapshot.Helper
+	for _, tool := range []string{"apt", "python3", "python3-minimal", "python3-apt", "dpkg", "sqv", "debian-archive-keyring"} {
+		ready = ready && states[tool] == "ok"
+	}
+	var reviews []FeatureReview
+	for _, feature := range strings.Split(r.Feature, ",") {
+		name := packages.DependencyPackage(feature)
+		review := FeatureReview{Feature: feature, Software: states[name]}
+		if review.Software == "" {
+			review.Software = "unknown"
 		}
+		absent := feature == "smart"
+		for _, row := range snapshot.Resources {
+			if row.Name == feature && row.Installed != nil {
+				review.Resource = row.State
+				absent = !*row.Installed && row.State == "missing" && row.Reason == "absent"
+			}
+		}
+		// 复扫和 Helper 的逐包证据必须一致，不能把未核实的目标直接带入新预览。
+		if ready && absent && review.Software == "missing" {
+			for _, actual := range r.Rows {
+				pkg, _, _ := strings.Cut(actual.Name, ":")
+				if pkg == name && actual.Status == "absent" && actual.Version == "" {
+					review.Eligible = s.dependencyRefusal(feature) == ""
+				}
+			}
+		}
+		reviews = append(reviews, review)
 	}
-	return ""
+	return reviews
 }

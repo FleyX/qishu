@@ -172,3 +172,6 @@ func boundedOutput(cmd *exec.Cmd) ([]byte, error) {
 	}
 	return out, cmd.Wait()
 }
+
+// DependencyPackage 供安装后复核复用授权时的映射。
+func DependencyPackage(feature string) string { return dependencyPackages[feature] }

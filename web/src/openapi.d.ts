@@ -4028,6 +4028,14 @@ export interface paths {
                                  * @enum {string}
                                  */
                                 installReason?: "check" | "present" | "source" | "apt" | "tools" | "helper" | "conflict";
+                                /** @description 最近安装逐功能复扫，缺省表示未取得有效快照 */
+                                reviews?: {
+                                    feature: string;
+                                    /** @enum {string} */
+                                    software: "ok" | "inactive" | "missing" | "broken" | "unknown";
+                                    resource?: string;
+                                    eligible: boolean;
+                                }[];
                                 /** @description 最近安装功能的复扫状态，缺省表示未知 */
                                 availability?: string;
                                 upgrade?: {
@@ -4158,6 +4166,14 @@ export interface paths {
                                  * @enum {string}
                                  */
                                 installReason?: "check" | "present" | "source" | "apt" | "tools" | "helper" | "conflict";
+                                /** @description 最近安装逐功能复扫，缺省表示未取得有效快照 */
+                                reviews?: {
+                                    feature: string;
+                                    /** @enum {string} */
+                                    software: "ok" | "inactive" | "missing" | "broken" | "unknown";
+                                    resource?: string;
+                                    eligible: boolean;
+                                }[];
                                 /** @description 最近安装功能的复扫状态，缺省表示未知 */
                                 availability?: string;
                                 upgrade?: {
@@ -4302,6 +4318,14 @@ export interface paths {
                                  * @enum {string}
                                  */
                                 installReason?: "check" | "present" | "source" | "apt" | "tools" | "helper" | "conflict";
+                                /** @description 最近安装逐功能复扫，缺省表示未取得有效快照 */
+                                reviews?: {
+                                    feature: string;
+                                    /** @enum {string} */
+                                    software: "ok" | "inactive" | "missing" | "broken" | "unknown";
+                                    resource?: string;
+                                    eligible: boolean;
+                                }[];
                                 /** @description 最近安装功能的复扫状态，缺省表示未知 */
                                 availability?: string;
                                 upgrade?: {

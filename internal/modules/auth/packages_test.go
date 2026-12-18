@@ -317,3 +317,64 @@ func TestBatchAuthorization(t *testing.T) {
 		t.Fatal(calls, scan.scans)
 	}
 }
+
+type reviewScan struct {
+	batchScan
+	snapshot environment.Snapshot
+}
+
+func (s *reviewScan) Read(context.Context, bool, *environment.Rescan) (environment.Snapshot, error) {
+	return s.snapshot, nil
+}
+
+func TestRecoveredBatchReview(t *testing.T) {
+	s, _ := fixture(t)
+	defer s.StopScans()
+	token := signedIn(t, s, "test")
+	scan := &reviewScan{snapshot: environment.Snapshot{Mode: "native", Helper: new(true), Software: []environment.Software{
+		{Name: "smartmontools", State: "missing"}, {Name: "zfsutils-linux", State: "broken"},
+	}, Resources: []environment.Resource{{Name: "zfs", State: "unavailable", Installed: new(true)}}}}
+	for _, tool := range []string{"apt", "python3", "python3-minimal", "python3-apt", "dpkg", "sqv", "debian-archive-keyring"} {
+		scan.snapshot.Software = append(scan.snapshot.Software, environment.Software{Name: tool, State: "ok"})
+	}
+	s.PackageScanner = scan
+	result := packages.Result{ID: "recovered", Feature: "smart,zfs", Code: "partial", Rows: []packages.Actual{
+		{Name: "smartmontools:amd64", Target: "1", Status: "absent"},
+		{Name: "zfsutils-linux:amd64", Target: "1", Version: "1", Status: "install ok installed"},
+	}}
+	s.PackageOperation = func(_ context.Context, f packages.Frame) packages.Result {
+		if f.Action != "status" {
+			t.Fatal(f.Action)
+		}
+		return result
+	}
+	read := func() []FeatureReview {
+		state, err := s.Packages(t.Context(), token, nil)
+		if err != nil || state.Availability != "" || state.Upgrade.ID != "recovered" {
+			t.Fatal(state, err)
+		}
+		return state.Reviews
+	}
+	scan.snapshot.Failed = true
+	if len(read()) != 0 {
+		t.Fatal("failed scan")
+	}
+	scan.snapshot.Failed = false
+	rows := read()
+	if len(rows) != 2 || !rows[0].Eligible || rows[1].Eligible || rows[1].Resource != "unavailable" || rows[1].Software != "broken" {
+		t.Fatal(rows)
+	}
+	result.Rows[0].Status = ""
+	if read()[0].Eligible {
+		t.Fatal("unknown package")
+	}
+	result.Rows[0].Status = "absent"
+	scan.snapshot.Software[2].State = "broken"
+	if read()[0].Eligible {
+		t.Fatal("broken apt")
+	}
+	scan.snapshot.Stale = true
+	if len(read()) != 0 || scan.scans != 2 {
+		t.Fatal(scan.scans)
+	}
+}
