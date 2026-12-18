@@ -1612,7 +1612,7 @@ paths:
                                   type: object
                                   required: [state, at]
                                   properties:
-                                    state: { type: string, enum: [good, bad, unknown] }
+                                    state: { type: string, enum: [good, bad, unknown, unsupported] }
                                     at: { type: integer }
                                     celsius: { type: integer }
                                     test:

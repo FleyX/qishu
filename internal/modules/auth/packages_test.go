@@ -204,6 +204,9 @@ func TestRecoveredInstallationRescan(t *testing.T) {
 		t.Helper()
 		result.Code = code
 		state, err := s.Packages(t.Context(), token, nil)
+		if _, published := s.Revisions(); published != uint64(count) {
+			t.Fatalf("environment revision %d, want %d", published, count)
+		}
 		if err != nil || state.Availability != want || scan.scans != count {
 			t.Fatal(state, err, scan.scans)
 		}

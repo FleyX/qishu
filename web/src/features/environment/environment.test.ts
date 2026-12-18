@@ -5,6 +5,25 @@ import { expect, it, vi } from "vitest";
 import { i18n } from "../../i18n";
 import Environment from "./Environment.vue";
 
+function adminQuery(): [typeof VueQueryPlugin, { queryClient: QueryClient }] {
+  const client = new QueryClient();
+  client.setQueryData(["session"], { role: "admin" });
+  return [VueQueryPlugin, { queryClient: client }];
+}
+const tools = [
+  "apt",
+  "python3",
+  "python3-minimal",
+  "python3-apt",
+  "dpkg",
+  "sqv",
+  "debian-archive-keyring",
+].map((name) => ({
+  name,
+  category: "optional",
+  features: ["packages"],
+  state: "ok",
+}));
 it("distinguishes stale, empty and denied scans", async () => {
   const data = {
     mode: "native",
@@ -41,7 +60,7 @@ it("distinguishes stale, empty and denied scans", async () => {
     );
   vi.stubGlobal("fetch", fetch);
   const page = mount(Environment, {
-    global: { stubs: { RouterLink: true }, plugins: [VueQueryPlugin, i18n] },
+    global: { stubs: { RouterLink: true }, plugins: [adminQuery(), i18n] },
   });
   try {
     expect(page.text()).toContain("正在加载");
@@ -87,12 +106,15 @@ it("offers previews only for supported, confirmed missing tools", async () => {
     helper: true,
     scannedAt: Date.now(),
     failed: false,
-    software: ["zfsutils-linux", "rclone"].map((name) => ({
-      name,
-      category: "optional",
-      features: ["pools"],
-      state: "missing",
-    })),
+    software: [
+      ...tools,
+      ...["zfsutils-linux", "rclone"].map((name) => ({
+        name,
+        category: "optional",
+        features: ["pools"],
+        state: "missing",
+      })),
+    ],
     stale: false,
     resources: [
       { ...missing, name: "timers" },
@@ -105,7 +127,7 @@ it("offers previews only for supported, confirmed missing tools", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ data }));
   const page = mount(Environment, {
     props: { diagnostics: true },
-    global: { plugins: [VueQueryPlugin, i18n] },
+    global: { plugins: [adminQuery(), i18n] },
   });
   try {
     await flushPromises();
@@ -165,7 +187,7 @@ it.each(["zh-CN", "en"] as const)(
     const page = mount(Environment, {
       attachTo: document.body,
       props: { diagnostics: true },
-      global: { plugins: [VueQueryPlugin, i18n] },
+      global: { plugins: [adminQuery(), i18n] },
     });
     try {
       await flushPromises();
@@ -335,12 +357,15 @@ it("selects eligible missing packages once across features", async () => {
     resources: [
       { name: "smb", installed: false, state: "missing", reason: "absent" },
     ],
-    software: ["samba", "smartmontools", "bsdutils"].map((name) => ({
-      name,
-      state: "missing",
-      category: "optional",
-      features: ["smart", "temperature"],
-    })),
+    software: [
+      ...tools,
+      ...["samba", "smartmontools", "bsdutils"].map((name) => ({
+        name,
+        state: "missing",
+        category: "optional",
+        features: ["smart", "temperature"],
+      })),
+    ],
   };
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
     if (path === "/api/csrf") return Response.json({ data: { csrf: "test" } });
@@ -352,7 +377,7 @@ it("selects eligible missing packages once across features", async () => {
   });
   const page = mount(Environment, {
     props: { diagnostics: true },
-    global: { plugins: [VueQueryPlugin, i18n] },
+    global: { plugins: [adminQuery(), i18n] },
   });
   try {
     await flushPromises();

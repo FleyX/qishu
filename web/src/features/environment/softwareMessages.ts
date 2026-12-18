@@ -1,6 +1,8 @@
 export const softwareMessages = {
   "zh-CN": {
     software: "软件依赖",
+    smartMissing:
+      "无法执行 SMART 检测。安装后不会自动检测，温度需有可用的检测记录。",
     resourcesTab: "可管理范围",
     failedScan: "复扫失败，以下为上次成功的快照。请联系面板管理员重扫。",
     base: "基础",
@@ -64,6 +66,8 @@ export const softwareMessages = {
   },
   en: {
     software: "Software dependencies",
+    smartMissing:
+      "SMART checks are unavailable. Installation does not run a check. Temperature requires a recorded reading.",
     resourcesTab: "Management scope",
     failedScan:
       "Rescan failed. Showing the last successful snapshot. Ask a panel administrator to rescan.",

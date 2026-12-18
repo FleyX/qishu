@@ -330,7 +330,7 @@ func (s *Service) packageReviews(ctx context.Context, r packages.Result) []Featu
 	}
 	if s.packages.scannedID != r.ID {
 		s.PackageScanner.Invalidate()
-		defer s.scans.revision.Add(1)
+		defer s.scans.published.Add(1)
 	}
 	snapshot, err := s.PackageScanner.Read(ctx, true, nil)
 	if err != nil || snapshot.Stale || snapshot.Failed || snapshot.Mode != "native" {

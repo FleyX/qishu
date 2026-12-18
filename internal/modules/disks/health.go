@@ -229,7 +229,7 @@ type smartHealth struct {
 
 func (v smartHealth) reading(status int) Result {
 	if v.Support.Available != nil && !*v.Support.Available {
-		return Result{Code: "unsupported"}
+		return Result{Code: "unsupported", Reading: &Reading{At: time.Now().UnixMilli(), State: "unsupported"}}
 	}
 	r := &Reading{At: time.Now().UnixMilli(), State: "unknown", Celsius: v.Temp.Current}
 	switch {

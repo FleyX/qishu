@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { useRouter } from "vue-router";
-import { useQuery, useQueryClient, useMutation } from "@tanstack/vue-query";
-import { computed, ref, watch } from "vue";
+import { useMutation } from "@tanstack/vue-query";
+import { ref, watch } from "vue";
+import { useDependencies } from "./dependencies";
 import SoftwareList from "./SoftwareList.vue";
 import { softwareMessages } from "./softwareMessages";
 import "element-plus/theme-chalk/el-tabs.css";
@@ -12,90 +12,24 @@ import { request } from "../../api";
 import type { paths } from "../../openapi";
 import { write, message } from "../auth/session";
 import ResultList from "../../components/ResultList.vue";
-defineProps<{ diagnostics?: boolean }>();
-type Snapshot =
-  paths["/api/environment"]["get"]["responses"][200]["content"]["application/json"]["data"];
+const props = defineProps<{ diagnostics?: boolean; disconnected?: boolean }>();
 const { t, locale } = useI18n();
 const { t: label } = useI18n({ messages: softwareMessages });
 const tab = ref("resources");
-const router = useRouter();
-const dependencies = {
-  zfs: "zfsutils-linux",
-  smb: "samba",
-  nfs: "nfs-kernel-server",
-  rclone: "rclone",
-  smart: "smartmontools",
-};
-const install = useMutation({
-  mutationFn: async (names: (keyof typeof dependencies)[]) => {
-    const body: paths["/api/packages"]["post"]["requestBody"]["content"]["application/json"] =
-      { action: "install", names };
-    await request("packages", await write(body));
-  },
-  onSuccess: () => router.push("/packages"),
-  retry: false,
-});
-const client = useQueryClient();
-const session = client.getQueryData<{ role: string; observation?: boolean }>([
-  "session",
-]);
-const queryKey = ["environment", session];
-const states = ["ok", "missing", "broken", "unknown", "inactive"];
-async function read(init: RequestInit) {
-  const v = await request<Snapshot>("environment", init);
-  if (
-    !["mock", "native"].includes(v.mode) ||
-    typeof v.system !== "string" ||
-    v.privilege !== "ordinary" ||
-    typeof v.stale !== "boolean" ||
-    !Number.isSafeInteger(v.scannedAt) ||
-    (v.helper !== undefined && typeof v.helper !== "boolean") ||
-    typeof v.failed !== "boolean" ||
-    !Array.isArray(v.software) ||
-    v.software.some(
-      (row) =>
-        !row.name ||
-        !["base", "optional"].includes(row.category) ||
-        !states.includes(row.state) ||
-        !Array.isArray(row.features) ||
-        row.features.some((f) => typeof f !== "string") ||
-        (row.checks !== undefined &&
-          (!Array.isArray(row.checks) ||
-            row.checks.some((c) => !states.includes(c.state) || !c.name))),
-    ) ||
-    !Array.isArray(v.resources) ||
-    v.resources.some(
-      (r) =>
-        !["zfs", "smb", "nfs", "rclone", "timers"].includes(r.name) ||
-        ![
-          "manageable",
-          "partial",
-          "readonly",
-          "unavailable",
-          "missing",
-        ].includes(r.state) ||
-        ![
-          "observed",
-          "incomplete",
-          "unreadable",
-          "absent",
-          "simulated",
-        ].includes(r.reason) ||
-        (r.count !== undefined &&
-          (!Number.isSafeInteger(r.count) || r.count < 0)) ||
-        (r.dependency !== undefined && typeof r.dependency !== "string") ||
-        (r.installed !== undefined && typeof r.installed !== "boolean"),
-    )
-  )
-    throw new Error();
-  return v;
-}
-const { data, error, isPending, refetch, isFetching } = useQuery({
-  queryKey,
-  gcTime: 0,
-  retry: false,
-  queryFn: ({ signal }) => read({ signal }),
-});
+const {
+  data,
+  error,
+  isPending,
+  refetch,
+  isFetching,
+  install,
+  expired,
+  canScan,
+  toolsMissing,
+  eligible,
+  preview,
+  dependencies,
+} = useDependencies(props);
 const {
   mutate,
   data: submitted,
@@ -111,82 +45,7 @@ const {
     return v.id;
   },
 });
-const expired = ref(true);
-watch(
-  data,
-  (snapshot, _, cleanup) => {
-    expired.value = !snapshot || snapshot.stale || snapshot.failed;
-    if (!snapshot || expired.value) return;
-    const remaining = snapshot.scannedAt + 300000 - Date.now();
-    if (remaining <= 0) {
-      expired.value = true;
-      return;
-    }
-    const timer = setTimeout(
-      () => {
-        expired.value = true;
-      },
-      Math.min(remaining, 300000),
-    );
-    cleanup(() => clearTimeout(timer));
-  },
-  { immediate: true },
-);
-const canScan = computed(
-  () =>
-    !session?.observation &&
-    session?.role !== "reader" &&
-    data.value?.helper !== undefined &&
-    !error.value,
-);
 const chosen = ref<(keyof typeof dependencies)[]>([]);
-const toolsMissing = computed(() =>
-  data.value?.software.some(
-    (row) =>
-      [
-        "apt",
-        "python3",
-        "python3-minimal",
-        "python3-apt",
-        "dpkg",
-        "sqv",
-        "debian-archive-keyring",
-      ].includes(row.name) && row.state !== "ok",
-  ),
-);
-const eligible = computed(() => {
-  const snapshot = data.value;
-  const result = new Map<string, keyof typeof dependencies>();
-  if (
-    !canScan.value ||
-    toolsMissing.value ||
-    !snapshot?.helper ||
-    snapshot.mode !== "native" ||
-    snapshot.stale ||
-    snapshot.failed ||
-    expired.value
-  )
-    return result;
-  if (
-    snapshot.software.some(
-      (row) => row.name === dependencies.smart && row.state === "missing",
-    )
-  )
-    result.set(dependencies.smart, "smart");
-  for (const row of snapshot.resources) {
-    if (
-      row.name === "timers" ||
-      row.installed !== false ||
-      row.state !== "missing" ||
-      row.reason !== "absent"
-    )
-      continue;
-    const name = dependencies[row.name];
-    if (snapshot.software.some((s) => s.name === name && s.state === "missing"))
-      result.set(name, row.name);
-  }
-  return result;
-});
 watch(eligible, () => {
   chosen.value = [];
 });
@@ -202,10 +61,6 @@ function select(name: string, checked: boolean) {
     chosen.value = checked
       ? [...chosen.value, feature]
       : chosen.value.filter((key) => key !== feature);
-}
-function preview(name: string) {
-  const feature = eligible.value.get(name);
-  if (feature) install.mutate([feature]);
 }
 </script>
 <template>

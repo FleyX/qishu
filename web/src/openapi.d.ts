@@ -2437,7 +2437,7 @@ export interface paths {
                                         power: "active" | "suspended" | "unknown" | "failed" | "standby";
                                         last?: {
                                             /** @enum {string} */
-                                            state: "good" | "bad" | "unknown";
+                                            state: "good" | "bad" | "unknown" | "unsupported";
                                             at: number;
                                             celsius?: number;
                                             test?: {
@@ -3731,7 +3731,7 @@ export interface paths {
                                         power: "active" | "suspended" | "unknown" | "failed" | "standby";
                                         last?: {
                                             /** @enum {string} */
-                                            state: "good" | "bad" | "unknown";
+                                            state: "good" | "bad" | "unknown" | "unsupported";
                                             at: number;
                                             celsius?: number;
                                             test?: {
@@ -6241,7 +6241,7 @@ export interface paths {
                                     power: "active" | "suspended" | "unknown" | "failed" | "standby";
                                     last?: {
                                         /** @enum {string} */
-                                        state: "good" | "bad" | "unknown";
+                                        state: "good" | "bad" | "unknown" | "unsupported";
                                         at: number;
                                         celsius?: number;
                                         test?: {

@@ -75,7 +75,7 @@ func TestSMART(t *testing.T) {
 	}{
 		{`{"smart_status":{"passed":true},"temperature":{"current":0}}`, 0, "ok", "good"},
 		{`{"smart_status":{"passed":false}}`, 8, "ok", "bad"},
-		{`{"smart_support":{"available":false}}`, 4, "unsupported", ""},
+		{`{"smart_support":{"available":false}}`, 4, "unsupported", "unsupported"},
 		{`{"smart_status":{"passed":true}}`, 2, "failed", ""},
 		{`{}`, 0, "failed", ""}, {"invalid", 0, "failed", ""},
 	} {

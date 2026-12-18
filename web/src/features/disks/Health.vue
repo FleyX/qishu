@@ -3,7 +3,7 @@ import { useI18n } from "vue-i18n";
 import type { paths } from "../../openapi";
 type Disk =
   paths["/api/disks"]["get"]["responses"][200]["content"]["application/json"]["data"]["items"][number];
-defineProps<{ health: NonNullable<Disk["health"]> }>();
+defineProps<{ noRecord?: boolean; health: NonNullable<Disk["health"]> }>();
 const { t, locale } = useI18n();
 </script>
 <template>
@@ -13,7 +13,9 @@ const { t, locale } = useI18n();
       · {{ t("lastPowerSample") }}
       {{ new Date(health.powerAt).toLocaleString(locale) }}</template
     >
-    · SMART {{ t("smart_" + (health.last?.state ?? "unknown")) }} ·
+    · SMART
+    {{ t("smart_" + (health.last?.state ?? (noRecord ? "none" : "unknown"))) }}
+    ·
     {{
       health.last?.celsius === undefined
         ? t("unknown")

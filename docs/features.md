@@ -22,7 +22,7 @@
 - [x] CORE-006 P0 SSE 多主题订阅、重连和快照恢复
 - [x] CORE-007 P0 内部 OpenAPI 契约与前端类型生成
 - [x] CORE-008 P0 隔离模拟与原生数据源，覆盖空、降级、失效及大规模资源（见[容器测试](development.md#docker-隔离测试)）
-- [x] CORE-009 P0 启动只读扫描、可管理范围与 doctor 诊断（见[环境扫描](development.md#环境扫描)）。软件依赖扩展已通过合成检查，待隔离 Debian 13 原生联验
+- [x] CORE-009 P0 启动只读扫描、可管理范围与 doctor 诊断（见[环境扫描](development.md#环境扫描)）。软件依赖扩展及[首页提醒](ui-overview.md#core-009-基础依赖提醒)、[业务页面联动](ui-system.md#core-009core-010-业务页面联动)已通过合成检查，待隔离 Debian 13 原生联验
 - [x] CORE-010 P1 [单项和批量缺失依赖安装预览、确认与功能复扫](package-preview.md#缺失依赖安装)（[隔离虚拟机受控源双服务联验](package-preview.md#安装恢复联验)通过，使用合成包）
 - [x] CORE-011 P0 编辑冲突、配置差异、受限版本历史与恢复校验（见[策略编辑与恢复](development.md#面板设置与恢复)）
 - [x] CORE-014 P1 [隔离来宾只读观察模式](deployment.md#只读观察模式)（[生产手动入口](deployment.md#手动部署生产实例)已核验旧只读实例切换管理模式及双服务健康检查，未做生产业务验收，[双服务限制、页面与恢复联验](vm-regression.md#第二轮深度验收)）
@@ -66,7 +66,7 @@
 ## Phase 4 · 存储
 
 - [ ] DISK-001 P0 [物理磁盘、稳定标识、分区和挂载关系](backend.md#disk-001-物理磁盘清单)（[已验虚拟盘重启与身份缺失保护](vm-acceptance-disks.md)，待物理盘核对）
-- [ ] DISK-002 P0 [SMART 健康、温度及单次唤醒检测](backend.md#disk-002-与-mon-004-磁盘健康)，含按需长短测与设备报告（[与 MON-004 联验](vm-acceptance-disks.md)，待硬件唤醒、报告及自检）
+- [ ] DISK-002 P0 [SMART 健康、温度及单次唤醒检测](backend.md#disk-002-与-mon-004-磁盘健康)，含[检测记录状态](ui-disks.md#disk-002-软件依赖与检测记录)、按需长短测与设备报告（[与 MON-004 联验](vm-acceptance-disks.md)，待硬件唤醒、报告及自检）
 - [x] DISK-003 P1 [EXT4、XFS 查看及基础挂载管理](backend.md#disk-003-文件系统挂载)（[已验 Web 挂卸、拒绝及重启生效与撤销](vm-acceptance-disks.md)，[最终角色与恢复复核](vm-acceptance-final.md)）
 - [ ] ZFS-001 P0 [池容量、健康、错误及 VDEV 拓扑](backend.md#zfs-001-已导入池)（[联合验收](vm-zfs-validation.md) 已验单盘池容量与拓扑，真实错误待验）
 - [ ] ZFS-002 P0 [数据集树、属性来源与继承](backend.md#zfs-002-数据集树)（[联合验收](vm-zfs-validation.md) 已验属性来源、继承及保守跳过，物理休眠待验）

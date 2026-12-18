@@ -183,7 +183,7 @@ Debian 13.8 KVM 使用已有 OpenZFS 2.4.5 内核模块，在来宾临时目录�
 
 ## DISK-002 与 MON-004 磁盘健康
 
-清单与概览传感器的 health 共用电源及历史读数格式。powerAt 与 last.at 均为 Unix 毫秒，分别对应运行时电源采样和上次成功读取 SMART 的时间。active、suspended 只描述运行时电源，不能证明盘片是否旋转。缺少来源为 unknown，采集错误或实例变化为 failed。standby 仅供确证的休眠状态使用，当前无可安全证明盘片停转的来源。保留概览的查看与空闲周期。清单按请求读取内核缓存，不启动额外后台探测。历史读数仅存在 Web 内存，按名称和 diskseq 隔离。名称或实例变化、服务重启后不推测旧值。缺少温度不按零显示，历史读数不进入实时温度告警。
+清单与概览传感器的 health 共用电源及历史读数格式。powerAt 与 last.at 均为 Unix 毫秒，分别对应运行时电源采样和上次取得 SMART 检测证据的时间。仅设备报告 smart_support.available=false 时记录 last.state=unsupported，自检能力缺失或无法识别设备类型不推断为健康检测不支持。active、suspended 只描述运行时电源，不能证明盘片是否旋转。缺少来源为 unknown，采集错误或实例变化为 failed。standby 仅供确证的休眠状态使用，当前无可安全证明盘片停转的来源。保留概览的查看与空闲周期。清单按请求读取内核缓存，不启动额外后台探测。历史读数仅存在 Web 内存，按名称和 diskseq 隔离。名称或实例变化、服务重启后不推测旧值。缺少温度不按零显示，历史读数不进入实时温度告警。
 
 管理员向 `POST /api/disks/check` 提交 name、fingerprint 预览。ready 返回一分钟有效的单次 ticket。确认时提交原目标、ticket 和 confirmed=true，取消不发送执行请求。changed 表示授权、目标或依赖已变化，刷新清单并重新预览。missing 表示缺少 smartctl，unsupported 表示设备不支持，unavailable 表示特权能力不可用，failed 表示读取失败。ok 只表示读取完成，重新查询清单核对 good、bad 或 unknown 和时间。断线或 unknown 时核对该盘、历史读数时间与审计，不自动重放。
 
@@ -787,6 +787,8 @@ GET /api/packages 的 request.action 为 upgrade 时，status 表示本次提交
 ## CORE-010 依赖安装
 
 POST /api/packages 的 install 动作接受 names 中一个或多个功能标识 zfs、smb、nfs、rclone、smart。按标识排序去重，任一非白名单值均拒绝整批。cancel 动作的 names 只传一个预览编号，仅创建预览的会话能取消尚未提交的安装确认。GET /api/packages 查询共享进度，POST /api/packages/upgrade 沿用完整目标、当前密码及确认编号。安装预览失败时 installReason 限定为 check（检查失败或权限不足）、present（工具或包已存在）、source（无候选或无法核实来源）、apt（索引或求解失败）、tools（安装工具不全）、helper（特权操作不可用）、conflict（无法保留完整选择，可核实时 installConflict 给出直接冲突的两个包名），不传递原始输出。受理安装后 request.action 为 upgrade，request.names 保留本批功能，id 沿用预览编号。upgrade.id 是 Helper 操作编号，upgrade.feature 沿用单项标识，多项以逗号连接，availability 保留单项资源复扫状态。reviews 按本批功能分别返回 feature、软件检查 software、可核实的资源范围 resource 和剩余项预览资格 eligible。缺少 reviews 表示没有有效复扫结果。eligible 要求 Helper 记录明确 absent、有效原生快照和工具检查均确认缺失、安装工具正常且 Helper 可用。候选来源和求解仍须重新预览验证。详见[固定映射和验收](package-preview.md#缺失依赖安装)。
+
+安装终态首次复核（含重连恢复）清除旧快照，复扫结束后递增 environment 事件版本。失败也通知订阅者重新读取，只有有效快照才记录已复核编号。事件不携带安装详情，按当前会话权限补取。
 
 ## UX-002 仪表盘布局
 

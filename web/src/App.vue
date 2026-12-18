@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DependencyNotice from "./features/environment/DependencyNotice.vue";
+import { pageFeatures } from "./features/environment/impact";
 import { defineAsyncComponent } from "vue";
 import { trackingInstallation } from "./features/packages/installation";
 import InstallProgress from "./features/packages/InstallProgress.vue";
@@ -323,6 +325,12 @@ watchEffect(() => {
           <p v-if="notice && user && path !== '/password'" role="alert">
             {{ t(notice) }}
           </p>
+          <DependencyNotice
+            v-if="user && !denied && path && pageFeatures[path]"
+            :key="JSON.stringify([user.username, user.role, observation, path])"
+            :path="path"
+            :disconnected="disconnected"
+          />
           <AuthForm
             v-if="!user"
             key="login"
@@ -389,7 +397,10 @@ watchEffect(() => {
           <p v-else-if="route.name === 'packages' && disconnected" role="alert">
             {{ t("unavailable") }}
           </p>
-          <RouterView v-else-if="path === '/'" v-slot="{ Component }">
+          <RouterView
+            v-else-if="path === '/' || path === '/diagnostics'"
+            v-slot="{ Component }"
+          >
             <component :is="Component" :disconnected="disconnected" />
           </RouterView>
           <RouterView v-else />

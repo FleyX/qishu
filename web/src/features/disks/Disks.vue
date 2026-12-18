@@ -3,6 +3,7 @@ import ExpandPool from "./ExpandPool.vue";
 import CreatePool from "./CreatePool.vue";
 import Initialize from "./Initialize.vue";
 import Check from "./Check.vue";
+import { useSnapshot } from "../environment/dependencies";
 import Health from "./Health.vue";
 import Mounts from "./Mounts.vue";
 import { computed, ref, watch } from "vue";
@@ -190,6 +191,24 @@ const canInit = computed(
       (n) => n.kind !== "logical" && n.mounts?.length === 0,
     ),
 );
+const snapshot = useSnapshot(true);
+const smartTool = computed(() =>
+  snapshot.error.value || snapshot.expired.value
+    ? undefined
+    : snapshot.data.value?.software.find((row) => row.name === "smartmontools")
+        ?.state,
+);
+function smartState(item: Disk) {
+  return (
+    item.health?.last?.state ??
+    (smartTool.value === "ok" &&
+    item.state === "online" &&
+    item.health &&
+    item.health.power !== "failed"
+      ? "none"
+      : "unknown")
+  );
+}
 const hot = (item: Disk) => (item.health?.last?.celsius ?? -Infinity) >= 50;
 const state = (value: string) =>
   t(value === "unknown" ? "unknown" : "disk_" + value);
@@ -210,12 +229,11 @@ const filters = computed(() => [
   {
     key: "smart",
     label: "SMART",
-    options: ["good", "bad", "unknown"].map((value) => ({
+    options: ["good", "bad", "unsupported", "none", "unknown"].map((value) => ({
       value,
       label: t("smart_" + value),
     })),
-    matches: (item: Disk, value: string) =>
-      (item.health?.last?.state ?? "unknown") === value,
+    matches: (item: Disk, value: string) => smartState(item) === value,
   },
 ]);
 const sorts = computed(() =>
@@ -350,7 +368,7 @@ function capacity(n?: number) {
                   good: item.health?.last?.state === 'good',
                 }"
               >
-                {{ t("smart_" + (item.health?.last?.state ?? "unknown")) }}
+                {{ t("smart_" + smartState(item)) }}
               </td>
               <td>
                 {{
@@ -388,7 +406,12 @@ function capacity(n?: number) {
                 : t("unknown"))
             }}</code>
           </p>
-          <p v-if="disk.health"><Health :health="disk.health" /></p>
+          <p v-if="disk.health">
+            <Health
+              :health="disk.health"
+              :no-record="smartState(disk) === 'none'"
+            />
+          </p>
           <p v-else>SMART · {{ t("unknown") }} · {{ t("power_unknown") }}</p>
           <p class="note">{{ label("hint") }}</p>
           <h3>{{ label("relation") }}</h3>
@@ -421,7 +444,14 @@ function capacity(n?: number) {
           </table>
 
           <p v-else>{{ t("unknown") }}</p>
-          <template v-if="canCheck && disk.fingerprint">
+          <template
+            v-if="
+              canCheck &&
+              disk.fingerprint &&
+              smartTool !== 'missing' &&
+              smartTool !== 'broken'
+            "
+          >
             <h3>{{ label("check") }}</h3>
             <Check
               ref="check"

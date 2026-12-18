@@ -1,0 +1,47 @@
+// 只列页面消费的功能，包与功能的多对多关系以环境快照为准。
+export const pageFeatures: Record<string, string[]> = {
+  "/": ["panel"],
+  "/tasks": ["timers", "calendar", "logs"],
+  "/journal": ["logs"],
+  "/services": ["services"],
+  "/power": ["power"],
+  "/network": ["network", "ports"],
+  "/settings": ["panel", "backup", "backupNotify"],
+  "/notifications": ["alerts", "services"],
+  "/packages": ["packages"],
+  "/diagnostics": ["diagnostics", "packages"],
+  "/linux/users": ["accounts", "sambaUsers"],
+  "/linux/groups": ["accounts"],
+  "/files": ["files", "permissions"],
+  "/shares": ["smb", "nfs", "shadow", "sambaUsers", "permissions"],
+  "/disks": [
+    "smart",
+    "temperature",
+    "mounts",
+    "initialize",
+    "pools",
+    "replace",
+  ],
+  "/zfs/pools": ["pools", "replace", "scrub"],
+  "/zfs/datasets": ["datasets", "volumes", "encryption", "permissions"],
+  "/zfs/snapshots": ["snapshots"],
+  "/zfs/schedules": ["snapshots", "timers", "calendar"],
+  "/replication": ["replication", "ssh", "drills"],
+  "/cloud": ["cloud"],
+  "/protection": ["snapshots", "replication", "drills", "cloud"],
+};
+
+// 复扫后只刷新已挂载的清单，不重放编辑、检测、授权或安装请求。
+export const pageInventories: Record<string, string[]> = {
+  "/tasks": ["tasks"],
+  "/linux/users": ["identities"],
+  "/linux/groups": ["identities"],
+  "/shares": ["shareSetup"],
+  "/zfs/pools": ["zfs/pools", "zfs/monitor"],
+  "/zfs/datasets": ["zfs/datasets"],
+  "/zfs/snapshots": ["zfs/snapshots"],
+  "/zfs/schedules": ["snapshotSchedules"],
+  "/cloud": ["remotes", "protection"],
+  "/replication": ["protection"],
+  "/protection": ["protection"],
+};
