@@ -7,12 +7,13 @@ defineProps<{
   error: unknown;
   empty: boolean;
   refreshing?: boolean;
+  hideRefresh?: boolean;
 }>();
 defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 </script>
 <template>
-  <div class="actions">
+  <div v-if="!hideRefresh" class="actions">
     <slot name="actions" />
     <ElButton :disabled="refreshing" @click="$emit('refresh')">{{
       t("refresh")

@@ -60,7 +60,7 @@ export const navigation = [
   entry("systemGroup", "journal", "/journal", Document, true),
   entry("systemGroup", "power", "/power", SwitchButton, true),
   entry("systemGroup", "packages", "/packages", Download, true),
-  entry("systemGroup", "diagnostics", "/diagnostics", Monitor, true),
+  entry("systemGroup", "diagnostics", "/diagnostics", Monitor),
   entry("panelGroup", "accounts", "/accounts", UserFilled, true),
   entry("panelGroup", "audit", "/audit", Tickets, true),
   entry("dock", "notifications", "/notifications", Bell),

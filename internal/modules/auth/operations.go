@@ -216,6 +216,11 @@ func (s *Service) runScan(ctx context.Context, token, id string, scan Scan) {
 				return err
 			}
 			result := "published"
+			for _, row := range v.Software {
+				if row.State == "broken" || row.State == "unknown" {
+					result = "degraded"
+				}
+			}
 			for _, r := range v.Resources {
 				if (r.Name != "rclone" && r.Count == nil) || r.State == "unavailable" || v.Helper != nil && !*v.Helper {
 					result = "degraded"
@@ -245,8 +250,8 @@ func (s *Service) runScan(ctx context.Context, token, id string, scan Scan) {
 		if err = s.transition(finish, q, id, previous, status, result, 0); err != nil {
 			slog.Error("scan state unavailable", "id", id)
 		}
-	} else {
-		st.published.Add(1)
 	}
+	// 复扫失败也要通知订阅者重新读取旧快照的失效标记。
+	st.published.Add(1)
 	st.revision.Add(1)
 }

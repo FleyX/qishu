@@ -163,6 +163,9 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 	scanner := environment.New(c.Mode)
 	if service != nil {
 		service.PackageScanner = scanner
+		if _, err := scanner.Read(ctx, true, nil); err != nil {
+			slog.Warn("initial environment scan failed")
+		}
 	}
 	handler := httpapi.New(web.Assets(), service, scanner, live, tasks.New(c.Mode), disks.New(c.Mode), pools, zfs.NewDatasets(c.Mode, pools), zfs.NewMonitor(c.Mode, pools, helper.PoolEvents), network.New(c.Mode, helper.Listeners))
 	failed := make(chan error, 1)

@@ -4406,7 +4406,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 首次读取采集，之后返回快照。仅管理员可见 helper 和依赖状态 */
+                /** @description 启动扫描后复用快照。仅管理员可见 helper、路径、版本及检查详情 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -4423,6 +4423,23 @@ export interface paths {
                                 /** Format: int64 */
                                 scannedAt: number;
                                 stale: boolean;
+                                failed: boolean;
+                                software: {
+                                    name: string;
+                                    /** @enum {string} */
+                                    category: "base" | "optional";
+                                    features: string[];
+                                    /** @enum {string} */
+                                    state: "ok" | "missing" | "broken" | "unknown" | "inactive";
+                                    version?: string;
+                                    checks?: {
+                                        /** @enum {string} */
+                                        kind: "package" | "command" | "module" | "kernel" | "service";
+                                        name: string;
+                                        /** @enum {string} */
+                                        state: "ok" | "missing" | "broken" | "unknown" | "inactive";
+                                    }[];
+                                }[];
                                 resources: {
                                     /** @enum {string} */
                                     name: "zfs" | "smb" | "nfs" | "timers" | "rclone";

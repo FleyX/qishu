@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -63,7 +64,25 @@ func tool(root, path string) (*os.File, error) {
 }
 
 func (s *Scanner) Missing(feature string) (bool, error) {
-	if s.mode != "native" {
+	if s.mode != "native" || !s.mu.TryLock() {
+		return false, os.ErrInvalid
+	}
+	defer s.mu.Unlock()
+	// 预览和确认均要求最近成功的包证据，再复核实际命令路径。
+	if s.last.Failed || time.Since(time.UnixMilli(s.last.ScannedAt)) >= 5*time.Minute {
+		return false, os.ErrInvalid
+	}
+	name := map[string]string{"smb": "samba", "nfs": "nfs-kernel-server", "zfs": "zfsutils-linux", "rclone": "rclone"}[feature]
+	state := ""
+	for _, row := range s.last.Software {
+		if row.Name == name {
+			state = row.State
+		}
+	}
+	if state == "ok" || state == "inactive" {
+		return false, nil
+	}
+	if state != "missing" {
 		return false, os.ErrInvalid
 	}
 	for _, p := range probes {

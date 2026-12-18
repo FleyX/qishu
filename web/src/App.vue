@@ -41,6 +41,7 @@ const Overview = defineAsyncComponent(
   () => import("./features/monitor/Overview.vue"),
 );
 const observationPages = new Set([
+  "/diagnostics",
   "/",
   "/disks",
   "/zfs/pools",

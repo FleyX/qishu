@@ -161,7 +161,7 @@ it("checks access before rendering a refreshed password page and submits keyboar
   }
 });
 
-it.each(["diagnostics", "packages", "zfs/schedules", "operations"])(
+it.each(["packages", "zfs/schedules", "operations"])(
   "denies a reader opening %s before loading details",
   async (name) => {
     i18n.global.locale.value = "zh-CN";

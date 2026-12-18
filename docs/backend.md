@@ -16,7 +16,7 @@
 - 两种角色可 GET /api/monitor/history?from=起点&to=终点。Unix 毫秒闭区间，起点非负，跨度大于零且最多 365 天。查询前后复核会话，不延长空闲期限。data 是按时间升序的已提交 points，每项增加 step（毫秒粒度）。空区间返回空数组，参数错误返回 400，历史不可用返回 503。
 - sensors 中 state 为 ok、sleeping、unknown 或 failed。sleeping 仅指运行时电源挂起，盘片状态和磁盘温度均未知。at 为温度或挂起状态采样时间（Unix 毫秒），celsius 为摄氏度，alarm 标注达到驱动临界值。空数组表示无可用来源。
 - points 中 network、disks 的 total 与 devices[].rates 均为 B/s 数对，分别按接收、发送和读取、写入排列。capacity 为字节。partial 标记不完整，failed 表示设备计数或身份读取失败，缺失速率不按零计。
-- GET /api/environment 返回[环境快照](development.md#环境扫描)，scannedAt 为 Unix 毫秒，缺少 count 表示未知。POST 同路径由管理员提交，202 返回 data.id，并发重扫返回 409 scan_busy。发布前复核会话，完成记录与成功审计同事务写入。
+- GET /api/environment 返回[环境快照](development.md#环境扫描)，scannedAt 为 Unix 毫秒，缺少 count 表示未知。resources 保留五项资源摘要，software 按包返回 name、category、features 和 state。只有面板管理员可见 version 和 checks，各检查按 package、command、module、kernel、service 区分。failed 表示最近复扫失败并沿用旧结果，同时置 stale。POST 同路径由管理员提交，202 返回 data.id，并发重扫返回 409 scan_busy。发布前复核会话，完成记录与成功审计同事务写入。
 - 管理员 GET /api/operations 按提交逆序查询最近 50 条扫描，before 传上一页末条 ID。POST /api/operations/{id}/cancel 请求停止，200 表示接受，404 表示记录不存在，409 cannot_cancel 表示已在取消或不再运行。见[后台操作](development.md#后台操作)。
 - GET /api/events?topic=environment&topic=operations 建立 SSE，连接和版本变化时 data 仅为主题名。重连重新鉴权并按主题补取 REST 快照，离开页面后再进入时重新查询。只读用户仅允许 environment，混入未授权主题整体拒绝。每连接只保留两个版本号，按秒合并变化，15 秒心跳，单次写入限 3 秒。代理需关闭事件流缓冲。
 - 每项操作传播 context，设置超时并关闭资源。HTTP 断开与取消独立长任务分别处理。结构化 slog 记录操作 ID、目标和结果，遵守脱敏规则。

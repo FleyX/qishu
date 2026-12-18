@@ -603,7 +603,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("network/listeners", "", 403, "forbidden")
 	call("monitor", `{"previous":{"retentionDays":30,"historyDisabled":true,"activeSeconds":10,"idleSeconds":120},"policy":{"retentionDays":365,"historyDisabled":false,"activeSeconds":5,"idleSeconds":60}}`, 403, "forbidden")
 	call("monitor", "", 200, `"activeSeconds":10`)
-	for _, key := range []string{"helper", "dependency", "installed"} {
+	call("environment", "", 200, "smartmontools")
+	for _, key := range []string{"helper", "dependency", "installed", "checks", "version", "/usr/"} {
 		if strings.Contains(call("environment", "", 200, "resources"), key) {
 			t.Fatal(key)
 		}
@@ -1057,7 +1058,7 @@ func TestObservationGate(t *testing.T) {
 		method, path string
 		status       int
 	}{
-		{"GET", "disks", 204}, {"POST", "session", 204}, {"DELETE", "session", 204},
+		{"GET", "environment", 204}, {"POST", "environment", 403}, {"POST", "packages", 403}, {"GET", "disks", 204}, {"POST", "session", 204}, {"DELETE", "session", 204},
 		{"POST", "power", 403}, {"POST", "zfs/create", 403}, {"POST", "settings", 403},
 		{"POST", "operations/id/cancel", 403}, {"POST", "transfer", 403}, {"PUT", "future", 403},
 	} {

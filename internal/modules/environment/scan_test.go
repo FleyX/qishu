@@ -54,7 +54,7 @@ func TestSnapshot(t *testing.T) {
 	s := New("mock")
 	ctx := t.Context()
 	first, err := s.Read(ctx, false, nil)
-	if err != nil || first.Helper != nil || first.Stale {
+	if err != nil || first.Helper != nil || first.Stale || len(first.Software) == 0 || first.Software[0].Checks != nil {
 		t.Fatal(first, err)
 	}
 	s.last.ScannedAt = time.Now().Add(-time.Hour).UnixMilli()
@@ -62,11 +62,11 @@ func TestSnapshot(t *testing.T) {
 		t.Fatal("audit")
 	}
 	old, err := s.Read(ctx, true, nil)
-	if err != nil || !old.Stale || old.Helper == nil || old.Resources[0].Dependency == "" {
+	if err != nil || !old.Failed || !old.Stale || len(old.Software[0].Checks) == 0 || old.Helper == nil || old.Resources[0].Dependency == "" {
 		t.Fatal(old, err)
 	}
 	fresh, err := s.Read(ctx, true, &Rescan{func() error { return nil }, func(Snapshot) error { return nil }})
-	if err != nil || fresh.Stale || fresh.ScannedAt <= old.ScannedAt {
+	if err != nil || fresh.Failed || fresh.Stale || fresh.ScannedAt <= old.ScannedAt {
 		t.Fatal(fresh, err)
 	}
 }

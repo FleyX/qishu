@@ -46,7 +46,9 @@ it("shows live metrics and only the current user's favorites", async () => {
           system: "linux",
           privilege: "ordinary",
           stale: false,
-          scannedAt: 1,
+          scannedAt: Date.now(),
+          failed: false,
+          software: [],
           resources: [],
         },
       });

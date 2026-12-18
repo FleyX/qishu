@@ -123,7 +123,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags embedded -o bin/qishu-arm64
 
 CORE-008、CORE-009。以 Web 普通账户沿用启动环境运行 `./bin/qishu doctor`，逐项查看依赖路径、受影响能力和可读计数。默认 mock 仅演示，native 仅在隔离测试机验证。命令独立采集，不打开数据库。退出成功表示诊断完成，仍需核对各项状态。
 
-登录后概览首次读取生成进程内快照。刷新只读取快照，按读取时刻判断是否已满五分钟。管理员打开 /diagnostics 重新扫描，在 /audit 核对结果。成功表示已发布快照，允许单项失败。扫描中并发读取可能返回 503，稍后刷新。Helper 状态为采样时的端点诊断，停启后重扫复核，不影响普通账户读取。只读用户看不到端点、工具路径和安装检查详情，不能重扫。
+Web 启动时生成进程内快照，首次采集失败或软件变更作废缓存后，可在下次读取时重新采集。概览和环境诊断共用快照。刷新只读取快照，按读取时刻判断是否已满五分钟。管理员打开 /diagnostics 重新扫描，在 /audit 核对结果。成功表示已发布快照，允许单项失败。扫描中并发读取可能返回 503，稍后刷新。Helper 状态为采样时的端点诊断，停启后重扫复核，不影响普通账户读取。只读用户看不到端点、工具路径和安装检查详情，不能重扫。
 
 | 摘要 | 原生范围 | 固定工具 |
 |---|---|---|
@@ -133,9 +133,19 @@ CORE-008、CORE-009。以 Web 普通账户沿用启动环境运行 `./bin/qishu 
 | systemd | /etc/systemd/system 直属普通 .timer 文件 | /usr/bin/systemctl |
 | Rclone | 仅检查工具，不统计或读取远端配置 | /usr/bin/rclone |
 
-仅检查工具文件及执行位，不执行程序。未安装表示固定位置缺失，仍可展示已读计数。可读项最多只读，可管理和部分可管理仅在模拟环境演示。无法确认时显示未知，不以零填补。主文件最多读取 8 MiB，不展开引用、解析续行或核验生效状态。统计不包含额外配置目录、发行版定时器和运行时任务。固定路径拒绝符号链接及跨挂载读取，不访问设备、池内容或共享目标，不安装、导入、接管或更改系统资源。配置和系统目录应位于常在线系统盘。
+以上五项只检查固定工具文件及执行位，工具缺失仍可展示已读计数。可读项最多只读，可管理和部分可管理仅在模拟环境演示。无法确认时显示未知，不以零填补。主文件最多读取 8 MiB，不展开引用、解析续行或核验生效状态。统计不包含额外配置目录、发行版定时器和运行时任务。固定路径拒绝符号链接及跨挂载读取，不访问设备、池内容或共享目标，不安装、导入、接管或更改系统资源。配置和系统目录应位于常在线系统盘。
 
-隔离测试中切换中英文与主题，用 Tab 和回车操作刷新、重扫。以只读用户刷新诊断页核对拒绝。运行 `go test ./internal/modules/environment` 验证合成目录与过期快照。容器内用 Web 身份执行 doctor，对照概览，停启 Helper 后分别重扫，核对普通项不变。
+### 软件依赖
+
+环境诊断按[运行时清单](../internal/modules/environment/software.go)中的 Debian 二进制包去重。基础依赖仅指维持面板基本运行所需的软件。按当前 Debian 13 双服务部署，systemd 负责运行 Web 与 Helper，列为基础依赖。其余软件只影响特定功能，列为可选依赖，包括 SMART 检测的 smartmontools、备份失败通知的 bsdutils、软件安装与更新使用的 Python、python3-apt、APT 和 dpkg。即使多个功能共用软件，或启动扫描会调用某个工具，也不据此归入基础依赖。同一包列出涉及的全部功能。只统计面板及其后台任务直接使用的工具和组件，用户脚本自行调用的软件不纳入。
+
+包归属对照 Debian 13 trixie 的 [main](https://deb.debian.org/debian/dists/trixie/main/) 和 [contrib](https://deb.debian.org/debian/dists/trixie/contrib/) 中 amd64、arm64 及 all 的 Contents 索引。两种架构各核对 55 个命令、组件和服务文件。按二进制包名识别 [login 的 nologin](https://packages.debian.org/trixie/amd64/login/filelist)、[bsdutils 的 wall](https://packages.debian.org/trixie/amd64/bsdutils/filelist)、[samba 的 smbstatus 和 shadow_copy2.so](https://packages.debian.org/trixie/amd64/samba/filelist)、[samba-common-bin 的 smbcontrol](https://packages.debian.org/trixie/amd64/samba-common-bin/filelist)。[python3-samba](https://packages.debian.org/trixie/amd64/python3-samba/filelist) 的 credentials、dcerpc/samr、samba3/param 和 samba3/passdb 使用 CPython 3.13 对应架构的扩展文件。索引核对不替代真实服务联验。
+
+Web 用普通身份执行固定的 dpkg-query 和 systemctl show，读取本机软件包状态、已装版本及指定服务的加载与活动状态。dpkg 清单须成功且有 dpkg 自身已装记录才以条目不存在作为缺包证据。已装但命令缺失、包状态损坏或服务失败显示异常。仅核对 Python 和 Samba 组件文件，Debian 13 的 Python 扩展按 amd64、arm64 对应路径核对，其他架构无法确定时显示未知。固定命令只接受预期的 sh、python3 和 ip 别名。读取 /proc/filesystems、当前内核配置和模块索引，已注册文件系统可用，明确禁用或索引指向缺失文件时异常，模块存在但未加载、服务空闲或屏蔽时显示未启用。缺乏证据时保留未知，不推测版本。扫描不执行受检业务命令，不导入模块，不启动服务，不读取块设备。
+
+各项沿用同一检测时间。重扫发布失败保留上次结果并标明失效，成功重扫后解除。缺失、异常和未知分别核实，检查正常仅表明本次核对的证据可用，实际功能仍由业务页确认。原有四个单项安装入口要求快照有效、软件包和固定工具均明确缺失，预览和确认时再次检查。参见[安装范围](package-preview.md#缺失依赖安装)。
+
+隔离测试中切换中英文与主题，用 Tab 和回车操作刷新、重扫。以只读用户刷新诊断页核对可见摘要和隐藏的管理操作。运行 `go test ./internal/modules/environment` 验证合成目录与过期快照。容器内用 Web 身份执行 doctor，对照概览，停启 Helper 后分别重扫，核对普通项不变。
 
 ## 后台操作
 

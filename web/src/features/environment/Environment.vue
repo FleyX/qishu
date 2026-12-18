@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { useRouter } from "vue-router";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/vue-query";
-import { ElButton } from "element-plus";
+import { computed, ref, watch } from "vue";
+import SoftwareList from "./SoftwareList.vue";
+import { softwareMessages } from "./softwareMessages";
+import "element-plus/theme-chalk/el-tabs.css";
+import { ElButton, ElTabs, ElTabPane } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { request } from "../../api";
 import type { paths } from "../../openapi";
@@ -11,6 +15,8 @@ defineProps<{ diagnostics?: boolean }>();
 type Snapshot =
   paths["/api/environment"]["get"]["responses"][200]["content"]["application/json"]["data"];
 const { t, locale } = useI18n();
+const { t: label } = useI18n({ messages: softwareMessages });
+const tab = ref("resources");
 const router = useRouter();
 const dependencies = {
   zfs: "zfsutils-linux",
@@ -28,7 +34,11 @@ const install = useMutation({
   retry: false,
 });
 const client = useQueryClient();
-const queryKey = ["environment", client.getQueryData(["session"])];
+const session = client.getQueryData<{ role: string; observation?: boolean }>([
+  "session",
+]);
+const queryKey = ["environment", session];
+const states = ["ok", "missing", "broken", "unknown", "inactive"];
 async function read(init: RequestInit) {
   const v = await request<Snapshot>("environment", init);
   if (
@@ -38,6 +48,19 @@ async function read(init: RequestInit) {
     typeof v.stale !== "boolean" ||
     !Number.isSafeInteger(v.scannedAt) ||
     (v.helper !== undefined && typeof v.helper !== "boolean") ||
+    typeof v.failed !== "boolean" ||
+    !Array.isArray(v.software) ||
+    v.software.some(
+      (row) =>
+        !row.name ||
+        !["base", "optional"].includes(row.category) ||
+        !states.includes(row.state) ||
+        !Array.isArray(row.features) ||
+        row.features.some((f) => typeof f !== "string") ||
+        (row.checks !== undefined &&
+          (!Array.isArray(row.checks) ||
+            row.checks.some((c) => !states.includes(c.state) || !c.name))),
+    ) ||
     !Array.isArray(v.resources) ||
     v.resources.some(
       (r) =>
@@ -86,6 +109,64 @@ const {
     return v.id;
   },
 });
+const expired = ref(true);
+watch(
+  data,
+  (snapshot, _, cleanup) => {
+    expired.value = !snapshot || snapshot.stale || snapshot.failed;
+    if (!snapshot || expired.value) return;
+    const remaining = snapshot.scannedAt + 300000 - Date.now();
+    if (remaining <= 0) {
+      expired.value = true;
+      return;
+    }
+    const timer = setTimeout(
+      () => {
+        expired.value = true;
+      },
+      Math.min(remaining, 300000),
+    );
+    cleanup(() => clearTimeout(timer));
+  },
+  { immediate: true },
+);
+const canScan = computed(
+  () =>
+    !session?.observation &&
+    session?.role !== "reader" &&
+    data.value?.helper !== undefined &&
+    !error.value,
+);
+const eligible = computed(() => {
+  const snapshot = data.value;
+  const result = new Map<string, keyof typeof dependencies>();
+  if (
+    !canScan.value ||
+    !snapshot?.helper ||
+    snapshot.mode !== "native" ||
+    snapshot.stale ||
+    snapshot.failed ||
+    expired.value
+  )
+    return result;
+  for (const row of snapshot.resources) {
+    if (
+      row.name === "timers" ||
+      row.installed !== false ||
+      row.state !== "missing" ||
+      row.reason !== "absent"
+    )
+      continue;
+    const name = dependencies[row.name];
+    if (snapshot.software.some((s) => s.name === name && s.state === "missing"))
+      result.set(name, row.name);
+  }
+  return result;
+});
+function preview(name: string) {
+  const feature = eligible.value.get(name);
+  if (feature) install.mutate(feature);
+}
 </script>
 <template>
   <h1 v-if="diagnostics">{{ t("diagnostics") }}</h1>
@@ -97,7 +178,7 @@ const {
   >
     {{ t(data.mode) }} · {{ data.system }} · {{ t(data.privilege) }} ·
     {{ new Date(data.scannedAt).toLocaleString(locale) }}
-    <strong v-if="data.stale">{{ t("expiredScan") }}</strong>
+    <strong v-if="expired">{{ t("expiredScan") }}</strong>
     <span v-if="data.helper !== undefined">
       · {{ t(data.helper ? "helperUp" : "helperDown") }}</span
     >
@@ -109,7 +190,53 @@ const {
   <p role="alert" v-if="install.error.value">
     {{ t(message(install.error.value)) }}
   </p>
+  <p role="alert" v-if="data?.failed && !error">{{ label("failedScan") }}</p>
+  <ElTabs v-if="diagnostics" v-model="tab">
+    <ElTabPane name="resources" :label="label('resourcesTab')" />
+    <ElTabPane name="software" :label="label('software')" />
+  </ElTabs>
+  <div v-if="diagnostics" class="controls">
+    <ElButton
+      v-if="canScan"
+      type="primary"
+      :loading="scanning"
+      :disabled="isFetching"
+      @click="mutate()"
+      >{{ t("rescan") }}</ElButton
+    >
+    <ElButton
+      :disabled="scanning || isFetching"
+      @click="
+        reset();
+        refetch();
+      "
+      >{{ t("refresh") }}</ElButton
+    >
+  </div>
+  <template v-if="diagnostics && tab === 'software'">
+    <p v-if="failure || error" role="alert">
+      {{ t(message(failure || error)) }}
+    </p>
+    <p v-else-if="isPending || scanning" role="status">{{ t("fetching") }}</p>
+    <SoftwareList
+      v-else-if="data"
+      :rows="data.software"
+      :details="data.helper !== undefined"
+      v-slot="{ row }"
+    >
+      <ElButton
+        v-if="eligible.has(row.name)"
+        plain
+        type="primary"
+        :disabled="install.isPending.value || isFetching"
+        @click="preview(row.name)"
+        >{{ t("package_install") }}</ElButton
+      >
+    </SoftwareList>
+  </template>
   <ResultList
+    v-else
+    :hide-refresh="diagnostics"
     :pending="isPending || scanning"
     :refreshing="scanning || isFetching"
     :error="failure || error"
@@ -119,22 +246,14 @@ const {
       refetch();
     "
   >
-    <template #actions
-      ><ElButton
-        v-if="diagnostics"
-        type="primary"
-        :loading="scanning"
-        :disabled="isFetching"
-        @click="mutate()"
-        >{{ t("rescan") }}</ElButton
-      ></template
-    >
     <thead>
       <tr>
         <th v-for="key in ['resource', 'count', 'state', 'reason']" :key="key">
           {{ t(key) }}
         </th>
-        <th v-if="diagnostics">{{ t("dependency") }}</th>
+        <th v-if="diagnostics && data?.helper !== undefined">
+          {{ t("dependency") }}
+        </th>
       </tr>
     </thead>
     <tbody>
@@ -147,7 +266,7 @@ const {
           }}</strong><template v-else>{{ t("scan_" + row.state) }}</template>
         </td>
         <td>{{ t(row.reason) }}</td>
-        <td v-if="diagnostics">
+        <td v-if="diagnostics && data?.helper !== undefined">
           <code v-if="row.dependency">{{ row.dependency }} · </code>
           {{
             t(
@@ -161,17 +280,9 @@ const {
           <ElButton
             type="primary"
             plain
-            v-if="
-              row.name !== 'timers' &&
-              data?.mode === 'native' &&
-              data.helper &&
-              !data.stale &&
-              row.installed === false &&
-              row.state === 'missing' &&
-              row.reason === 'absent'
-            "
+            v-if="row.name !== 'timers' && eligible.has(dependencies[row.name])"
             :disabled="install.isPending.value || scanning || isFetching"
-            @click="install.mutate(row.name)"
+            @click="preview(dependencies[row.name])"
           >
             {{ t("package_install") }} · {{ dependencies[row.name] }}
           </ElButton>
@@ -181,6 +292,11 @@ const {
   </ResultList>
 </template>
 <style scoped>
+.controls {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
 h1 {
   font-size: 23px;
   margin: 0 0 var(--q-gap);

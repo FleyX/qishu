@@ -40,7 +40,7 @@
 | journal | /journal | 管理 | 原生查询显式提交，导出可取消，未附加本地全文检索 |
 | power | /power | 管理 | 外部计划只读，取消受管计划需核对主机、动作、时间和编号 |
 | packages | /packages | 管理 | 空格选候选更新，改筛选清选择，实际变更完整展示 |
-| diag | /diagnostics | 管理 | 重扫可跟踪后台操作，过期或 Helper 不可用时不开放安装 |
+| diag | /diagnostics | 只读可看摘要，管理可重扫 | 重扫可跟踪后台操作，过期或 Helper 不可用时不开放安装 |
 | accounts | [面板账户 /accounts](ui-accounts.md) | 管理 | 角色确认框展示撤销范围，保留最后一名可登录管理员 |
 | audit | /audit | 管理 | 当前批次按操作者、目标筛选，抽屉只读脱敏字段 |
 | notify | [通知 /notifications](ui-settings.md) | 双 | 本人未读筛选，渠道弹窗和试发失败仅管理可见 |

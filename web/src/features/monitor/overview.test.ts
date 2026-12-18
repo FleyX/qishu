@@ -108,7 +108,9 @@ it.each([401, 403])("advances, recovers and stops after %i", async (status) => {
               system: "linux",
               privilege: "ordinary",
               stale: true,
-              scannedAt: 1,
+              scannedAt: Date.now(),
+              failed: false,
+              software: [],
               resources: [
                 { name: "smb", state: "unavailable", reason: "unreadable" },
               ],
