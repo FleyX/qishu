@@ -151,3 +151,63 @@ func TestDirectHealthRead(t *testing.T) {
 		t.Fatal(r, calls)
 	}
 }
+
+func TestPowerBeforeHealth(t *testing.T) {
+	for _, tt := range []struct {
+		kind, output string
+		status       int
+		mode         string
+	}{
+		{"sat", "Device is in STANDBY mode, exit(3)", 3, "standby"},
+		{"sat", "Device is in ACTIVE or IDLE mode", 0, "activeOrIdle"},
+		{"sat", "Device is in IDLE_A mode, exit(3)", 3, "idle"},
+		{"sat", "Device is in SLEEP mode, exit(3)", 3, "sleep"},
+		{"sat", "CHECK POWER MODE not implemented, exit(5)", 5, "unsupported"},
+		{"sat", "CHECK POWER MODE returned unknown value 0x03, exit(5)", 5, "unknown"},
+		{"sat", "Device is in STANDBY mode, exit(3)", 2, "failed"},
+		{"nvme", "", 0, "unsupported"},
+	} {
+		t.Run(tt.mode, func(t *testing.T) {
+			awake := false
+			sampled := false
+			result := sampleSMART(target{kind: tt.kind}, func(args ...string) ([]byte, int) {
+				switch strings.Join(args, " ") {
+				case "-n idle,3,5":
+					if awake || sampled || tt.kind != "sat" {
+						t.Fatal(args)
+					}
+					sampled = true
+					return []byte(tt.output + "\n"), tt.status
+				case "-j -H -A -c -l selftest":
+					if awake || tt.kind == "sat" && !sampled {
+						t.Fatal(args)
+					}
+					awake = true
+					return []byte(`{"temperature":{"current":32},"smart_status":{"passed":true}}`), 0
+				default:
+					t.Fatal(args)
+					return nil, -1
+				}
+			}, func() bool { return true })
+			if !awake || result.Power.Mode != tt.mode || result.Power.At <= 0 || result.Power.At > result.Reading.At || result.Reading.State != "good" || *result.Reading.Celsius != 32 {
+				t.Fatal(result)
+			}
+		})
+	}
+}
+func TestKeepPowerOnFailedHealth(t *testing.T) {
+	for _, current := range []bool{true, false} {
+		r := sampleSMART(target{kind: "sat"}, func(args ...string) ([]byte, int) {
+			if args[0] == "-n" {
+				return []byte("Device is in STANDBY mode, exit(3)"), 3
+			}
+			if !current {
+				t.Fatal("read after replacement")
+			}
+			return nil, 2
+		}, func() bool { return current })
+		if current && (r.Code != "failed" || r.Power.Mode != "standby" || r.Reading != nil) || !current && (r.Code != "changed" || r.Power != nil) {
+			t.Fatal(r)
+		}
+	}
+}

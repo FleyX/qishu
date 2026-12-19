@@ -58,10 +58,11 @@ func (q Check) Valid() bool {
 }
 
 type Result struct {
-	Code     string   `json:"code"`
-	Ticket   string   `json:"ticket,omitempty"`
-	Sequence string   `json:"sequence,omitempty"`
-	Reading  *Reading `json:"reading,omitempty"`
+	Power    *PowerSample `json:"power,omitempty"`
+	Code     string       `json:"code"`
+	Ticket   string       `json:"ticket,omitempty"`
+	Sequence string       `json:"sequence,omitempty"`
+	Reading  *Reading     `json:"reading,omitempty"`
 }
 type target struct {
 	name, id, seq, kind, dev, test string
@@ -188,7 +189,7 @@ func probeSMART(ctx context.Context, t target) Result {
 		cmd.Env = []string{"LC_ALL=C"}
 		return runSMART(ctx, cmd)
 	}
-	return selfCheck(t, run, func() bool {
+	return sampleSMART(t, run, func() bool {
 		current, code := resolve(ctx, Check{Name: t.name, Fingerprint: t.id, Test: t.test})
 		return code == "" && current == t && ctx.Err() == nil
 	})
@@ -229,7 +230,7 @@ type smartHealth struct {
 
 func (v smartHealth) reading(status int) Result {
 	if v.Support.Available != nil && !*v.Support.Available {
-		return Result{Code: "unsupported", Reading: &Reading{At: time.Now().UnixMilli(), State: "unsupported"}}
+		return Result{Code: "unsupported", Reading: &Reading{At: time.Now().UnixMilli(), State: "unsupported", Celsius: v.Temp.Current}}
 	}
 	r := &Reading{At: time.Now().UnixMilli(), State: "unknown", Celsius: v.Temp.Current}
 	switch {

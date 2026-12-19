@@ -40,7 +40,7 @@
 - [x] MON-001 P0 主机、内核、运行时间与资源概览
 - [x] MON-002 P0 CPU、内存、负载和实时趋势
 - [x] MON-003 P0 网卡吞吐及磁盘 I/O
-- [ ] MON-004 P0 [温度、休眠检测、过期状态和采样策略](monitor-validation.md#disk-002-与-mon-004-单次检测)
+- [ ] MON-004 P0 [温度、设备电源模式、休眠检测、过期状态和采样策略](monitor-validation.md#disk-002-与-mon-004-单次检测)
 - [x] MON-005 P0 历史指标独立存储、批量写入与自动降采样
 - [x] MON-006 P1 时间范围、图表联动、保留期限与关闭历史
 - [x] MON-007 P1 空闲 CPU、内存和写入量基准验证
@@ -70,7 +70,7 @@ DISK-001 至 DISK-003、MON-004、ZFS-001 至 ZFS-009、PROT-001 至 PROT-007、
 DISK-001 至 DISK-003、ZFS-001 至 ZFS-009 的[池与数据集操作入口](ui-zfs.md)已用合成组件复核。真实会话、设备和写入中断仍按各项边界验收。
 
 - [ ] DISK-001 P0 [物理磁盘、稳定标识、分区和挂载关系](backend.md#disk-001-物理磁盘清单)（[已验虚拟盘重启与身份缺失保护](vm-acceptance-disks.md)，待物理盘核对）
-- [ ] DISK-002 P0 [SMART 健康、温度及主动检测](backend.md#disk-002-与-mon-004-磁盘健康)，含[检测记录状态](ui-disks.md#disk-002-软件依赖与检测记录)、按需长短测与设备报告（[与 MON-004 联验](vm-acceptance-disks.md)，待硬件唤醒、报告及自检）
+- [ ] DISK-002 P0 [SMART 健康、温度及主动检测](backend.md#disk-002-与-mon-004-磁盘健康)，含检测前电源模式与采样时间、[检测记录状态](ui-disks.md#disk-002-软件依赖与检测记录)、按需长短测与设备报告（[与 MON-004 联验](vm-acceptance-disks.md)，待硬件唤醒、报告及自检）
 - [x] DISK-003 P1 [EXT4、XFS 查看及基础挂载管理](backend.md#disk-003-文件系统挂载)（[已验 Web 挂卸、拒绝及重启生效与撤销](vm-acceptance-disks.md)，[最终角色与恢复复核](vm-acceptance-final.md)）
 - [ ] ZFS-001 P0 [池容量、健康、错误及 VDEV 拓扑](backend.md#zfs-001-已导入池)（[联合验收](vm-zfs-validation.md) 已验单盘池容量与拓扑，真实错误待验）
 - [ ] ZFS-002 P0 [数据集树、属性来源与继承](backend.md#zfs-002-数据集树)（[联合验收](vm-zfs-validation.md) 已验属性来源、继承及保守跳过，物理休眠待验）

@@ -2,6 +2,7 @@
 import Initialize from "./Initialize.vue";
 import Check from "./Check.vue";
 import { useSnapshot } from "../environment/dependencies";
+import { useDiskSamples } from "./useDiskSamples";
 import Health from "./Health.vue";
 import Mounts from "./Mounts.vue";
 import { computed, ref, watch } from "vue";
@@ -41,6 +42,11 @@ const { data, error, isFetching, refetch } = useQuery({
     return v;
   },
 });
+const { refresh, pending, sample, reading, denied } = useDiskSamples(
+  () => props.admin,
+  () => isFetching.value,
+  () => refetch({ cancelRefetch: false }),
+);
 const removed = ref<string[]>([]);
 const unverified = ref<string[]>([]);
 watch(data, (next, old) => {
@@ -97,7 +103,7 @@ const key = (item: Disk) => item.fingerprint || item.name;
 const selected = ref("");
 const open = ref(false);
 const disk = computed(() =>
-  !error.value && selected.value
+  !denied.value && !error.value && selected.value
     ? data.value?.items.find((item) => key(item) === selected.value)
     : undefined,
 );
@@ -175,7 +181,11 @@ function closed() {
   }
 }
 const manageable = computed(
-  () => props.admin && !error.value && data.value?.mode === "native",
+  () =>
+    props.admin &&
+    !denied.value &&
+    !error.value &&
+    data.value?.mode === "native",
 );
 const canCheck = computed(
   () =>
@@ -202,8 +212,9 @@ const smartTool = computed(() =>
 );
 function smartState(item: Disk) {
   return (
-    item.health?.last?.state ??
-    (smartTool.value === "ok" &&
+    reading(item)?.state ??
+    (!sample(item) &&
+    smartTool.value === "ok" &&
     item.state === "online" &&
     item.health &&
     item.health.power !== "failed"
@@ -211,7 +222,7 @@ function smartState(item: Disk) {
       : "unknown")
   );
 }
-const hot = (item: Disk) => (item.health?.last?.celsius ?? -Infinity) >= 50;
+const hot = (item: Disk) => (reading(item)?.celsius ?? -Infinity) >= 50;
 const state = (value: string) =>
   t(value === "unknown" ? "unknown" : "disk_" + value);
 const filters = computed(() => [
@@ -243,8 +254,8 @@ const sorts = computed(() =>
     key: direction === 1 ? "asc" : "desc",
     label: label("temp") + (direction === 1 ? " ↑" : " ↓"),
     compare: (a: Disk, b: Disk) => {
-      const x = a.health?.last?.celsius,
-        y = b.health?.last?.celsius;
+      const x = reading(a)?.celsius,
+        y = reading(b)?.celsius;
       if (x === undefined || y === undefined)
         return Number(x === undefined) - Number(y === undefined);
       return (x - y) * direction;
@@ -274,21 +285,21 @@ function capacity(n?: number) {
     <ResourceList
       :criteria="criteria"
       @update:criteria="update"
-      :rows="data?.items ?? []"
+      :rows="denied ? [] : (data?.items ?? [])"
       :search-target="(item) => item.name"
       :filters="filters"
       :sorts="sorts"
       :search-text="search"
       :placeholder="label(admin ? 'adminSearch' : 'search')"
       :page-size="size"
-      :error="error ? t(failure) : undefined"
+      :error="denied ? t('forbidden') : error ? t(failure) : undefined"
       :pending="isFetching && !data"
       :partial="data?.partial ? t('diskPartial') : undefined"
     >
       <template #actions>
         <div class="disk-header">
           <h1>{{ t("disks") }}</h1>
-          <template v-if="data && !error">
+          <template v-if="data && !error && !denied">
             <strong>{{
               !data.partial && !data.items.length
                 ? t("diskEmpty")
@@ -298,11 +309,11 @@ function capacity(n?: number) {
               >{{ label("hot") }} · {{ data.items.filter(hot).length }}</span
             >
           </template>
-          <ElButton :loading="isFetching" @click="refetch()">{{
+          <ElButton :loading="isFetching || pending" @click="refresh()">{{
             t("refresh")
           }}</ElButton>
         </div>
-        <template v-if="data && !error">
+        <template v-if="data && !error && !denied">
           <p v-if="data.mode === 'mock'">{{ t("mock") }}</p>
 
           <p role="status" v-if="removed.length">
@@ -358,24 +369,46 @@ function capacity(n?: number) {
               </td>
               <td :class="{ hot: hot(item) }">
                 {{
-                  item.health?.last?.celsius === undefined
+                  reading(item)?.celsius === undefined
                     ? t("unknown")
-                    : item.health.last.celsius + " °C"
+                    : reading(item)?.celsius + " °C"
                 }}<small v-if="hot(item)">{{ label("high") }}</small>
-              </td>
-              <td>{{ t("power_" + (item.health?.power ?? "unknown")) }}</td>
-              <td
-                :class="{
-                  bad: item.health?.last?.state === 'bad',
-                  good: item.health?.last?.state === 'good',
-                }"
-              >
-                {{ t("smart_" + smartState(item)) }}
               </td>
               <td>
                 {{
-                  item.health?.last
-                    ? new Date(item.health.last.at).toLocaleString(locale)
+                  t(
+                    "power_" +
+                      (sample(item)?.power?.mode ??
+                        item.health?.power ??
+                        "unknown"),
+                  )
+                }}
+                <small v-if="sample(item)?.power"
+                  >{{ label("before") }} ·
+                  {{
+                    new Date(sample(item)!.power!.at).toLocaleString(locale)
+                  }}</small
+                >
+              </td>
+              <td
+                :class="{
+                  bad: reading(item)?.state === 'bad',
+                  good: reading(item)?.state === 'good',
+                }"
+              >
+                {{ t("smart_" + smartState(item)) }}
+                <small v-if="sample(item) && sample(item)?.code !== 'ok'">{{
+                  t("check_" + sample(item)?.code)
+                }}</small>
+              </td>
+              <td>
+                {{
+                  reading(item)
+                    ? (sample(item)?.reading
+                        ? label("current")
+                        : label("past")) +
+                      " · " +
+                      new Date(reading(item)!.at).toLocaleString(locale)
                     : t("unknown")
                 }}
               </td>
@@ -384,7 +417,7 @@ function capacity(n?: number) {
         </table>
       </template>
     </ResourceList>
-    <template v-if="data && !error">
+    <template v-if="data && !error && !denied">
       <p class="note">{{ label("hint") }} {{ label("role") }}</p>
       <ElDrawer
         v-model="open"
@@ -408,9 +441,13 @@ function capacity(n?: number) {
                 : t("unknown"))
             }}</code>
           </p>
-          <p v-if="disk.health">
+          <p v-if="sample(disk) && sample(disk)?.code !== 'ok'" role="status">
+            {{ t("check_" + sample(disk)?.code) }}
+          </p>
+          <p v-if="disk.health || sample(disk)?.power">
             <Health
-              :health="disk.health"
+              :health="disk.health ?? { power: 'unknown', powerAt: 0 }"
+              :sample="sample(disk)"
               :no-record="smartState(disk) === 'none'"
             />
           </p>
@@ -548,7 +585,7 @@ h1 {
   color: var(--el-color-warning);
   font-weight: 600;
 }
-.hot small {
+.disks small {
   display: block;
 }
 .bad {

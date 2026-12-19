@@ -176,7 +176,14 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 			if live != nil && result.Reading != nil {
 				live.Remember(q.Name, result.Sequence, *result.Reading)
 			}
-			respond(w, 200, map[string]any{"data": map[string]string{"code": result.Code, "ticket": result.Ticket}})
+			reply := map[string]any{"code": result.Code, "ticket": result.Ticket}
+			if result.Power != nil {
+				reply["power"] = result.Power
+			}
+			if result.Reading != nil {
+				reply["reading"] = result.Reading
+			}
+			respond(w, 200, map[string]any{"data": reply})
 			return
 		case r.URL.Path == "/api/protection" && r.Method == "POST":
 			var change auth.GoalChange

@@ -2442,7 +2442,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description 直接读取 SMART，短测和长测须预览和确认，ok 表示已读取，健康结论见磁盘清单 */
+                /** @description 直接读取 SMART，短测和长测须预览和确认，ok 表示已读取，健康结论见本次读数 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2453,6 +2453,24 @@ export interface paths {
                                 /** @enum {string} */
                                 code: "ready" | "ok" | "started" | "busy" | "changed" | "unavailable" | "failed" | "missing" | "unsupported" | "unknown";
                                 ticket: string;
+                                reading?: {
+                                    /** @enum {string} */
+                                    state: "good" | "bad" | "unknown" | "unsupported";
+                                    at: number;
+                                    celsius?: number;
+                                    test?: {
+                                        /** @enum {string} */
+                                        kind: "short" | "long" | "unknown";
+                                        /** @enum {string} */
+                                        state: "running" | "passed" | "failed" | "unknown" | "unsupported";
+                                        progress?: number;
+                                    };
+                                };
+                                power?: {
+                                    /** @enum {string} */
+                                    mode: "standby" | "sleep" | "idle" | "activeOrIdle" | "unsupported" | "failed" | "unknown";
+                                    at: number;
+                                };
                             };
                         };
                     };

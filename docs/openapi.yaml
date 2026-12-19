@@ -1583,7 +1583,7 @@ paths:
                               properties:
                                 powerAt: { type: integer }
                                 power: { type: string, enum: [active, suspended, unknown, failed, standby] }
-                                last:
+                                last: &diskReading
                                   type: object
                                   required: [state, at]
                                   properties:
@@ -1626,7 +1626,7 @@ paths:
                 ticket: { type: string }
       responses:
         '200':
-          description: 直接读取 SMART，短测和长测须预览和确认，ok 表示已读取，健康结论见磁盘清单
+          description: 直接读取 SMART，短测和长测须预览和确认，ok 表示已读取，健康结论见本次读数
           content:
             application/json:
               schema:
@@ -1639,6 +1639,13 @@ paths:
                     properties:
                       code: { type: string, enum: [ready, ok, started, busy, changed, unavailable, failed, missing, unsupported, unknown] }
                       ticket: { type: string }
+                      reading: *diskReading
+                      power:
+                        type: object
+                        required: [mode, at]
+                        properties:
+                          mode: { type: string, enum: [standby, sleep, idle, activeOrIdle, unsupported, failed, unknown] }
+                          at: { type: integer }
         default: *error
   /api/journal:
     post:

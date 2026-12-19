@@ -191,9 +191,13 @@ Debian 13.8 KVM 使用已有 OpenZFS 2.4.5 内核模块，在来宾临时目录�
 
 ## DISK-002 与 MON-004 磁盘健康
 
-清单与概览传感器的 health 共用电源及历史读数格式。powerAt 与 last.at 均为 Unix 毫秒，分别对应运行时电源采样和上次取得 SMART 检测证据的时间。仅设备报告 smart_support.available=false 时记录 last.state=unsupported，自检能力缺失或无法识别设备类型不推断为健康检测不支持。active、suspended 只描述运行时电源，不能证明盘片是否旋转。缺少来源为 unknown，采集错误或实例变化为 failed。standby 仅供确证的休眠状态使用，当前无可安全证明盘片停转的来源。保留概览的查看与空闲周期。清单按请求读取内核缓存，不启动额外后台探测。历史读数仅存在 Web 内存，按名称和 diskseq 隔离。名称或实例变化、服务重启后不推测旧值。缺少温度不按零显示，历史读数不进入实时温度告警。
+清单与概览传感器的 health 共用电源及历史读数格式。powerAt 与 last.at 均为 Unix 毫秒，分别对应运行时电源采样和上次取得 SMART 检测证据的时间。仅设备报告 smart_support.available=false 时记录 last.state=unsupported，自检能力缺失或无法识别设备类型不推断为健康检测不支持。active、suspended 只描述运行时电源，不能证明盘片是否旋转。缺少来源为 unknown，采集错误或实例变化为 failed。后台采集不推断 standby。保留概览的查看与空闲周期。清单按请求读取内核缓存，不启动额外后台探测。历史读数仅存在 Web 内存，按名称和 diskseq 隔离。名称或实例变化、服务重启后不推测旧值。缺少温度不按零显示，历史读数不进入实时温度告警。
 
-管理员向 `POST /api/disks/check` 提交 name、fingerprint 直接读取健康和报告，不附确认字段。仅启动自检时加 test 预览。ready 返回一分钟有效的单次 ticket。确认时提交原目标、ticket 和 confirmed=true，取消不发送执行请求。changed 表示授权、目标或依赖已变化，刷新清单并重新预览。missing 表示缺少 smartctl，unsupported 表示设备不支持，unavailable 表示特权能力不可用，failed 表示读取失败。ok 只表示读取完成，重新查询清单核对 good、bad 或 unknown 和时间。断线或 unknown 时核对该盘、历史读数时间与审计，不自动重放。
+native 面板管理员进入物理磁盘列表或手动刷新时，按清单顺序对身份已核实的在线盘逐盘请求。每次直接读取先在已固定的设备句柄上采集电源，再复核目标与工具，读取健康、温度和设备自检报告。返回的 power.mode 与 power.at（Unix 毫秒）描述健康读取前的设备模式和采样时间，reading 是本次健康读数。两项独立，单项失败保留另一项证据。身份复核失败或整体超时不发布未核实的结果。
+
+ATA 按 smartctl 7.4 的 C 语言输出和退出码识别 standby、sleep、idle、activeOrIdle，不把活跃或空闲细分，也不据此断言 SSD 有盘片。无法识别为 unknown，执行错误为 failed，明确不支持或 NVMe 无此 ATA 查询能力为 unsupported。NVMe 仍读取健康。其他设备沿用类型限制，不打开无法核实的块设备。
+
+管理员向 `POST /api/disks/check` 提交 name、fingerprint 直接读取健康和报告，不附确认字段。仅启动自检时加 test 预览。ready 返回一分钟有效的单次 ticket。确认时提交原目标、ticket 和 confirmed=true，取消不发送执行请求。changed 表示授权、目标或依赖已变化，刷新清单并重新预览。missing 表示缺少 smartctl，unsupported 表示设备不支持，unavailable 表示特权能力不可用，failed 表示读取失败。ok 只表示读取完成，核对 reading 中的 good、bad 或 unknown 和时间。断线或 unknown 时核对该盘、历史读数时间与审计，不自动重放。
 
 预览与确认都可传 test，取 short 或 long。省略时只读健康、温度和设备自检报告。busy 表示已有自检，未启动新测试。started 仅表示启动命令返回且复读观察到自检运行，审计成功只覆盖启动。确认后未观察到运行、命令超时或目标无法复核时结果未知，不能将此前成功记录归给本次请求。
 

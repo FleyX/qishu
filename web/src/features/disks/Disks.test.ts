@@ -294,3 +294,86 @@ it("locates a historical reading, keeps unknown temperatures last and never prob
     vi.unstubAllGlobals();
   }
 });
+
+it("samples on entry and explicit refresh only, keeps failures local and stops on lost permission", async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/disks", component: Disks }],
+  });
+  await router.push("/disks");
+  const client = new QueryClient();
+  const rows = ["sda", "sdb", "nvme0n1"].map((name, index) => ({
+    ...disk,
+    name,
+    fingerprint: String(index).repeat(64),
+    health: {
+      power: "active",
+      powerAt: 100,
+      last: { at: 200, state: "bad", celsius: 60 },
+    },
+  }));
+  const checks: string[] = [];
+  let deny = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      if (url === "/api/disks") return snapshot(rows);
+      if (url === "/api/csrf") return Response.json({ data: { csrf: "test" } });
+      const body = JSON.parse(String(init.body));
+      checks.push(body.name);
+      expect(Object.keys(body).sort()).toEqual(["fingerprint", "name"]);
+      if (deny) return new Response(null, { status: 403 });
+      return Response.json({
+        data:
+          body.name === "sdb"
+            ? { code: "missing", ticket: "" }
+            : {
+                code: "ok",
+                ticket: "",
+                power: {
+                  mode: body.name === "sda" ? "standby" : "unsupported",
+                  at: 1000,
+                },
+                reading: { at: 2000, state: "good", celsius: 32 },
+              },
+      });
+    }),
+  );
+  const page = mount(Disks, {
+    props: { admin: true },
+    global: {
+      plugins: [router, i18n, [VueQueryPlugin, { queryClient: client }]],
+    },
+  });
+  try {
+    await flushPromises();
+    expect(checks).toEqual(["sda", "sdb", "nvme0n1"]);
+    const table = () => page.findAll(".disks tbody tr").map((r) => r.text());
+    expect(table()[0]).toContain(i18n.global.t("power_standby"));
+    expect(table()[0]).toContain("32 °C");
+    expect(table()[1]).toContain(i18n.global.t("check_missing"));
+    expect(table()[1]).toContain("60 °C");
+    expect(table()[2]).toContain(i18n.global.t("power_unsupported"));
+    await client.invalidateQueries({ queryKey: ["disks"] });
+    await flushPromises();
+    expect(checks).toHaveLength(3);
+    expect(table()[0]).not.toContain("32 °C");
+    const refresh = () => page.get(".disk-header button").trigger("click");
+    await refresh();
+    await flushPromises();
+    expect(checks).toHaveLength(6);
+    deny = true;
+    await refresh();
+    await flushPromises();
+    expect(checks).toHaveLength(7);
+    expect(page.text()).toContain(i18n.global.t("forbidden"));
+    await page.setProps({ admin: false });
+    await refresh();
+    await flushPromises();
+    expect(checks).toHaveLength(7);
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});
