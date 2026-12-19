@@ -48,6 +48,11 @@ watch(
   },
 );
 const path = computed(() => route.matched[0]?.path);
+const dependencyPath = computed(() =>
+  path.value === "/zfs/snapshots" && route.query.view === "schedules"
+    ? "/zfs/schedules"
+    : (path.value ?? ""),
+);
 const page = computed(() =>
   navigation.find((item) => item.path === path.value),
 );
@@ -74,8 +79,9 @@ const observationPages = new Set([
 ]);
 const denied = computed(
   () =>
-    (page.value?.admin && !admin.value) ||
-    (observation.value && !observationPages.has(path.value ?? "")),
+    ((page.value?.admin || dependencyPath.value === "/zfs/schedules") &&
+      !admin.value) ||
+    (observation.value && !observationPages.has(dependencyPath.value)),
 );
 const title = computed(() => {
   if (isPending.value) return "loading";
@@ -329,7 +335,7 @@ watchEffect(() => {
           <DependencyNotice
             v-if="user && !denied && path && pageFeatures[path]"
             :key="JSON.stringify([user.username, user.role, observation, path])"
-            :path="path"
+            :path="dependencyPath"
             :disconnected="disconnected"
           />
           <AuthForm
@@ -378,7 +384,6 @@ watchEffect(() => {
                 '/disks',
                 '/zfs/datasets',
                 '/zfs/snapshots',
-                '/zfs/schedules',
                 '/zfs/pools',
               ].includes(path ?? '')
             "

@@ -18,7 +18,7 @@ it("requires root consent and keeps scope bound to the preview", async () => {
         return Response.json({
           data: {
             mode: "native",
-            items: listed ? [{ name }] : [],
+            items: listed ? [{ name, owner: "managed" }] : [],
             partial: false,
           },
         });
@@ -79,12 +79,23 @@ it("requires root consent and keeps scope bound to the preview", async () => {
     await w.setProps({ admin: true });
     await flushPromises();
     expect(w.text()).toContain(i18n.global.t("scheduleEmpty"));
+    expect(w.find(".el-drawer").exists()).toBe(false);
+    await w
+      .findAll("button")
+      .find((b) => b.text() === i18n.global.t("scheduleCreate"))!
+      .trigger("click");
+    await flushPromises();
     await w.findAll("input")[0].setValue("demo");
     await w.findAll("input")[1].setValue("tank");
     await w.findAll('input[type="checkbox"]').at(-1)!.setValue(true);
     expect(w.findAll('[role="spinbutton"]')).toHaveLength(7);
     await click("previewSchedule");
     await click("cancel");
+    expect(w.find("input").exists()).toBe(false);
+    await click("scheduleCreate");
+    await w.findAll("input")[0].setValue("demo");
+    await w.findAll("input")[1].setValue("tank");
+    await w.findAll('input[type="checkbox"]').at(-1)!.setValue(true);
     await click("previewSchedule");
     expect(calls[1].allowWake).toBeUndefined();
     expect(w.text()).toContain("tank/child");
@@ -106,7 +117,8 @@ it("requires root consent and keeps scope bound to the preview", async () => {
       },
     });
     expect(calls[2].allowWake).toBeUndefined();
-    await click(name);
+    expect(w.text()).toContain(i18n.global.t("editor_saved"));
+    await click("scheduleEdit");
     await click("previewSchedule");
     expect(calls[4]).toMatchObject({
       draft: { name, revision: "current", calendar: "daily" },
@@ -166,6 +178,12 @@ it("keeps read errors distinct from empty, retries and discards a preview on Esc
     await retry.trigger("click");
     await flushPromises();
     expect(w.text()).toContain("No snapshot schedule timers found");
+    expect(w.find(".el-drawer").exists()).toBe(false);
+    await w
+      .findAll("button")
+      .find((b) => b.text() === i18n.global.t("scheduleCreate"))!
+      .trigger("click");
+    await flushPromises();
     await w.findAll("input")[0].setValue("demo");
     await w.findAll("input")[1].setValue("tank");
     await w
@@ -174,13 +192,120 @@ it("keeps read errors distinct from empty, retries and discards a preview on Esc
       .trigger("click");
     await flushPromises();
     expect(w.text()).toContain("tank · 2");
-    await w.findAll("button").at(-1)!.trigger("keydown", { key: "Escape" });
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     await flushPromises();
     expect(w.find('[role="alert"]').exists()).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(5);
   } finally {
     document.documentElement.classList.remove("dark");
     i18n.global.locale.value = locale;
+    w.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("verifies a managed policy before toggling its existing timer and clears controls on denial", async () => {
+  const name = "qishu-snap_night.timer";
+  let enabled = false,
+    denied = false;
+  const actions: string[] = [];
+  const client = new QueryClient();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path, init) => {
+      const ok = (data: object) => Response.json({ data });
+      if (path === "/api/csrf") return ok({ csrf: "token" });
+      if (path === "/api/tasks?schedules=true")
+        return ok({
+          mode: "native",
+          partial: true,
+          items: [
+            { name, owner: "managed", boot: enabled ? "enabled" : "disabled" },
+            { name: "qishu-snap_foreign.timer", owner: "external" },
+          ],
+        });
+      const body = JSON.parse(init.body);
+      actions.push(body.action);
+      expect(body.draft.name).toBe(name);
+      if (denied)
+        return Response.json({ error: { code: "forbidden" } }, { status: 403 });
+      if (body.action === "openSchedule")
+        return ok({
+          code: "ok",
+          draft: { name, revision: "edit", calendar: "daily" },
+          schedule: {
+            dataset: "tank",
+            recursive: false,
+            start: "00:00",
+            end: "24:00",
+          },
+        });
+      if (body.action === "inspect")
+        return ok({
+          code: "ok",
+          draft: { name, revision: "control" },
+          control: { user: "root", dependencies: [], enabled },
+        });
+      expect(body).toMatchObject({
+        confirmed: true,
+        draft: { revision: "control" },
+      });
+      if (body.action === "enable")
+        expect(body).toMatchObject({
+          password: "synthetic",
+          confirmName: name,
+        });
+      else expect(body.password).toBeUndefined();
+      enabled = body.action === "enable";
+      return ok({ code: "ok" });
+    }),
+  );
+  const w = mount(Schedules, {
+    props: { admin: true },
+    global: {
+      plugins: [i18n, [VueQueryPlugin, { queryClient: client }]],
+      stubs: { RouterLink: true },
+    },
+  });
+  const click = async (key: string) => {
+    const matches = w
+      .findAll("button")
+      .filter((b) => b.text() === i18n.global.t(key));
+    expect(matches).toHaveLength(1);
+    await matches[0].trigger("click");
+    await flushPromises();
+  };
+  try {
+    await flushPromises();
+    expect(w.text()).toContain(i18n.global.t("taskPartial"));
+    await click("scheduleControl");
+    await click("control_enable");
+    expect(
+      w.get(".el-dialog .el-button--primary").attributes("disabled"),
+    ).toBeDefined();
+    await w.get(".el-dialog input[type=text]").setValue(name);
+    await w.get(".el-dialog input[type=password]").setValue("synthetic");
+    await click("confirm");
+    expect(w.text()).toContain(i18n.global.t("controlOn"));
+    await click("control_disable");
+    await click("confirm");
+    expect(w.text()).toContain(i18n.global.t("controlOff"));
+    expect(actions).toEqual([
+      "openSchedule",
+      "inspect",
+      "enable",
+      "inspect",
+      "disable",
+      "inspect",
+    ]);
+    await click("zvol_close");
+    denied = true;
+    await click("scheduleEdit");
+    expect(w.text()).toContain(i18n.global.t("forbidden"));
+    expect(w.find("table").exists()).toBe(false);
+    expect(w.find("input").exists()).toBe(false);
+  } finally {
     w.unmount();
     client.clear();
     vi.unstubAllGlobals();

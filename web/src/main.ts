@@ -35,7 +35,10 @@ const router = createRouter({
     },
     {
       path: "/zfs/schedules",
-      component: () => import("./features/zfs/Schedules.vue"),
+      redirect: (to) => ({
+        path: "/zfs/snapshots",
+        query: { ...to.query, view: "schedules" },
+      }),
     },
     {
       path: "/replication",
@@ -44,7 +47,7 @@ const router = createRouter({
     },
     {
       path: "/zfs/snapshots",
-      component: () => import("./features/zfs/Snapshots.vue"),
+      component: () => import("./features/zfs/SnapshotPage.vue"),
     },
     {
       path: "/cloud",

@@ -121,6 +121,15 @@ with tempfile.TemporaryDirectory() as tmp:
                                  pending='pending',other='other',manual='unverified',external='unverified',
                                  unknown='unverified',new='recent'),reasons
             assert not writes
+            # 即使代次相同，另一策略的归属证据也不能授权删除。
+            foreign=hashlib.sha256(b'8:1:10:10').hexdigest()
+            with open(RECORDS+'/'+foreign,'w') as out:
+                out.write('qishu-snap_foreign.timer '+job['id'])
+            count=0
+            preview={row['name']:row for row in retain(job,None)}
+            assert preview['tank@old']['reason']=='other' and preview['tank@old']['action']!='delete'
+            with open(RECORDS+'/'+foreign,'w') as out:
+                out.write(job['timer']+' '+job['id'])
         entries['new'][5]='on'
         with patch.dict(entries,{k:entries[k] for k in ('old','new')},clear=True):
             preview={row['name']:row for row in retain(job,None)}

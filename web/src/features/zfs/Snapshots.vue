@@ -170,6 +170,13 @@ function reason(e: unknown, fallback: string) {
     <ElButton :loading="isFetching" @click="refetch()">{{
       t("refresh")
     }}</ElButton>
+    <CreateSnapshot
+      v-if="canReview"
+      :review-only="!!error || !data?.available"
+      :key="dataset"
+      :dataset="dataset"
+      @refresh="refetch()"
+    />
     <strong v-if="dataset && !rows.length"> {{ dataset }}</strong>
     <p>{{ label("hint") }} {{ label("reference") }}</p>
     <p v-if="isFetching" role="status">{{ t("fetching") }}</p>
@@ -198,13 +205,6 @@ function reason(e: unknown, fallback: string) {
       v-if="canReview"
       ref="restore"
       :key="'restore:' + dataset"
-      @refresh="refetch()"
-    />
-    <CreateSnapshot
-      v-if="canReview"
-      :review-only="!!error || !data?.available"
-      :key="dataset"
-      :dataset="dataset"
       @refresh="refetch()"
     />
     <ResourceList

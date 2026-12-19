@@ -9,6 +9,8 @@ import { useI18n } from "vue-i18n";
 import { request, ApiError } from "../../api";
 import { message, write } from "../auth/session";
 import { protectionMessages } from "./protectionMessages";
+import Control from "../tasks/Control.vue";
+import EditSurface from "../../components/EditSurface.vue";
 import ResourceList from "../../components/ResourceList.vue";
 import type { paths } from "../../openapi";
 type Inventory =
@@ -78,6 +80,26 @@ function initial() {
     revision: "",
   };
 }
+const surface = ref<"create" | "edit" | "control">();
+const trigger = ref<HTMLElement>();
+const denied = ref(false);
+const controlling = ref(false);
+function revoke() {
+  reset();
+  denied.value = true;
+  notice.value = "forbidden";
+}
+function start(
+  event: MouseEvent,
+  mode: NonNullable<typeof surface.value>,
+  target?: string,
+) {
+  if (busy.value || isFetching.value || !props.admin || denied.value) return;
+  reset();
+  trigger.value = event.currentTarget as HTMLElement;
+  surface.value = mode;
+  if (target) void submit("openSchedule", target);
+}
 const form = ref(initial()),
   pending = ref<Result>(),
   saved = ref<Result>(),
@@ -114,15 +136,21 @@ function cancel() {
   notice.value = "";
 }
 function dismiss() {
-  cancel();
-  void refetch();
+  const revokeTicket = !!pending.value;
+  reset();
+  if (revokeTicket) void refetch();
 }
 function reset() {
+  surface.value = undefined;
+  controlling.value = false;
   cancel();
   form.value = initial();
   saved.value = undefined;
 }
 watch(() => props.admin, reset);
+watch(error, (failure) => {
+  if (failure) reset();
+});
 onBeforeUnmount(cancel);
 async function submit(
   action: "openSchedule" | "previewSchedule" | "saveSchedule",
@@ -168,9 +196,12 @@ async function submit(
   const current = generation;
   busy.value = true;
   try {
-    const out = await request<Result>("tasks/editor", await write(body));
+    const init = await write(body);
+    if (current !== generation || !props.admin) return;
+    const out = await request<Result>("tasks/editor", init);
     if (current !== generation || !props.admin) return;
     if (save) {
+      if (out.code !== "ok") throw new Error();
       reset();
       notice.value = out.cleanupPending ? "editor_cleanup" : "editor_saved";
       void client.invalidateQueries({ queryKey: ["tasks"] });
@@ -179,6 +210,7 @@ async function submit(
     }
     if (!out.schedule || out.draft.name !== target) throw new Error();
     if (open) {
+      if (!out.draft.revision) throw new Error();
       saved.value = out;
       form.value = {
         cleanup: !!out.schedule.retention,
@@ -199,7 +231,8 @@ async function submit(
     }
   } catch (e) {
     if (current !== generation) return;
-    if (e instanceof ApiError && [401, 403].includes(e.status)) reset();
+    if (open) reset();
+    if (e instanceof ApiError && [401, 403].includes(e.status)) revoke();
     notice.value =
       save &&
       (!(e instanceof ApiError) || !e.status || e.code === "editor_unknown")
@@ -218,24 +251,29 @@ async function submit(
 </script>
 <template>
   <p v-if="!admin">{{ t("adminOnly") }}</p>
-  <section
-    v-else
-    :aria-busy="busy || isFetching"
-    @keydown.esc="pending && dismiss()"
-  >
+  <section v-else :aria-busy="busy || isFetching">
     <ElButton
       :disabled="busy || isFetching"
       @click="
-        cancel();
+        reset();
+        denied = false;
         refetch();
       "
       >{{ t("refresh") }}</ElButton
+    >
+    <ElButton
+      v-if="data && !error && !denied"
+      :disabled="busy"
+      :aria-disabled="isFetching"
+      type="primary"
+      @click="start($event, 'create')"
+      >{{ t("scheduleCreate") }}</ElButton
     >
     <p v-if="isFetching || busy" role="status">{{ t("fetching") }}</p>
     <p v-if="error" role="alert">
       {{ t(error instanceof ApiError ? message(error) : "taskError") }}
     </p>
-    <template v-else-if="data">
+    <template v-else-if="data && !denied">
       <p v-if="data.partial" role="alert">{{ t("taskPartial") }}</p>
       <p v-else-if="!rows?.length">{{ t("scheduleEmpty") }}</p>
       <p v-if="rows?.length">{{ t("scheduleRead") }}</p>
@@ -272,6 +310,7 @@ async function submit(
               <th>{{ t("schedules") }}</th>
               <th>{{ t("taskOwner") }}</th>
               <th>{{ t("taskRules") }}</th>
+              <th>{{ t("taskBoot") }}</th>
               <th>{{ t("taskNext") }}</th>
               <th>{{ t("remoteActions") }}</th>
             </tr>
@@ -283,14 +322,17 @@ async function submit(
               :data-search-target="row.name"
             >
               <td>
-                <ElButton
-                  :disabled="busy"
-                  @click="submit('openSchedule', row.name)"
-                  >{{ row.name }}</ElButton
-                >
+                {{ row.name }}
               </td>
               <td>{{ t("task_" + (row.owner || "unknown")) }}</td>
               <td>{{ row.rules?.join(" · ") || t("unknown") }}</td>
+              <td>
+                {{
+                  row.boot && te("task_" + row.boot)
+                    ? t("task_" + row.boot)
+                    : t("unknown")
+                }}
+              </td>
               <td>
                 {{
                   row.nextState === "known" && row.next
@@ -299,10 +341,18 @@ async function submit(
                 }}
               </td>
               <td>
-                <RouterLink
-                  :to="{ path: '/tasks', query: { control: row.name } }"
-                  >{{ t("taskControl") }}</RouterLink
-                >
+                <div v-if="row.owner === 'managed'" class="actions">
+                  <ElButton
+                    :disabled="busy"
+                    @click="start($event, 'edit', row.name)"
+                    >{{ t("scheduleEdit") }}</ElButton
+                  >
+                  <ElButton
+                    :disabled="busy"
+                    @click="start($event, 'control', row.name)"
+                    >{{ t("scheduleControl") }}</ElButton
+                  >
+                </div>
                 <RouterLink
                   :to="{ path: '/tasks', query: { timer: row.name } }"
                   >{{ t("runHistory") }}</RouterLink
@@ -314,122 +364,162 @@ async function submit(
       >
       <p>{{ t("scheduleCodes") }}</p>
     </template>
-    <p v-if="notice" role="alert">{{ t(notice) }}</p>
-    <template v-if="data && !error">
-      <details v-if="saved">
-        <summary>
-          {{ t("openSchedule") }} · {{ saved.draft.name }} ·
-          {{ saved.scheduleId }}
-        </summary>
-        <ul>
-          <li v-for="item in saved.schedule?.items" :key="item.id">
-            {{ item.dataset }} · {{ item.id }}
-          </li>
-        </ul>
-      </details>
-      <div class="q-panel q-form">
-        <h2>{{ t("schedules") }}</h2>
-        <fieldset :disabled="busy || !!pending">
-          <label
-            >{{ t("scheduleName")
-            }}<ElInput
-              v-model="form.key"
-              :disabled="!!form.revision"
-              maxlength="35"
-          /></label>
-          <strong>{{ name }}</strong>
-          <label>{{ t("sc_dataset") }}<ElInput v-model="form.dataset" /></label>
-          <ElCheckbox v-model="form.recursive">{{
-            t("sc_recursive")
-          }}</ElCheckbox>
-          <label>{{ t("scrubRule") }}<ElInput v-model="form.calendar" /></label>
-          <p>{{ t("scheduleHint") }}</p>
-          <ElCheckbox v-model="allDay">{{ t("scheduleAllDay") }}</ElCheckbox>
-          <div v-if="!allDay" class="line">
-            <label
-              >{{ t("scheduleStart")
-              }}<ElInput v-model="form.start" type="time"
-            /></label>
-            <label
-              >{{ t("scheduleEnd") }}<ElInput v-model="form.end" type="time"
-            /></label>
-          </div>
-          <label
-            >{{ t("scheduleNext") }}<ElInput v-model="form.success"
-          /></label>
-          <ElCheckbox v-model="form.cleanup">{{
-            t("retention_enable")
-          }}</ElCheckbox>
-          <template v-if="form.cleanup">
-            <p>{{ t("retention_hint") }}</p>
-            <div class="line">
-              <label v-for="rule in rules" :key="rule"
-                >{{ t("retention_" + rule) }}
-                <ElInputNumber
-                  v-model="form.retention[rule]"
-                  :aria-label="t('retention_' + rule)"
-                  :min="0"
-                  :max="1000000"
-                  :precision="0"
-                  :disabled="busy || !!pending"
-                />
-              </label>
-            </div>
-          </template>
-        </fieldset>
-      </div>
-      <div v-if="!pending" class="line">
-        <ElButton
-          type="primary"
-          :disabled="busy || isFetching || !ready"
-          @click="submit('previewSchedule')"
-          >{{ t("previewSchedule") }}</ElButton><ElButton
-          :disabled="busy"
-          @click="reset"
-          >{{ t("cancel") }}</ElButton
-        >
-      </div>
-      <div v-else-if="pending.schedule?.items">
-        <p>
-          {{ pending.zone }} · {{ pending.draft.calendar }} ·
-          {{ pending.times.join(" · ") }}
-        </p>
-        <ul>
-          <li v-for="item in pending.schedule.items" :key="item.id">
-            {{ item.dataset }} · {{ item.id }}
-          </li>
-        </ul>
-        <template v-if="pending.schedule.retention">
-          <p role="alert">{{ t("retention_warning") }}</p>
-          <ul v-if="pending.schedule.decisions?.length">
-            <li v-for="row in pending.schedule.decisions" :key="row.name">
-              {{ row.name }} · {{ t("retention_" + row.action) }} ·
-              {{ t("retention_" + row.reason) }}
+    <p
+      v-if="notice && !surface"
+      :role="notice === 'editor_saved' ? 'status' : 'alert'"
+    >
+      {{ t(notice) }}
+    </p>
+    <EditSurface
+      v-if="surface && data && !error && !denied"
+      :return-to="trigger"
+      :drawer="surface !== 'control'"
+      :busy="busy || controlling"
+      :title="
+        t(
+          surface === 'create'
+            ? 'scheduleCreate'
+            : surface === 'edit'
+              ? 'scheduleEdit'
+              : 'scheduleControl',
+        )
+      "
+      @cancel="dismiss"
+    >
+      <p v-if="notice" role="alert">{{ t(notice) }}</p>
+      <p v-if="busy" role="status">{{ t("fetching") }}</p>
+      <template v-if="surface === 'control'">
+        <Control
+          v-if="saved"
+          :name="saved.draft.name"
+          schedule-only
+          @busy="controlling = $event"
+          @changed="refetch()"
+          @denied="revoke"
+        />
+        <ElButton :disabled="busy || controlling" @click="dismiss">{{
+          t("zvol_close")
+        }}</ElButton>
+      </template>
+      <template v-else-if="surface === 'create' || saved">
+        <details v-if="saved">
+          <summary>
+            {{ t("openSchedule") }} · {{ saved.draft.name }} ·
+            {{ saved.scheduleId }}
+          </summary>
+          <ul>
+            <li v-for="item in saved.schedule?.items" :key="item.id">
+              {{ item.dataset }} · {{ item.id }}
             </li>
           </ul>
-          <p v-else>{{ t("retention_empty") }}</p>
-        </template>
-        <p>{{ t("scheduleRisk") }} {{ form.start }} – {{ form.end }}</p>
-        <label
-          >{{ t("editor_target") }} · {{ name
-          }}<ElInput v-model="confirmName" autocomplete="off"
-        /></label>
-        <label
-          >{{ t("editor_password")
-          }}<ElInput
-            v-model="password"
-            type="password"
-            autocomplete="current-password"
-        /></label>
-        <ElButton
-          type="primary"
-          :disabled="!password || confirmName !== name"
-          @click="submit('saveSchedule')"
-          >{{ t("saveSchedule") }}</ElButton
-        >
-        <ElButton @click="dismiss">{{ t("cancel") }}</ElButton>
-      </div>
-    </template>
+        </details>
+        <div class="q-panel q-form">
+          <fieldset :disabled="busy || !!pending">
+            <label
+              >{{ t("scheduleName")
+              }}<ElInput
+                v-model="form.key"
+                :disabled="!!form.revision"
+                maxlength="35"
+            /></label>
+            <strong>{{ name }}</strong>
+            <label
+              >{{ t("sc_dataset") }}<ElInput v-model="form.dataset"
+            /></label>
+            <ElCheckbox v-model="form.recursive">{{
+              t("sc_recursive")
+            }}</ElCheckbox>
+            <label
+              >{{ t("scrubRule") }}<ElInput v-model="form.calendar"
+            /></label>
+            <p>{{ t("scheduleHint") }}</p>
+            <ElCheckbox v-model="allDay">{{ t("scheduleAllDay") }}</ElCheckbox>
+            <div v-if="!allDay" class="line">
+              <label
+                >{{ t("scheduleStart")
+                }}<ElInput v-model="form.start" type="time"
+              /></label>
+              <label
+                >{{ t("scheduleEnd") }}<ElInput v-model="form.end" type="time"
+              /></label>
+            </div>
+            <label
+              >{{ t("scheduleNext") }}<ElInput v-model="form.success"
+            /></label>
+            <ElCheckbox v-model="form.cleanup">{{
+              t("retention_enable")
+            }}</ElCheckbox>
+            <template v-if="form.cleanup">
+              <p>{{ t("retention_hint") }}</p>
+              <div class="line">
+                <label v-for="rule in rules" :key="rule"
+                  >{{ t("retention_" + rule) }}
+                  <ElInputNumber
+                    v-model="form.retention[rule]"
+                    :aria-label="t('retention_' + rule)"
+                    :min="0"
+                    :max="1000000"
+                    :precision="0"
+                    :disabled="busy || !!pending"
+                  />
+                </label>
+              </div>
+            </template>
+          </fieldset>
+        </div>
+        <div v-if="!pending" class="line">
+          <ElButton
+            type="primary"
+            :disabled="busy || isFetching || !ready"
+            @click="submit('previewSchedule')"
+            >{{ t("previewSchedule") }}</ElButton><ElButton
+            :disabled="busy"
+            @click="reset"
+            >{{ t("cancel") }}</ElButton
+          >
+        </div>
+        <div v-else-if="pending.schedule?.items">
+          <p>
+            {{ pending.zone }} · {{ pending.draft.calendar }} ·
+            {{ pending.times.join(" · ") }}
+          </p>
+          <ul>
+            <li v-for="item in pending.schedule.items" :key="item.id">
+              {{ item.dataset }} · {{ item.id }}
+            </li>
+          </ul>
+          <template v-if="pending.schedule.retention">
+            <p role="alert">{{ t("retention_warning") }}</p>
+            <ul v-if="pending.schedule.decisions?.length">
+              <li v-for="row in pending.schedule.decisions" :key="row.name">
+                {{ row.name }} · {{ t("retention_" + row.action) }} ·
+                {{ t("retention_" + row.reason) }}
+              </li>
+            </ul>
+            <p v-else>{{ t("retention_empty") }}</p>
+          </template>
+          <p>{{ t("scheduleRisk") }} {{ form.start }} – {{ form.end }}</p>
+          <label
+            >{{ t("editor_target") }} · {{ name
+            }}<ElInput v-model="confirmName" autocomplete="off"
+          /></label>
+          <label
+            >{{ t("editor_password")
+            }}<ElInput
+              v-model="password"
+              type="password"
+              autocomplete="current-password"
+          /></label>
+          <ElButton
+            type="primary"
+            :disabled="!password || confirmName !== name"
+            @click="submit('saveSchedule')"
+            >{{ t("saveSchedule") }}</ElButton
+          >
+          <ElButton @click="dismiss">{{ t("cancel") }}</ElButton>
+        </div>
+      </template>
+    </EditSurface>
   </section>
 </template>
 <style scoped>
@@ -454,6 +544,14 @@ label {
   gap: 1rem;
   flex-wrap: wrap;
   margin: 0.6rem 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.actions .el-button {
+  margin: 0;
 }
 td a {
   display: block;

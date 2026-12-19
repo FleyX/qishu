@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElButton, ElInput } from "element-plus";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -13,7 +13,13 @@ type Action = Exclude<
   Query["action"],
   "compare" | "open" | "save" | "preview" | "inspect"
 >;
-const props = defineProps<{ name: string }>();
+const props = defineProps<{ name: string; scheduleOnly?: boolean }>();
+const emit = defineEmits<{ busy: [value: boolean]; changed: []; denied: [] }>();
+let active = true;
+onBeforeUnmount(() => {
+  active = false;
+  reset();
+});
 const { t, te } = useI18n();
 const client = useQueryClient();
 const state = ref<Result["control"]>(),
@@ -34,6 +40,7 @@ function reset() {
   password.value = "";
   confirmName.value = "";
 }
+watch(busy, (value) => emit("busy", value), { flush: "sync" });
 let revision = "";
 async function load(action?: Action) {
   if (busy.value) return;
@@ -61,7 +68,9 @@ async function load(action?: Action) {
         persistent: false,
       },
     };
-    return request<Result>("tasks/editor", await write(body));
+    const init = await write(body);
+    if (!active) throw new Error();
+    return request<Result>("tasks/editor", init);
   };
   try {
     if (action) {
@@ -73,6 +82,11 @@ async function load(action?: Action) {
       }
     }
     const r = await send("inspect");
+    if (
+      props.scheduleOnly &&
+      (r.draft.name !== props.name || r.control?.user !== "root")
+    )
+      throw new Error();
     if (r.code !== "ok" || !r.control || !r.draft.revision) throw new Error();
     revision = r.draft.revision;
     state.value = r.control;
@@ -87,6 +101,7 @@ async function load(action?: Action) {
           "invalid_request",
         ].includes(e.code))
     ) {
+      if ([401, 403].includes(e.status)) emit("denied");
       success.value = "";
       notice.value = message(e);
     } else if (
@@ -100,6 +115,7 @@ async function load(action?: Action) {
         action && !success.value ? "editor_unknown" : "editor_unavailable";
   } finally {
     busy.value = false;
+    if (action) emit("changed");
     if (action) void client.invalidateQueries({ queryKey: ["tasks"] });
   }
 }
@@ -108,11 +124,13 @@ onMounted(() => load());
 <template>
   <section class="q-panel">
     <h2>{{ t("taskControl") }} · {{ name }}</h2>
-    <RouterLink to="/tasks">{{ t("allTasks") }}</RouterLink>
-    ·
-    <RouterLink :to="{ query: { timer: name } }">{{
-      t("runHistory")
-    }}</RouterLink>
+    <template v-if="!scheduleOnly"
+      ><RouterLink to="/tasks">{{ t("allTasks") }}</RouterLink>
+      ·
+      <RouterLink :to="{ query: { timer: name } }">{{
+        t("runHistory")
+      }}</RouterLink></template
+    >
     <p v-if="busy" role="status">{{ t("fetching") }}</p>
     <p v-if="success" role="status">{{ t(success) }}</p>
     <p v-if="notice" role="alert">{{ t(notice) }}</p>
@@ -176,20 +194,22 @@ onMounted(() => load());
         <ElButton @click="pending = state.enabled ? 'disable' : 'enable'">{{
           t(state.enabled ? "control_disable" : "control_enable")
         }}</ElButton>
-        <ElButton @click="pending = state.running ? 'stop' : 'run'">{{
-          t(state.running ? "control_stop" : "control_run")
-        }}</ElButton>
-        <ElButton
-          type="danger"
-          plain
-          :disabled="
-            state.running ||
-            !!state.upstreamIncomplete ||
-            !!state.upstream?.length ||
-            !!state.downstream
-          "
-          @click="pending = 'delete'"
-          >{{ t("control_delete") }}</ElButton
+        <template v-if="!scheduleOnly"
+          ><ElButton @click="pending = state.running ? 'stop' : 'run'">{{
+            t(state.running ? "control_stop" : "control_run")
+          }}</ElButton>
+          <ElButton
+            type="danger"
+            plain
+            :disabled="
+              state.running ||
+              !!state.upstreamIncomplete ||
+              !!state.upstream?.length ||
+              !!state.downstream
+            "
+            @click="pending = 'delete'"
+            >{{ t("control_delete") }}</ElButton
+          ></template
         >
       </template>
     </template>

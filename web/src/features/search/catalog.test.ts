@@ -92,7 +92,8 @@ it.each([true, false])(
 );
 
 it("reserves snapshot policies and background operations for admins", () => {
-  for (const path of ["/zfs/schedules", "/operations", "/files", "/shares"]) {
+  expect(pages(true).map((hit) => hit.path)).not.toContain("/zfs/schedules");
+  for (const path of ["/operations", "/files", "/shares"]) {
     expect(pages(false).map((hit) => hit.path)).not.toContain(path);
     expect(pages(true).map((hit) => hit.path)).toContain(path);
   }
