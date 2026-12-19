@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EditSurface from "./components/EditSurface.vue";
 import { computed, onUnmounted, ref } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ElButton } from "element-plus";
@@ -121,6 +122,7 @@ const busy = ref(false),
   failure = ref(""),
   drag = ref<number>();
 function edit(rows?: Item[], reset = standard.value) {
+  drag.value = undefined;
   useDefaults = reset;
   draft.value = rows?.map((r) => ({ ...r }));
   failure.value = "";
@@ -196,10 +198,15 @@ async function save() {
   <template v-else>
     <div class="tools">
       <h1>{{ t("home") }}</h1>
-      <ElButton v-if="!draft" @click="edit(layout)">{{
-        t("editLayout")
-      }}</ElButton>
-      <template v-else>
+      <ElButton @click="edit(layout)">{{ t("editLayout") }}</ElButton>
+    </div>
+    <EditSurface
+      drawer
+      v-if="draft"
+      :title="t('editLayout')"
+      :busy="busy"
+      @cancel="edit()"
+      ><div class="tools">
         <ElButton :disabled="busy" @click="edit(defaults, true)">{{
           t("resetLayout")
         }}</ElButton>
@@ -207,57 +214,56 @@ async function save() {
         <ElButton type="primary" :loading="busy" @click="save">{{
           t("saveLayout")
         }}</ElButton>
-      </template>
-    </div>
-    <div v-if="draft" class="editor q-panel">
-      <p>{{ t("layoutHint") }}</p>
-      <div
-        v-for="(row, i) in draft"
-        :key="row.id"
-        class="widget"
-        :draggable="!busy"
-        role="group"
-        :aria-label="t(labels[row.id])"
-        @dragstart="
-          drag = i;
-          $event.dataTransfer?.setData('text/plain', row.id);
-        "
-        @dragend="drag = undefined"
-        @dragover.prevent
-        @drop.prevent="move(drag, i)"
-      >
-        <strong>{{ i + 1 }} · {{ t(labels[row.id]) }}</strong>
-        <ElButton :disabled="busy || !i" @click="move(i, i - 1)">{{
-          t("moveUp")
-        }}</ElButton>
-        <ElButton
-          :disabled="busy || i === draft.length - 1"
-          @click="move(i, i + 1)"
-          >{{ t("moveDown") }}</ElButton
-        >
-        <ElButton
-          v-for="option in choices"
-          :key="option"
-          :disabled="busy"
-          :aria-pressed="row.width === option || row.visibility === option"
-          @click="setOption(i, option)"
-          >{{ t("widget_" + option) }}</ElButton
-        >
       </div>
-      <div class="targets">
-        <span
-          v-for="option in choices"
-          :key="option"
+      <div class="editor">
+        <p>{{ t("layoutHint") }}</p>
+        <div
+          v-for="(row, i) in draft"
+          :key="row.id"
+          class="widget"
+          :draggable="!busy"
+          role="group"
+          :aria-label="t(labels[row.id])"
+          @dragstart="
+            drag = i;
+            $event.dataTransfer?.setData('text/plain', row.id);
+          "
+          @dragend="drag = undefined"
           @dragover.prevent
-          @drop.prevent="setOption(drag, option)"
-          >{{ t("widget_" + option) }}</span
+          @drop.prevent="move(drag, i)"
         >
-      </div>
-      <p v-if="failure" role="alert">
-        {{ t(failure) }} {{ t("layoutUnconfirmed") }}
-      </p>
-    </div>
-    <Signals
+          <strong>{{ i + 1 }} · {{ t(labels[row.id]) }}</strong>
+          <ElButton :disabled="busy || !i" @click="move(i, i - 1)">{{
+            t("moveUp")
+          }}</ElButton>
+          <ElButton
+            :disabled="busy || i === draft.length - 1"
+            @click="move(i, i + 1)"
+            >{{ t("moveDown") }}</ElButton
+          >
+          <ElButton
+            v-for="option in choices"
+            :key="option"
+            :disabled="busy"
+            :aria-pressed="row.width === option || row.visibility === option"
+            @click="setOption(i, option)"
+            >{{ t("widget_" + option) }}</ElButton
+          >
+        </div>
+        <div class="targets">
+          <span
+            v-for="option in choices"
+            :key="option"
+            @dragover.prevent
+            @drop.prevent="setOption(drag, option)"
+            >{{ t("widget_" + option) }}</span
+          >
+        </div>
+        <p v-if="failure" role="alert">
+          {{ t(failure) }} {{ t("layoutUnconfirmed") }}
+        </p>
+      </div> </EditSurface
+    ><Signals
       v-if="!standard && !disconnected"
       :protection="visible?.some((r) => r.id === 'protection')"
     />

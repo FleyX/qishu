@@ -222,6 +222,7 @@ watchEffect(() => {
           <ElButton
             text
             :icon="collapsed ? Expand : Fold"
+            :title="t(collapsed ? 'expand' : 'fold')"
             :aria-label="t(collapsed ? 'expand' : 'fold')"
             :aria-expanded="!collapsed"
             @click="collapsed = !collapsed"

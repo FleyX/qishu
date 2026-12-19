@@ -154,16 +154,17 @@ it("keeps hidden widgets unmounted and rejects stale account layouts", async () 
       "/api/tasks/failures",
     ]);
     await page.get(".tools button").trigger("click");
+    await flushPromises();
     await page.findAll(".widget")[0]!.findAll("button")[1]!.trigger("click");
     await page.findAll(".widget")[0]!.findAll("button")[3]!.trigger("click");
-    await page.get(".tools button:last-child").trigger("click");
+    await page.get(".el-drawer .tools button:last-child").trigger("click");
     await flushPromises();
     expect(page.get('[role="alert"]').text()).toContain(
       i18n.global.t("layoutUnconfirmed"),
     );
     expect(items[0]?.id).toBe("monitor");
     reject = false;
-    await page.get(".tools button:last-child").trigger("click");
+    await page.get(".el-drawer .tools button:last-child").trigger("click");
     await flushPromises();
     expect(items[0]).toMatchObject({ id: "tasks", width: "full" });
     expect(items).toHaveLength(widgetIDs.length);
@@ -174,6 +175,7 @@ it("keeps hidden widgets unmounted and rejects stale account layouts", async () 
     page = home();
     await flushPromises();
     await page.get(".tools button").trigger("click");
+    await flushPromises();
     expect(page.findAll(".widget")[0]!.text()).toContain(
       i18n.global.t("upcoming"),
     );
@@ -187,7 +189,7 @@ it("keeps hidden widgets unmounted and rejects stale account layouts", async () 
     await page.findAll(".widget")[2]!.trigger("drop");
     await page.findAll(".widget")[2]!.trigger("dragstart");
     await page.get(".targets span:first-child").trigger("drop");
-    await page.get(".tools button:last-child").trigger("click");
+    await page.get(".el-drawer .tools button:last-child").trigger("click");
     await flushPromises();
     expect(items[2]).toMatchObject({ id: "tasks", width: "half" });
     page.unmount();
@@ -353,12 +355,13 @@ it("clears revoked data, cancels pending reads and keeps unrelated summaries", a
     expect(page.text()).toContain("alert-A");
     expect(pending?.aborted).toBe(false);
     await page.get(".tools button").trigger("click");
+    await flushPromises();
     await page
       .findAll(".widget")
       [widgetIDs.indexOf("network")]!.findAll("button")
       .at(-1)!
       .trigger("click");
-    await page.get(".tools button:last-child").trigger("click");
+    await page.get(".el-drawer .tools button:last-child").trigger("click");
     await flushPromises();
     expect(pending?.aborted).toBe(true);
     expect(page.find('[data-widget="network"]').exists()).toBe(false);
@@ -463,11 +466,12 @@ it("keeps evidence linked with every widget hidden and discards cancelled defaul
       { path: "/disks", query: { device: "sdd" } },
     ]);
     await page.get(".tools button").trigger("click");
-    await page.get(".tools button").trigger("click");
+    await flushPromises();
+    await page.get(".el-drawer .tools button").trigger("click");
     expect(
       page.get(".widget button:nth-last-child(2)").attributes("aria-pressed"),
     ).toBe("true");
-    await page.findAll(".tools button")[1].trigger("click");
+    await page.findAll(".el-drawer .tools button")[1].trigger("click");
     expect(page.find("[data-widget]").exists()).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(3);
     await page.setProps({ disconnected: true });

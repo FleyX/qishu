@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EditSurface from "../../components/EditSurface.vue";
 import { ref, watch, nextTick } from "vue";
 import { ElButton, ElInput } from "element-plus";
 import "element-plus/theme-chalk/el-input.css";
@@ -19,18 +20,32 @@ const rows = ref<Result["items"]>(null),
   busy = ref(false),
   notice = ref(""),
   target = ref("");
+const trigger = ref<HTMLElement>();
 const review = ref<HTMLElement>();
 watch(
   () => props.readonly,
   () => {
-    pending.value = undefined;
+    cancel();
   },
 );
-const drafts = ref<Record<string, string>>({});
+const draft = ref<Query>();
+function cancel() {
+  draft.value = undefined;
+  pending.value = undefined;
+  target.value = "";
+  notice.value = "";
+}
 function preview(v: Volume, action: Query["action"]) {
+  if (document.activeElement instanceof HTMLElement)
+    trigger.value = document.activeElement;
+  cancel();
+  if (!v.target && !v.current) {
+    draft.value = { device: v.device, path: "", action };
+    return;
+  }
   void run({
     device: v.device,
-    path: v.target || v.current || drafts.value[v.device] || "",
+    path: v.target || v.current,
     action,
   });
 }
@@ -63,6 +78,7 @@ async function run(q: Query) {
       notice.value = q.confirmed ? "fs_unknown" : message(e);
     }
   } finally {
+    draft.value = undefined;
     busy.value = false;
     await nextTick();
     review.value?.focus();
@@ -76,36 +92,56 @@ async function run(q: Query) {
       t("fs_list")
     }}</el-button>
     <p v-if="notice" role="status">{{ target }} {{ t(notice) }}</p>
-    <div
-      v-if="pending && !readonly"
-      role="alert"
-      class="review"
-      ref="review"
-      tabindex="-1"
+    <EditSurface
+      :return-to="trigger"
+      v-if="!readonly && (draft || pending)"
+      :title="t('fs_' + (pending || draft)?.action)"
+      :busy="busy"
+      @cancel="cancel"
     >
-      <p>
-        {{ t("fs_" + pending.action) }} · {{ target }} ·
-        {{
-          rows?.find((v) => v.device === pending?.device)?.fingerprint ||
-          t("unknown")
-        }}
-        ·
-        {{
-          t(
-            pending.action === "unmount"
-              ? "fs_interrupt"
-              : pending.action === "mount"
-                ? "fs_wake"
-                : "fs_next",
-          )
-        }}
-      </p>
-      <el-button @click="pending = undefined">{{ t("cancel") }}</el-button>
-      <el-button type="primary" @click="run(pending)">{{
-        t("confirm")
-      }}</el-button>
-    </div>
-    <template v-if="rows">
+      <form v-if="draft && !pending" @submit.prevent="run(draft)">
+        <label
+          >{{ draft.device }} · {{ t("fs_path")
+          }}<ElInput v-model="draft.path" :disabled="busy" required
+        /></label>
+        <ElButton :disabled="busy" @click="cancel">{{ t("cancel") }}</ElButton>
+        <ElButton
+          native-type="submit"
+          :disabled="!draft.path"
+          :loading="busy"
+          >{{ t("li_preview") }}</ElButton
+        >
+      </form>
+      <div
+        v-if="pending"
+        role="alert"
+        class="review"
+        ref="review"
+        tabindex="-1"
+      >
+        <p>
+          {{ t("fs_" + pending.action) }} · {{ target }} ·
+          {{
+            rows?.find((v) => v.device === pending?.device)?.fingerprint ||
+            t("unknown")
+          }}
+          ·
+          {{
+            t(
+              pending.action === "unmount"
+                ? "fs_interrupt"
+                : pending.action === "mount"
+                  ? "fs_wake"
+                  : "fs_next",
+            )
+          }}
+        </p>
+        <el-button @click="cancel">{{ t("cancel") }}</el-button>
+        <el-button type="primary" @click="run(pending)">{{
+          t("confirm")
+        }}</el-button>
+      </div> </EditSurface
+    ><template v-if="rows">
       <p v-if="!rows.length">{{ t("fs_empty") }}</p>
       <p v-else>{{ t("fs_hint") }}</p>
       <div class="volumes">
@@ -118,13 +154,6 @@ async function run(q: Query) {
             · {{ t("fs_" + v.boot) }} {{ v.target }}
           </p>
           <div class="actions" v-if="v.writable && !readonly">
-            <el-input
-              v-if="!v.target && !v.current"
-              v-model="drafts[v.device]"
-              :disabled="busy || !!pending"
-              :aria-label="v.device + ' ' + t('fs_path')"
-              :placeholder="t('fs_path')"
-            />
             <el-button
               v-for="action in [
                 v.current ? 'unmount' : 'mount',
@@ -132,10 +161,7 @@ async function run(q: Query) {
               ] as const"
               :key="action"
               :disabled="
-                busy ||
-                !!pending ||
-                (action === 'enable' && !!v.current) ||
-                !(v.current || v.target || drafts[v.device])
+                busy || !!pending || (action === 'enable' && !!v.current)
               "
               @click="preview(v, action)"
               >{{ t("fs_" + action) }}</el-button

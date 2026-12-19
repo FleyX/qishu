@@ -200,7 +200,9 @@ it("shows alert suppression and clears the policy on permission loss", async () 
     });
   });
   const page = setup(true);
-  expect(page.text()).toContain("正在加载告警策略");
+  expect(page.find("textarea").exists()).toBe(false);
+  await page.get(".edit-policy").trigger("click");
+  await flushPromises();
   await flushPromises();
   for (const kind of [
     "企业微信机器人",
@@ -235,6 +237,7 @@ it("shows alert suppression and clears the policy on permission loss", async () 
     .trigger("click");
   await flushPromises();
   expect(page.find("fieldset").exists()).toBe(false);
+  expect(page.find(".edit-policy").exists()).toBe(false);
   expect(page.text()).toContain("访问被拒绝");
   page.unmount();
 });

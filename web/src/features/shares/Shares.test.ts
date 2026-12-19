@@ -90,10 +90,15 @@ it.each(["zh-CN", "en"] as const)(
       });
       expect(page.text()).toContain(messages[locale].result_restored);
       expect(page.find(".dialog input").exists()).toBe(false);
+      expect(page.find(".directory input").exists()).toBe(false);
+      await page.get(".heading button:last-child").trigger("click");
+      await flushPromises();
       expect(page.find(".directory input").exists()).toBe(true);
       failed = true;
       await page.get("button").trigger("click");
       await flushPromises();
+      expect(page.find(".directory input").exists()).toBe(false);
+      expect(page.findAll(".heading button")).toHaveLength(1);
       expect(page.text()).not.toContain("archive");
       expect(page.text()).toContain(i18n.global.t("forbidden"));
       await page.setProps({ admin: false });

@@ -4,6 +4,8 @@
 
 ## 内部协议
 
+- 支持列表与详情按需打开表单。清单读取不创建资源、不执行编辑、不回显已保存的秘密。服务端独立检查身份、目标、版本与确认范围，不能信任入口可见性。放弃未提交的表单无需发送写请求。明确区分已核实、部分生效和结果未知，便于客户端刷新对应资源并避免重放。
+
 - 公开存活检查 GET /api/health，返回 `{"data":{"status":"ok"}}`。错误使用相应 HTTP 状态与 `{"error":{"code":"not_found"}}`。错误码稳定，用户提示由前端本地化。未知 API 禁止回退 HTML。
 - 新业务接口先定义 [OpenAPI 契约](openapi.yaml)。在 web 下执行 `pnpm exec openapi-typescript ../docs/openapi.yaml -o src/openapi.d.ts`，make lint 用 --check 拒绝过期类型。
 - GET /api/session 查询本人，POST 登录，DELETE 退出。POST /api/password 校验当前密码并撤销本人全部会话。写操作须带同源 Origin 和 GET /api/csrf 返回的 X-CSRF-Token 值，登录后重新获取。400 参数无效，401 凭据错误或会话失效，403 拒绝访问，429 限流，503 状态不可用。

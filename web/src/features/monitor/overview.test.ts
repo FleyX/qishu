@@ -231,6 +231,7 @@ it("edits sampling with a stable baseline and reports rejection", async () => {
   });
   try {
     await page.get("button").trigger("click");
+    await flushPromises();
     const field = page.get("input");
     field.element.focus();
     expect(document.activeElement).toBe(field.element);

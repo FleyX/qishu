@@ -10,6 +10,7 @@ import type { paths } from "../../openapi";
 type Endpoint = paths["/api/directories"]["post"];
 type Query = Endpoint["requestBody"]["content"]["application/json"];
 type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
+const emit = defineEmits<{ changed: []; denied: [reason: string] }>();
 const props = defineProps<{ admin: boolean }>();
 const { t } = useI18n();
 const path = ref(""),
@@ -47,6 +48,7 @@ function label(i: number) {
 const result = ref<Result>(),
   busy = ref(false),
   error = ref("");
+defineExpose({ busy });
 const preview = computed(() => result.value?.code === "preview");
 const locked = computed(() => busy.value || preview.value);
 const readOnly = computed(() =>
@@ -127,6 +129,7 @@ async function run(inspect = false) {
     const r = await request<Result>("directories", await write(q));
     if (!props.admin) return;
     result.value = r;
+    if (commit) emit("changed");
     if (inspect && r.current && action.value === "replace")
       masks.value[0] = (parseInt(r.current.mode, 8) & 0o2777)
         .toString(8)
@@ -136,14 +139,15 @@ async function run(inspect = false) {
       commit && ["offline", "invalid_response"].includes(message(e))
         ? "dir_unknown"
         : message(e);
+    if (["unauthorized", "forbidden"].includes(error.value))
+      emit("denied", error.value);
   } finally {
     busy.value = false;
   }
 }
 </script>
 <template>
-  <section class="directory q-panel">
-    <h2>{{ t("directoryRequest") }}</h2>
+  <section class="directory">
     <p v-if="!admin" role="alert">{{ t("forbidden") }}</p>
     <form v-else @submit.prevent="run()">
       <p>{{ t("dir_help") }}</p>

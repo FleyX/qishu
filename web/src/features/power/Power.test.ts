@@ -148,9 +148,12 @@ it("binds a specific time and cancellation to the preview, clears plans on denia
     global: { plugins: [i18n] },
   });
   await flushPromises();
+  expect(p.find("input").exists()).toBe(false);
+  await p.get("fieldset button").trigger("click");
+  await flushPromises();
   await p.get('input[value="time"]').setValue(true);
   await p.get('input[type="datetime-local"]').setValue("2090-06-01T12:30");
-  await p.findAll("fieldset button")[1]!.trigger("click");
+  await p.findAll(".el-dialog fieldset button")[1]!.trigger("click");
   await flushPromises();
   expect(calls[1]).toMatchObject({ action: "schedulePoweroff", at });
   expect(p.get("form").text()).toContain(

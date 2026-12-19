@@ -313,6 +313,7 @@ async function openLink(x: Entry) {
             :icon="icon"
             :aria-pressed="draft.icon === key"
             :type="draft.icon === key ? 'primary' : 'default'"
+            :title="t('nav' + key[0].toUpperCase() + key.slice(1))"
             :aria-label="t('nav' + key[0].toUpperCase() + key.slice(1))"
             @click="draft.icon = key"
           />

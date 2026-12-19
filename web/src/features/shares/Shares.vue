@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EditSurface from "../../components/EditSurface.vue";
 import DualAccess from "./DualAccess.vue";
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
@@ -19,6 +20,9 @@ type Query = Post["requestBody"]["content"]["application/json"];
 const props = defineProps<{ admin: boolean; observation?: boolean }>();
 const { t } = useI18n({ messages });
 const { t: common } = useI18n({ useScope: "global" });
+const directoryOpen = ref(false);
+const directory = ref<InstanceType<typeof Directories>>();
+const denial = ref("");
 const protocols = ["smb", "nfs"] as const;
 type Protocol = (typeof protocols)[number];
 const pathsByProtocol = {
@@ -65,6 +69,17 @@ function clear() {
   target.value = "";
   password.value = "";
 }
+watch(
+  () => [props.admin, props.observation, error.value],
+  () => {
+    if (
+      !props.admin ||
+      props.observation ||
+      ["unauthorized", "forbidden"].includes(message(error.value))
+    )
+      directoryOpen.value = false;
+  },
+);
 watch(
   () => props.admin,
   () => {
@@ -121,7 +136,17 @@ async function apply() {
       <ElButton :disabled="busy || isFetching" @click="refetch()">{{
         t("refreshPreview")
       }}</ElButton>
+      <ElButton
+        v-if="
+          !observation &&
+          !denial &&
+          !['unauthorized', 'forbidden'].includes(message(error))
+        "
+        @click="directoryOpen = true"
+        >{{ common("directoryRequest") }}</ElButton
+      >
     </div>
+    <p v-if="denial" role="alert">{{ common(denial) }}</p>
     <p v-if="notice" role="status">
       {{ notice.startsWith("result_") ? t(notice) : common(notice) }}
     </p>
@@ -243,7 +268,26 @@ async function apply() {
       :disabled="busy || isFetching"
       @refresh="refetch()"
     />
-    <Directories v-if="!observation" :admin="admin" />
+    <EditSurface
+      drawer
+      v-if="directoryOpen && !observation"
+      :title="common('directoryRequest')"
+      :busy="directory?.busy"
+      @cancel="directoryOpen = false"
+    >
+      <Directories
+        ref="directory"
+        :admin="admin"
+        @changed="refetch()"
+        @denied="
+          denial = $event;
+          directoryOpen = false;
+        "
+      />
+      <ElButton :disabled="directory?.busy" @click="directoryOpen = false">{{
+        common("dsClose")
+      }}</ElButton></EditSurface
+    >
   </section>
 </template>
 <style scoped>

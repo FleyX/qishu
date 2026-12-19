@@ -87,3 +87,47 @@ it("separates boot and current state, cancels locally and requires a fresh previ
     vi.unstubAllGlobals();
   }
 });
+
+it("discards paths on cancel, target change and loss of write access", async () => {
+  const requests: unknown[] = [];
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path === "/api/csrf")
+      return Response.json({ data: { csrf: "synthetic" } });
+    requests.push(JSON.parse(String(init.body)));
+    return Response.json({
+      data: {
+        code: "ok",
+        items: ["sdb1", "sdc1"].map((device) => ({
+          device,
+          type: "xfs",
+          boot: "none",
+          writable: true,
+        })),
+      },
+    });
+  });
+  const page = mount(Mounts, {
+    global: {
+      plugins: [i18n, [VueQueryPlugin, { queryClient: new QueryClient() }]],
+    },
+  });
+  try {
+    await page.get("button").trigger("click");
+    await flushPromises();
+    expect(page.find("input").exists()).toBe(false);
+    for (const row of [0, 1]) {
+      await page.findAll("article")[row]!.get("button").trigger("click");
+      await flushPromises();
+      expect(page.get<HTMLInputElement>("input").element.value).toBe("");
+      await page.get("input").setValue("/srv/test");
+      if (!row) await page.get("form button").trigger("click");
+      else await page.setProps({ readonly: true });
+      expect(page.find("form").exists()).toBe(false);
+    }
+    expect(page.find("article button").exists()).toBe(false);
+    expect(requests).toEqual([{ action: "list" }]);
+  } finally {
+    page.unmount();
+    vi.unstubAllGlobals();
+  }
+});

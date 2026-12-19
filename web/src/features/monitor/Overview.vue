@@ -501,10 +501,9 @@ function description(title: string, reading: string) {
               idle: data.policy.idleSeconds,
             })
           }}
-
-          <Sampling v-if="admin" :policy="data.policy" @denied="deny" />
         </div>
       </details>
+      <Sampling v-if="admin" :policy="data.policy" @denied="deny" />
     </div>
   </section>
   <slot

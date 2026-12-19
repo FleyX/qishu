@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import EditSurface from "../../components/EditSurface.vue";
+import { ref, computed, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { ElButton } from "element-plus";
 import { noticeText } from "./noticeText";
@@ -20,6 +21,16 @@ type Inbox =
 type Deliveries =
   paths["/api/deliveries"]["get"]["responses"][200]["content"]["application/json"]["data"];
 const props = defineProps<{ admin: boolean }>();
+const policyOpen = ref(false),
+  policy = ref<InstanceType<typeof Alerts>>(),
+  denial = ref("");
+watch(
+  () => props.admin,
+  () => {
+    policyOpen.value = false;
+    denial.value = "";
+  },
+);
 const { t, locale } = useI18n();
 const { t: local } = useI18n({ messages: notificationMessages });
 const before = ref(0),
@@ -144,6 +155,15 @@ const deliveryFilters = computed(() => [
     matches: (row: Deliveries[number], value: string) => row.result === value,
   },
 ]);
+watch([error, recordError], (errors) => {
+  const reason = errors
+    .map(message)
+    .find((code) => ["unauthorized", "forbidden"].includes(code));
+  if (reason) {
+    denial.value = reason;
+    policyOpen.value = false;
+  }
+});
 const criteria = ref<ListCriteria>({});
 const heading = ref<HTMLElement>();
 async function mark(id: number, event: MouseEvent) {
@@ -193,6 +213,12 @@ async function mark(id: number, event: MouseEvent) {
     >
       <template #actions
         ><div class="toolbar">
+          <ElButton
+            v-if="admin && !denial"
+            class="edit-policy"
+            @click="policyOpen = true"
+            >{{ t("alerts") }}</ElButton
+          >
           <ElButton v-if="before" :disabled="busy" @click="before = 0">{{
             t("latest")
           }}</ElButton>
@@ -253,7 +279,23 @@ async function mark(id: number, event: MouseEvent) {
     >
   </section>
   <template v-if="admin">
-    <section class="q-panel policy"><Alerts /></section>
+    <p v-if="denial" role="alert">{{ t(denial) }}</p>
+    <EditSurface
+      drawer
+      v-if="policyOpen"
+      :title="t('alerts')"
+      :busy="policy?.busy"
+      @cancel="policyOpen = false"
+      ><Alerts
+        ref="policy"
+        @denied="
+          denial = $event;
+          policyOpen = false;
+        "
+      /><ElButton :disabled="policy?.busy" @click="policyOpen = false">{{
+        t("dsClose")
+      }}</ElButton></EditSurface
+    >
     <section class="q-panel">
       <Channels
         @tested="
@@ -343,9 +385,6 @@ async function mark(id: number, event: MouseEvent) {
 <style scoped>
 section + section {
   margin-top: var(--q-gap);
-}
-.policy {
-  max-width: 1200px;
 }
 .toolbar {
   display: flex;

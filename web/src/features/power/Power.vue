@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EditSurface from "../../components/EditSurface.vue";
 import { ref, watch, onUnmounted } from "vue";
 import { ElButton, ElCheckbox, ElInput } from "element-plus";
 import "element-plus/theme-chalk/el-checkbox.css";
@@ -20,6 +21,24 @@ const status = ref<Result>(),
   target = ref(""),
   password = ref(""),
   confirmed = ref(false);
+const trigger = ref<HTMLElement>();
+const scheduling = ref(false);
+const confirmation = ref<HTMLElement>();
+watch(
+  confirmation,
+  (form) => {
+    if (scheduling.value) form?.focus();
+  },
+  { flush: "post" },
+);
+function dismiss() {
+  scheduling.value = false;
+  at.value = "";
+  mode.value = "delay";
+  delay.value = 10;
+  notice.value = "";
+  clear();
+}
 const delay = ref(10),
   at = ref(""),
   mode = ref("delay");
@@ -55,6 +74,9 @@ function clear() {
 }
 async function load(body: Body) {
   if (!props.admin || busy.value) return;
+  if (body.action === "status" || body.ticket) dismiss();
+  if (!scheduling.value && document.activeElement instanceof HTMLElement)
+    trigger.value = document.activeElement;
   const id = ++generation;
   busy.value = true;
   clear();
@@ -103,9 +125,10 @@ async function load(body: Body) {
   } catch (e) {
     if (id !== generation) return;
     notice.value = message(e);
-    if (["unauthorized", "forbidden"].includes(notice.value))
+    if (["unauthorized", "forbidden"].includes(notice.value)) {
+      scheduling.value = false;
       status.value = undefined;
-    else if (
+    } else if (
       // 重启可能在执行后中断会话复核，此时 503 也不能证明请求失败。
       submitted &&
       ["offline", "invalid_response", "unavailable"].includes(notice.value)
@@ -135,11 +158,7 @@ watch(
   () => props.admin,
   (admin) => {
     generation++;
-    at.value = "";
-    mode.value = "delay";
-    delay.value = 10;
-    notice.value = "";
-    clear();
+    dismiss();
     status.value = undefined;
     busy.value = false;
     if (admin) void load({ action: "status" });
@@ -161,7 +180,7 @@ onUnmounted(() => {
       >{{ t("refresh") }}</ElButton
     >
     <p v-if="busy" role="status">{{ t("powerLoading") }}</p>
-    <p v-if="notice" role="alert">{{ t(notice) }}</p>
+    <p v-if="notice && !scheduling" role="alert">{{ t(notice) }}</p>
     <p>{{ t("powerGuide") }}</p>
     <template v-if="status">
       <div class="q-panel">
@@ -187,121 +206,145 @@ onUnmounted(() => {
           {{ t("empty") }}
         </p>
       </div>
-      <template v-if="!preview"
-        ><div class="immediate">
+      <div class="immediate">
+        <ElButton
+          v-for="op in ['reboot', 'poweroff'] as const"
+          :key="op"
+          :disabled="busy"
+          @click="load({ action: op })"
+          >{{ t("powerPreview") }} · {{ t("power_" + op) }}</ElButton
+        >
+      </div>
+      <fieldset
+        v-if="
+          (!status.external && !status.unverified) ||
+          status.plan?.state === 'pending'
+        "
+        class="q-panel"
+        :disabled="busy"
+      >
+        <legend>{{ t("powerSchedule") }}</legend>
+        <p>{{ t("powerScheduleHelp") }}</p>
+        <ElButton
+          v-if="
+            status.plan?.source === 'qishu' &&
+            status.plan.state === 'pending' &&
+            status.plan.id
+          "
+          @click="load({ action: 'cancelPlan', planId: status.plan.id })"
+          >{{ t("power_cancelPlan") }}</ElButton
+        >
+        <ElButton
+          v-else-if="!status.unverified && !status.external"
+          @click="
+            trigger = $event.currentTarget as HTMLElement;
+            scheduling = true;
+            notice = '';
+          "
+          >{{ t("powerSchedule") }}</ElButton
+        >
+      </fieldset>
+    </template>
+    <EditSurface
+      v-if="scheduling || preview"
+      :return-to="trigger"
+      :title="t(preview ? 'power_' + action : 'powerSchedule')"
+      :busy="busy"
+      @cancel="dismiss"
+    >
+      <fieldset v-if="scheduling && !preview" :disabled="busy">
+        <p>{{ t("powerScheduleHelp") }}</p>
+        <label
+          ><input
+            type="radio"
+            name="powerTimeMode"
+            v-model="mode"
+            value="delay"
+          />{{ t("powerDelay") }}</label
+        >
+        <ElInput
+          v-if="mode === 'delay'"
+          v-model.number="delay"
+          type="number"
+          min="1"
+          :aria-label="t('powerDelay')"
+        />
+        <label
+          ><input
+            type="radio"
+            name="powerTimeMode"
+            v-model="mode"
+            value="time"
+          />{{ t("powerTime") }} · {{ zone }}</label
+        >
+        <input
+          v-if="mode === 'time'"
+          type="datetime-local"
+          v-model="at"
+          :aria-label="t('powerTime')"
+        />
+        <div>
           <ElButton
-            v-for="op in ['reboot', 'poweroff'] as const"
+            v-for="op in ['scheduleReboot', 'schedulePoweroff'] as const"
             :key="op"
-            :disabled="busy"
-            @click="load({ action: op })"
+            @click="schedule(op)"
             >{{ t("powerPreview") }} · {{ t("power_" + op) }}</ElButton
           >
         </div>
-        <fieldset
-          v-if="
-            (!status.external && !status.unverified) ||
-            status.plan?.state === 'pending'
-          "
-          class="q-panel"
-          :disabled="busy"
-        >
-          <legend>{{ t("powerSchedule") }}</legend>
-          <p>{{ t("powerScheduleHelp") }}</p>
-          <ElButton
-            v-if="
-              status.plan?.source === 'qishu' &&
-              status.plan.state === 'pending' &&
-              status.plan.id
-            "
-            @click="load({ action: 'cancelPlan', planId: status.plan.id })"
-            >{{ t("power_cancelPlan") }}</ElButton
-          >
-          <template v-else-if="!status.unverified && !status.external">
-            <label
-              ><input
-                type="radio"
-                name="powerTimeMode"
-                v-model="mode"
-                value="delay"
-              />{{ t("powerDelay") }}</label
-            >
-            <ElInput
-              v-if="mode === 'delay'"
-              v-model.number="delay"
-              type="number"
-              min="1"
-              :aria-label="t('powerDelay')"
-            />
-            <label
-              ><input
-                type="radio"
-                name="powerTimeMode"
-                v-model="mode"
-                value="time"
-              />{{ t("powerTime") }} · {{ zone }}</label
-            >
-            <input
-              v-if="mode === 'time'"
-              type="datetime-local"
-              v-model="at"
-              :aria-label="t('powerTime')"
-            />
-            <div>
-              <ElButton
-                v-for="op in ['scheduleReboot', 'schedulePoweroff'] as const"
-                :key="op"
-                @click="schedule(op)"
-                >{{ t("powerPreview") }} · {{ t("power_" + op) }}</ElButton
-              >
-            </div>
+        <ElButton @click="dismiss">{{ t("cancel") }}</ElButton>
+        <p v-if="notice" role="alert">{{ t(notice) }}</p>
+      </fieldset>
+      <form
+        ref="confirmation"
+        tabindex="-1"
+        class="q-form"
+        v-if="preview"
+        @submit.prevent="submit"
+      >
+        <h2>{{ t("power_" + action) }} · {{ preview.host }}</h2>
+        <p v-if="preview.plan">{{ describe(preview.plan) }}</p>
+        <p v-if="preview.plan && action !== 'cancelPlan'">
+          {{ t("powerScheduleHelp") }}
+        </p>
+        <p role="alert">
+          {{ t(action === "cancelPlan" ? "powerCancelRisk" : "powerRisk") }}
+        </p>
+        <dl>
+          <template v-for="(items, key) in preview.impact" :key="key">
+            <dt>{{ t("power_" + key) }}</dt>
+            <dd>
+              {{
+                items === null
+                  ? t("unknown")
+                  : items.length
+                    ? items.join(" · ")
+                    : t("powerNone")
+              }}
+            </dd>
           </template>
-        </fieldset>
-      </template>
-    </template>
-    <form class="q-form q-panel" v-if="preview" @submit.prevent="submit">
-      <h2>{{ t("power_" + action) }} · {{ preview.host }}</h2>
-      <p v-if="preview.plan">{{ describe(preview.plan) }}</p>
-      <p v-if="preview.plan && action !== 'cancelPlan'">
-        {{ t("powerScheduleHelp") }}
-      </p>
-      <p role="alert">
-        {{ t(action === "cancelPlan" ? "powerCancelRisk" : "powerRisk") }}
-      </p>
-      <dl>
-        <template v-for="(items, key) in preview.impact" :key="key">
-          <dt>{{ t("power_" + key) }}</dt>
-          <dd>
-            {{
-              items === null
-                ? t("unknown")
-                : items.length
-                  ? items.join(" · ")
-                  : t("powerNone")
-            }}
-          </dd>
-        </template>
-      </dl>
-      <label
-        >{{ t("powerCheck") }}<ElInput v-model="target" autocomplete="off"
-      /></label>
-      <label
-        >{{ t("dir_password")
-        }}<ElInput
-          v-model="password"
-          type="password"
-          autocomplete="current-password"
-      /></label>
-      <ElCheckbox v-model="confirmed">{{ t("confirm") }}</ElCheckbox>
-      <div>
-        <ElButton @click="clear">{{ t("cancel") }}</ElButton>
-        <ElButton
-          native-type="submit"
-          type="danger"
-          :disabled="target !== preview.host || !password || !confirmed"
-          >{{ t("power_" + action) }}</ElButton
-        >
-      </div>
-    </form>
+        </dl>
+        <label
+          >{{ t("powerCheck") }}<ElInput v-model="target" autocomplete="off"
+        /></label>
+        <label
+          >{{ t("dir_password")
+          }}<ElInput
+            v-model="password"
+            type="password"
+            autocomplete="current-password"
+        /></label>
+        <ElCheckbox v-model="confirmed">{{ t("confirm") }}</ElCheckbox>
+        <div>
+          <ElButton @click="dismiss">{{ t("cancel") }}</ElButton>
+          <ElButton
+            native-type="submit"
+            type="danger"
+            :disabled="target !== preview.host || !password || !confirmed"
+            >{{ t("power_" + action) }}</ElButton
+          >
+        </div>
+      </form></EditSurface
+    >
   </section>
   <p v-else role="alert">{{ t("adminOnly") }}</p>
 </template>

@@ -9,6 +9,7 @@ import { write, message } from "./session";
 import type { paths } from "../../openapi";
 type Policy =
   paths["/api/alerts"]["post"]["requestBody"]["content"]["application/json"];
+const emit = defineEmits<{ denied: [reason: string] }>();
 const { t } = useI18n();
 const kinds = [
   "cpu",
@@ -35,7 +36,11 @@ const { isPending, error, refetch } = useQuery({
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
   queryFn: async ({ signal }) => {
-    const p = await request<Policy>("alerts", { signal });
+    const p = await request<Policy>("alerts", { signal }).catch((e) => {
+      if (!signal.aborted && ["forbidden", "unauthorized"].includes(message(e)))
+        emit("denied", message(e));
+      throw e;
+    });
     if (
       !Number.isSafeInteger(p.revision) ||
       !p.services ||
@@ -56,6 +61,7 @@ const { isPending, error, refetch } = useQuery({
     return p.revision;
   },
 });
+defineExpose({ busy });
 async function save() {
   if (busy.value || !draft.value) return;
   const services: Policy["services"] = {};
@@ -91,6 +97,7 @@ async function save() {
         ? "alertConflict"
         : message(e);
     if (["forbidden", "unauthorized"].includes(notice.value)) {
+      emit("denied", notice.value);
       draft.value = undefined;
       names.value = { watch: "", ignore: "" };
     }
@@ -100,7 +107,6 @@ async function save() {
 }
 </script>
 <template>
-  <h2>{{ t("alerts") }}</h2>
   <p v-if="isPending">{{ t("alertLoading") }}</p>
   <p v-else-if="error" role="alert">{{ t(message(error)) }}</p>
   <form v-else-if="draft" @submit.prevent="save" @input="notice = ''">
