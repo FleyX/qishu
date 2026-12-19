@@ -1080,3 +1080,29 @@ make check 最终连续两轮通过，含前端 192 项。Helper、认证、磁�
 ## CORE-014 只读观察模式
 
 登录、当前会话和观察性会话读取在观察模式下附带 observation=true。正常模式省略，角色字段保持原值。服务端拒绝管理写入时使用 403 forbidden，复用 POST 的查询仍须校验来源、CSRF、角色和具体动作。见[双服务边界](security.md#只读观察模式)。
+
+## DISK-002 SMART 测试计划
+
+关联 TASK-001 至 TASK-004、TASK-008。管理员通过任务编辑接口 openSmart 读取配置，saveSmart 提交日历、计划名、编辑基线与 smart 对象。支持 daily、weekly、monthly 和主机 systemd 日历表达式。每个计划对应一个 qishu-smart_<名称>.timer、同名 service 和 /etc/qishu/tasks 下独立的 root 脚本。使用现有单元发布、冲突检测、基线、恢复和执行控制。停用阻止后续调度，立即执行只启动已有服务，删除前先停用并确认。面板停用和卸载保留主机任务、脚本和证据。独立执行需要 Python 3、smartmontools、sysfs 和支持 BLKGETDISKSEQ 的内核。
+
+执行时只用缓存 WWID 的 SHA-256 指纹定位整盘，重新验证唯一匹配、设备号、打开句柄的实例号和工具身份。支持 ATA 直连、NVMe 自检能力核对。默认允许唤醒。选择跳过休眠时只对 ATA 发起显式 SAT 电源查询，未知模式、NVMe 等没有可靠无唤醒判断的目标跳过。每轮最多 32 块，默认上一盘启动检查结束后等待 60 秒再处理下一盘，同时模式使用独立工作线程。手动与计划共用设备文件 flock，锁内重新检查设备是否正在自检。每轮不会等待自检最终完成。
+
+### 离线执行证据
+
+独立脚本追加写入 /var/lib/qishu-smart/<定时器名>.jsonl，每盘一行，写后 fsync。timer 是来源任务，run 是轮次随机 ID，target 是完整稳定指纹，test 是 short 或 long，at、可选 attempt、end 为开始处理、尝试启动、记录结果的 Unix 毫秒。可核实时另有 device、sequence、baseline（启动前自检日志按 Python json.dumps 的 sort_keys=True 序列化后的 SHA-256）。同名重建时仍按 run 和时间区分。state 解释如下。
+
+- started 仅表示命令受理且复核到运行状态。running、busy、sleeping 分别表示已有自检、锁忙、已休眠而跳过。
+- identity 表示缺失或不能唯一定位，changed 表示实例或工具复核变化，unsupported、tool、powerUnknown、unverified 表示能力、工具、电源或其他前置条件不足，均不启动。
+- startFailed 表示启动命令返回错误，unknown 表示已尝试且结果不确定。发生证据写入错误时服务失败，缺行、截断、超时或意外中断均不能推定通过，不自动重放。
+
+任务中心和磁盘页读取同一系统调度和执行历史。服务成功可包含跳过，未核实、启动出错或证据写入失败使服务失败。该结果不代表磁盘健康。最终报告关联和告警另行验收。证据独立保留，尚无自动轮转。
+
+跳过休眠时，能力查询和启动命令均保留 smartctl -n standby,3,5。首次检测后转入休眠，退出码 3 且 JSON 有待机或睡眠证据时记 sleeping，不能核实的 3 或 5 记 powerUnknown。已经发出启动请求后若复核不到运行状态，仍记 unknown。
+
+### DISK-002 与 TASK-001 至 TASK-004、TASK-008 计划独立运行复验
+
+基于 63a7e72 工作树。一次性 Debian 13 nocloud amd64 KVM 关闭网络，所有盘使用临时快照。用 SmartPlan.script 和 Draft.render("0:0") 生成短测脚本与双单元，日历为 `*-*-* *:*:00/5`。在来宾用独立虚拟 SCSI 盘（ATA 厂商、合成 WWN）匹配目标，合成 smartctl 在启动前返回支持且空闲，启动后首次复核返回运行中。另建同周期外部 timer 和计数服务，保存双单元摘要。
+
+确认原生 Web、Helper 均 active 后停用两服务，逐盘记录从 6 增至 8。删除来宾面板二进制、双服务文件和 Web 配置覆盖文件并重新加载 systemd，逐盘记录增至 9，状态为 started。停用计划跨过下一调度点，启动计数与记录均保持 9，外部计数由 9 增至 10，外部双单元 SHA-256 不变。保留计划脚本和数据，验收结束销毁来宾。此项直接部署生成物，未覆盖通过真实会话发布、真实设备电源切换和自检最终结果。
+
+本轮 `make check`、`git diff --check` 通过，覆盖 Helper 混合帧、检测与启动之间转入待机、清单失权及迟到响应。

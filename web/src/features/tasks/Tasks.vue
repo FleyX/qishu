@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SmartLast from "./SmartLast.vue";
 import { computed, ref, watch } from "vue";
 import ResourceList, {
   type ListCriteria,
@@ -296,7 +297,16 @@ function next(task: Task) {
                 </div>
               </td>
               <td>{{ next(item) }}</td>
-              <td>{{ label(item.active) }}</td>
+              <td>
+                {{ label(item.active)
+                }}<SmartLast
+                  v-if="
+                    item.owner === 'managed' &&
+                    item.name.startsWith('qishu-smart_')
+                  "
+                  :name="item.name"
+                />
+              </td>
               <td>{{ label(item.boot) }}</td>
               <td>
                 <div v-for="(rule, i) in item.rules" :key="i">{{ rule }}</div>

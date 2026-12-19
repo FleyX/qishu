@@ -33,12 +33,16 @@ const (
 	cloudEdit
 	scheduleEdit
 	replicaEdit
+	smartEdit
 )
 
 // 恢复历史版本也要检查替换后的脚本，不能只按定时器名称判断归属。
 func (source editSource) permits(old, next Draft) bool {
+	if source == smartEdit {
+		return parseSmart(next) != nil && (old.Name == "" || parseSmart(old) != nil)
+	}
 	for _, script := range []string{old.Script, next.Script} {
-		if source != replicaEdit && strings.HasPrefix(script, replicaMarker) ||
+		if strings.HasPrefix(script, smartMarker) || source != replicaEdit && strings.HasPrefix(script, replicaMarker) ||
 			source != cloudEdit && strings.HasPrefix(script, "# qishu-cloud ") ||
 			source != scheduleEdit && strings.HasPrefix(script, scheduleMarker) {
 			return false
@@ -48,6 +52,9 @@ func (source editSource) permits(old, next Draft) bool {
 }
 
 func edit(ctx context.Context, q Request, source editSource) Result {
+	if q.Action == "openSmart" || q.Action == "saveSmart" || q.Smart != nil {
+		return smart(ctx, q)
+	}
 	if q.IsCredential() {
 		return credential(ctx, q, credentialBody)
 	}

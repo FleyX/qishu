@@ -18,6 +18,7 @@ func (s *Service) ResetSchedule(token string) {
 }
 
 type TaskChange struct {
+	Smart       *tasks.SmartPlan        `json:"smart"`
 	Credential  *tasks.Credential       `json:"credential"`
 	Schedule    *tasks.SnapshotSchedule `json:"schedule"`
 	Replication *tasks.Replication      `json:"replication"`
@@ -31,9 +32,9 @@ type TaskChange struct {
 }
 
 func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskChange) (out tasks.Result, err error) {
-	q := tasks.Request{Credential: m.Credential, Schedule: m.Schedule, Replication: m.Replication, Pool: m.Pool, Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
+	q := tasks.Request{Smart: m.Smart, Credential: m.Credential, Schedule: m.Schedule, Replication: m.Replication, Pool: m.Pool, Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
 	e := event{"?", "taskEditor", "-"}
-	change := q.Action == "saveSchedule" || q.ReplicaChange() || q.ScrubChange() || q.Action == "save" || q.Action == "import" || q.ControlChange()
+	change := q.Action == "saveSmart" || q.Action == "saveSchedule" || q.ReplicaChange() || q.ScrubChange() || q.Action == "save" || q.Action == "import" || q.ControlChange()
 	if q.IsReplica() {
 		q.Owner = digest("replica:" + token)
 		if strings.HasSuffix(q.Action, "Drill") {
@@ -46,6 +47,8 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		e.action = "importTask"
 	} else if q.ControlChange() {
 		e.action = "control_" + q.Action
+	} else if q.Action == "saveSmart" {
+		e.action = q.Action
 	} else if q.Action == "save" {
 		e.action = "saveTask"
 		if q.Version != "" {
@@ -107,7 +110,7 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		if e.target == "-" || !q.Confirmed {
 			return out, Invalid
 		}
-		if q.Action == "scheduleDrill" || q.Action == "scheduleReplication" || q.Action == "saveSchedule" || q.Action == "scheduleScrub" || m.ConfirmName != "" || m.Password != "" || q.Draft.User == "root" || strings.HasPrefix(q.Version, "r") {
+		if q.Action == "saveSmart" || q.Action == "scheduleDrill" || q.Action == "scheduleReplication" || q.Action == "saveSchedule" || q.Action == "scheduleScrub" || m.ConfirmName != "" || m.Password != "" || q.Draft.User == "root" || strings.HasPrefix(q.Version, "r") {
 			if m.ConfirmName != e.target || m.Password == "" {
 				return out, Confirmation
 			}

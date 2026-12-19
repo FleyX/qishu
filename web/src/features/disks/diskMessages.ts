@@ -1,5 +1,7 @@
 export const diskMessages = {
   "zh-CN": {
+    diskList: "磁盘列表",
+    plans: "SMART 测试计划",
     raw: "原始容量",
     model: "型号",
     power: "电源",
@@ -23,6 +25,8 @@ export const diskMessages = {
       "挂载、映射、身份或清单状态不满足初始化条件。请核对设备关系和稳定标识。",
   },
   en: {
+    diskList: "Disk list",
+    plans: "SMART test plans",
     raw: "Raw size",
     model: "Model",
     power: "Power",

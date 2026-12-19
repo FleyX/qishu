@@ -178,6 +178,10 @@ func probeSMART(ctx context.Context, t target) Result {
 	}
 	defer f.Close()
 	fd := int(f.Fd())
+	// 独立计划与手动自检共用同一块设备的排他锁，覆盖检查到启动后的复核。
+	if t.test != "" && !lockSelfTest(fd) {
+		return Result{Code: "busy"}
+	}
 	seq, err := unix.IoctlGetUint64(fd, unix.BLKGETDISKSEQ)
 	if ctx.Err() != nil || err != nil || strconv.FormatUint(seq, 10) != t.seq {
 		return unknown
@@ -245,4 +249,8 @@ func (v smartHealth) reading(status int) Result {
 		return Result{Code: "failed", Reading: r}
 	}
 	return Result{Code: "ok", Reading: r}
+}
+
+func lockSelfTest(fd int) bool {
+	return unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB) == nil
 }

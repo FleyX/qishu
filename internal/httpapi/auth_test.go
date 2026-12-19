@@ -804,7 +804,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call(logs, "", 403, "forbidden")
 	call(history+"&timer=x.timer", "", 400, "invalid_request")
 	call("tasks", "{}", 405, "method_not_allowed")
-	for _, action := range []string{"open", "preview", "compare", "save", "previewImport", "import", "inspect", "enable", "disable", "run", "stop", "delete", "inspectScrub", "previewScrub", "startScrub", "scheduleScrub", "openSchedule", "previewSchedule", "saveSchedule"} {
+	for _, action := range []string{"open", "preview", "compare", "save", "previewImport", "import", "inspect", "enable", "disable", "run", "stop", "delete", "openSmart", "saveSmart", "inspectScrub", "previewScrub", "startScrub", "scheduleScrub", "openSchedule", "previewSchedule", "saveSchedule"} {
 		call("tasks/editor", `{"action":"`+action+`","confirmed":true,"draft":{"name":"qishu-demo.timer","script":"synthetic-private"}}`, 403, "forbidden")
 	}
 	call("monitor", "", 200, "points")
@@ -812,6 +812,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("tasks?schedules=true", "", 200, "upcoming")
 	call("tasks/editor", `{"action":"saveSchedule","draft":{"name":"qishu-snap_test.timer"},"version":"stale","confirmed":true}`, 400, "confirmation_required")
 	call("tasks/editor", `{"action":"scheduleScrub","pool":"tank","confirmed":true}`, 400, "confirmation_required")
+	call("tasks/editor", `{"action":"saveSmart","draft":{"name":"qishu-smart_weekly.timer"},"confirmed":true}`, 400, "confirmation_required")
 	call("tasks/editor", `{"action":"startScrub","pool":"tank","confirmed":false}`, 400, "invalid_request")
 	call("audit", "", 200, `"actor":"guest","action":"dataset_edit","target":"tank/docs","result":"denied"`)
 	call("tasks/editor", `{"action":"save","confirmed":true,"draft":{"name":"qishu-demo.timer","user":"root"}}`, 400, "confirmation_required")

@@ -3142,7 +3142,14 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule" | "listReplication" | "previewReplication" | "reviewReplication" | "runReplication" | "scheduleReplication" | "previewDrill" | "reviewDrill" | "runDrill" | "scheduleDrill" | "cancelDrill" | "previewCredential" | "applyCredential";
+                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "openSmart" | "saveSmart" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule" | "listReplication" | "previewReplication" | "reviewReplication" | "runReplication" | "scheduleReplication" | "previewDrill" | "reviewDrill" | "runDrill" | "scheduleDrill" | "cancelDrill" | "previewCredential" | "applyCredential";
+                        smart?: {
+                            targets: string[];
+                            /** @enum {string} */
+                            test: "short" | "long";
+                            skip: boolean;
+                            parallel: boolean;
+                        };
                         credential?: {
                             /** @enum {string} */
                             operation: "create" | "public" | "activate" | "test" | "rotate" | "unlink";
@@ -3230,6 +3237,13 @@ export interface paths {
                             data: {
                                 /** @enum {string} */
                                 code: "ok";
+                                smart?: {
+                                    targets: string[];
+                                    /** @enum {string} */
+                                    test: "short" | "long";
+                                    skip: boolean;
+                                    parallel: boolean;
+                                };
                                 scheduleId?: string;
                                 /**
                                  * Format: int64

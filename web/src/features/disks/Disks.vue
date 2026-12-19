@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SmartPlans from "./SmartPlans.vue";
 import Initialize from "./Initialize.vue";
 import Check from "./Check.vue";
 import { useSnapshot } from "../environment/dependencies";
@@ -21,6 +22,7 @@ import type { paths } from "../../openapi";
 type Inventory =
   paths["/api/disks"]["get"]["responses"][200]["content"]["application/json"]["data"];
 const props = defineProps<{ admin: boolean }>();
+const plans = ref(false);
 const route = useRoute();
 const { t, locale } = useI18n();
 const { data, error, isFetching, refetch } = useQuery({
@@ -282,7 +284,20 @@ function capacity(n?: number) {
 </script>
 <template>
   <section :aria-busy="isFetching" class="inventory" ref="inventory">
+    <nav v-if="manageable">
+      <ElButton :aria-pressed="!plans" @click="plans = false">{{
+        label("diskList")
+      }}</ElButton><ElButton :aria-pressed="plans" @click="plans = true">{{
+        label("plans")
+      }}</ElButton>
+    </nav>
+    <SmartPlans
+      v-if="plans && manageable && data"
+      :disks="data.items"
+      @denied="denied = true"
+    />
     <ResourceList
+      v-else
       :criteria="criteria"
       @update:criteria="update"
       :rows="denied ? [] : (data?.items ?? [])"
@@ -417,7 +432,7 @@ function capacity(n?: number) {
         </table>
       </template>
     </ResourceList>
-    <template v-if="data && !error && !denied">
+    <template v-if="!plans && data && !error && !denied">
       <p class="note">{{ label("hint") }} {{ label("role") }}</p>
       <ElDrawer
         v-model="open"

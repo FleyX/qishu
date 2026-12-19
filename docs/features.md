@@ -69,6 +69,8 @@ DISK-001 至 DISK-003、MON-004、ZFS-001 至 ZFS-009、PROT-001 至 PROT-007、
 
 DISK-001 至 DISK-003、ZFS-001 至 ZFS-009 的[池与数据集操作入口](ui-zfs.md)已用合成组件复核。真实会话、设备和写入中断仍按各项边界验收。
 
+DISK-002 与 TASK-001 至 TASK-004、TASK-008 的[SMART 测试计划](backend.md#disk-002-smart-测试计划)已做合成回归，并在一次性 Debian 13 KVM 验证面板停用与卸载后调度、计划停用及外部任务隔离。真实介质待验。
+
 - [ ] DISK-001 P0 [物理磁盘、稳定标识、分区和挂载关系](backend.md#disk-001-物理磁盘清单)（[已验虚拟盘重启与身份缺失保护](vm-acceptance-disks.md)，待物理盘核对）
 - [ ] DISK-002 P0 [SMART 健康、温度及主动检测](backend.md#disk-002-与-mon-004-磁盘健康)，含检测前电源模式与采样时间、[检测记录状态](ui-disks.md#disk-002-软件依赖与检测记录)、按需长短测与设备报告（[与 MON-004 联验](vm-acceptance-disks.md)，待硬件唤醒、报告及自检）
 - [x] DISK-003 P1 [EXT4、XFS 查看及基础挂载管理](backend.md#disk-003-文件系统挂载)（[已验 Web 挂卸、拒绝及重启生效与撤销](vm-acceptance-disks.md)，[最终角色与恢复复核](vm-acceptance-final.md)）

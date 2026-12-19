@@ -34,6 +34,7 @@ type Draft struct {
 	Revision   string `json:"revision"`
 }
 type Request struct {
+	Smart            *SmartPlan        `json:"smart,omitempty"`
 	Credential       *Credential       `json:"credential,omitempty"`
 	Replication      *Replication      `json:"replication,omitempty"`
 	Schedule         *SnapshotSchedule `json:"schedule,omitempty"`
@@ -46,6 +47,7 @@ type Request struct {
 	Confirmed        bool              `json:"confirmed"`
 }
 type Result struct {
+	Smart           *SmartPlan        `json:"smart,omitempty"`
 	ReplicaTasks    []ReplicaTask     `json:"replicaTasks,omitempty"`
 	ReplicaPartial  bool              `json:"replicaPartial,omitempty"`
 	Drill           *DrillEvidence    `json:"drill,omitempty"`

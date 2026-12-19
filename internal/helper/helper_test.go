@@ -365,3 +365,20 @@ func TestJournalRejectsInvalidFrames(t *testing.T) {
 		t.Fatal("oversized journal frame")
 	}
 }
+
+func TestSmartFrame(t *testing.T) {
+	now := time.Now()
+	frame := func(body string) bool {
+		_, ok := decodeEditor([]byte(`{"deadline":"`+now.Add(time.Second).Format(time.RFC3339Nano)+`","request":{`+body+`}}`), now)
+		return ok
+	}
+	open := `"action":"openSmart","draft":{"name":"qishu-smart_guest.timer"}`
+	if !frame(open) {
+		t.Fatal("valid open")
+	}
+	for _, body := range []string{open + `,"credential":{}`, open + `,"replication":{}`, open + `,"schedule":{}`, open + `,"smart":{}`, `"action":"run","smart":{}`, `"action":"saveSmart","smart":{}`, `"action":"listReplication","owner":"` + strings.Repeat("a", 64) + `","smart":{}`} {
+		if frame(body) {
+			t.Fatal(body)
+		}
+	}
+}

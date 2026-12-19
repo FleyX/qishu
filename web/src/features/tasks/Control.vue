@@ -13,7 +13,11 @@ type Action = Exclude<
   Query["action"],
   "compare" | "open" | "save" | "preview" | "inspect"
 >;
-const props = defineProps<{ name: string; scheduleOnly?: boolean }>();
+const props = defineProps<{
+  name: string;
+  smart?: boolean;
+  scheduleOnly?: boolean;
+}>();
 const emit = defineEmits<{ busy: [value: boolean]; changed: []; denied: [] }>();
 let active = true;
 onBeforeUnmount(() => {
@@ -55,6 +59,7 @@ async function load(action?: Action) {
   const send = async (a: Query["action"]) => {
     const body: Query = {
       action: a,
+      version: props.smart ? "smart" : undefined,
       ...(a === "inspect" ? {} : credentials),
       confirmed: a !== "inspect",
       draft: {
@@ -101,9 +106,11 @@ async function load(action?: Action) {
           "invalid_request",
         ].includes(e.code))
     ) {
-      if ([401, 403].includes(e.status)) emit("denied");
+      const wrongPassword =
+        e.status === 401 && e.code === "invalid_credentials";
+      if (!wrongPassword && [401, 403].includes(e.status)) emit("denied");
       success.value = "";
-      notice.value = message(e);
+      notice.value = wrongPassword ? "wrong_current_password" : message(e);
     } else if (
       e instanceof ApiError &&
       e.code.startsWith("editor_") &&
@@ -127,7 +134,7 @@ onMounted(() => load());
     <template v-if="!scheduleOnly"
       ><RouterLink to="/tasks">{{ t("allTasks") }}</RouterLink>
       ·
-      <RouterLink :to="{ query: { timer: name } }">{{
+      <RouterLink :to="{ path: '/tasks', query: { timer: name } }">{{
         t("runHistory")
       }}</RouterLink></template
     >

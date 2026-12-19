@@ -220,6 +220,8 @@ func decodeEditor(body []byte, now time.Time) (taskFrame, bool) {
 		return f, f.Delete.Valid()
 	case f.Mount != nil:
 		return f, f.Mount.Valid()
+	case f.Request != nil && (f.Request.Smart != nil || f.Request.Action == "saveSmart" || f.Request.Action == "openSmart"):
+		return f, f.Request.ValidSmart()
 	case f.Request != nil && f.Request.IsCredential():
 		return f, f.Request.ValidCredential()
 	case f.Request != nil && f.Request.IsReplica():

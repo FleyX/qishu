@@ -211,3 +211,27 @@ func TestKeepPowerOnFailedHealth(t *testing.T) {
 		}
 	}
 }
+
+func TestManualAndPlannedSelfTestLock(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "disk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if !lockSelfTest(int(file.Fd())) {
+		t.Fatal("lock")
+	}
+	check := func(want string) {
+		cmd := exec.CommandContext(t.Context(), "python3", "-I", "-c", `
+import runpy,sys
+with open(sys.argv[1],'rb') as disk:
+    print(runpy.run_path('../tasks/smart.py')['lock_device'](disk.fileno()))
+`, file.Name())
+		if out, err := cmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != want {
+			t.Fatalf("%s %v", out, err)
+		}
+	}
+	check("False")
+	file.Close()
+	check("True")
+}

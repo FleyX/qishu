@@ -132,7 +132,7 @@ func controlAuthorized(q Request, current Draft) bool {
 
 func control(ctx context.Context, q Request) Result {
 	n := q.Draft.Name
-	if q.Version != "" || !ValidName.MatchString(n) || q.Draft != (Draft{Name: n, Revision: q.Draft.Revision}) || q.ControlChange() && (!q.Confirmed || len(q.Draft.Revision) != 64) {
+	if (q.Version != "" && q.Version != "smart") || !ValidName.MatchString(n) || q.Draft != (Draft{Name: n, Revision: q.Draft.Revision}) || q.ControlChange() && (!q.Confirmed || len(q.Draft.Revision) != 64) {
 		return Result{Code: "invalid"}
 	}
 	users := accounts()
@@ -142,6 +142,9 @@ func control(ctx context.Context, q Request) Result {
 	d, issue := readDraft(n, users)
 	if issue != "" {
 		return Result{Code: issue}
+	}
+	if q.Version == "smart" && parseSmart(d) == nil {
+		return Result{Code: "conflict"}
 	}
 	if !controlAuthorized(q, d) {
 		return Result{Code: "identity"}
