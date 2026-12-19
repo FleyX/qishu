@@ -13,7 +13,6 @@ type Scan = NonNullable<
 const props = defineProps<{ pool: string; scan: Scan; admin?: boolean }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t, locale } = useI18n();
-const wake = ref<{ action: "inspectScrub" | "previewScrub"; rule: string }>();
 const busy = ref(false),
   plan = ref<Result>(),
   pending = ref<Result>(),
@@ -29,7 +28,6 @@ function date(at?: number) {
   return at ? new Date(at).toLocaleString(locale.value) : t("unknown");
 }
 function cancel() {
-  wake.value = undefined;
   pending.value = undefined;
   password.value = "";
   confirmName.value = "";
@@ -50,17 +48,11 @@ async function submit(
   if (busy.value || !props.admin) return;
   const revision = props.scan.revision;
   const confirmed = action === "startScrub" || action === "scheduleScrub";
-  if (!confirmed && !wake.value) {
-    wake.value = { action, rule };
-    notice.value = "";
-    return;
-  }
   busy.value = true;
   notice.value = "";
   const body = {
     action,
     pool: props.pool,
-    allowWake: true,
     confirmed,
     draft: {
       name: "",
@@ -129,19 +121,9 @@ async function submit(
       {{ scan.total.toLocaleString(locale) }} B
     </p>
     <template v-if="admin && scan.revision">
-      <div v-if="wake" class="actions">
-        <p role="alert">{{ pool }} · {{ t("scrubWake") }}</p>
-        <ElButton type="primary" @click="submit(wake.action, wake.rule)">{{
-          t("scrubAllow")
-        }}</ElButton>
-        <ElButton @click="cancel">{{ t("cancel") }}</ElButton>
-      </div>
-      <ElButton
-        v-else
-        :disabled="busy || !!pending"
-        @click="submit('inspectScrub')"
-        >{{ t("scrubHistory") }}</ElButton
-      >
+      <ElButton :disabled="busy || !!pending" @click="submit('inspectScrub')">{{
+        t("scrubHistory")
+      }}</ElButton>
       <template v-if="plan?.scrub">
         <p>
           {{ t("scrubNext") }} {{ date(plan.scrub.next) }}
@@ -160,7 +142,7 @@ async function submit(
       </p>
       <p v-if="(pending ?? plan)?.scrub?.blocked">{{ t("scrubBlocked") }}</p>
       <p v-if="(pending ?? plan)?.scrub?.managed">{{ t("scrubManaged") }}</p>
-      <div v-if="idle && !pending && !wake" class="actions">
+      <div v-if="idle && !pending" class="actions">
         <ElButton :disabled="busy" @click="submit('previewScrub')">{{
           t("scrubStart")
         }}</ElButton>

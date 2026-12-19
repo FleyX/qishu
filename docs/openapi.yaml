@@ -561,7 +561,7 @@ paths:
       security: *session
       responses:
         '200':
-          description: 避唤醒的保护清单和历史证据
+          description: 主动读取的保护清单和历史证据
           content:
             application/json:
               schema:
@@ -651,14 +651,13 @@ paths:
           application/json:
             schema:
               type: object
-              required: [mode, allowWake]
+              required: [mode]
               properties:
                 mode: { type: string, enum: [scan, normal, readonly, temporary, export, destroy, features, upgrade] }
                 confirmName: { type: string }
                 password: { type: string, writeOnly: true }
                 name: { type: string }
                 id: { type: string }
-                allowWake: { type: boolean }
                 confirmed: { type: boolean }
                 ticket: { type: string }
       responses:
@@ -727,11 +726,10 @@ paths:
                 password: { type: string, writeOnly: true }
                 change:
                   type: object
-                  required: [name, mode, allowWake]
+                  required: [name, mode]
                   properties:
                     name: { type: string }
                     mode: { type: string, enum: [status, create, load, unload, change] }
-                    allowWake: { type: boolean }
                     ticket: { type: string }
                     confirmed: { type: boolean }
       responses:
@@ -772,7 +770,7 @@ paths:
                 password: { type: string, writeOnly: true }
                 change:
                   type: object
-                  required: [name, groups, allowWake]
+                  required: [name, groups]
                   properties:
                     name: { type: string }
                     compatibility: { type: string, enum: [off, legacy] }
@@ -795,7 +793,6 @@ paths:
                               properties:
                                 name: { type: string }
                                 target: { type: string }
-                    allowWake: { type: boolean }
                     ticket: { type: string }
                     confirmed: { type: boolean }
       responses:
@@ -860,11 +857,10 @@ paths:
                 password: { type: string, writeOnly: true }
                 change:
                   type: object
-                  required: [name, target, allowWake]
+                  required: [name, target]
                   properties:
                     name: { type: string }
                     target: { type: string }
-                    allowWake: { type: boolean }
                     ticket: { type: string }
                     confirmed: { type: boolean }
       responses:
@@ -906,7 +902,6 @@ paths:
                     position: { type: string }
                     revision: { type: string }
                     target: { type: string }
-                    allowWake: { type: boolean }
                     poolId: { type: string }
                     member: { type: string }
                     ticket: { type: string }
@@ -1014,7 +1009,7 @@ paths:
   /api/remotes:
     post:
       security: *session
-      description: 管理员列出连接、预览或单次确认。secret 为只写密码、密钥或授权 JSON。
+      description: 管理员列出连接、直接测试或预览和确认变更。secret 为只写密码、密钥或授权 JSON。
       requestBody:
         required: true
         content:
@@ -1046,7 +1041,6 @@ paths:
                 version: { type: string }
                 ticket: { type: string }
                 confirmed: { type: boolean }
-                allowWake: { type: boolean }
       responses:
         '200':
           description: 连接标识、归属与任务关联、传输预估或已提交的单元名。提交不表示传输成功。
@@ -1230,7 +1224,6 @@ paths:
                 review: { type: boolean }
                 cancel: { type: boolean }
                 receipt: { type: string }
-                wake: { type: string }
       responses:
         '200':
           description: 单次预览、确认、撤销授权或只读核对
@@ -1252,7 +1245,6 @@ paths:
                       target: { type: string }
                       written: { type: string }
                       receipt: { type: string }
-                      wake: { type: string }
                       items:
                         type: array
                         items:
@@ -1288,7 +1280,6 @@ paths:
                 confirmed: { type: boolean }
                 review: { type: boolean }
                 receipt: { type: string }
-                wake: { type: string }
       responses:
         '200':
           description: 预览与单次确认，或按原清单只读核对
@@ -1306,7 +1297,6 @@ paths:
                       name: { type: string }
                       dataset: { type: string }
                       receipt: { type: string }
-                      wake: { type: string }
                       items:
                         type: array
                         items:
@@ -1321,9 +1311,9 @@ paths:
   /api/zfs/snapshots:
     get:
       security: *session
-      responses: &snapshotResponses
+      responses:
         '200':
-          description: 默认跳过可能唤醒的池，仅管理员可获得单次读取票据。创建时间为 Unix 毫秒，占用为字节。
+          description: 主动读取各池，failed 标识读取或身份核对失败。创建时间为 Unix 毫秒，占用为字节。
           content:
             application/json:
               schema:
@@ -1343,7 +1333,6 @@ paths:
                           required: [pool]
                           properties:
                             pool: { type: string }
-                            ticket: { type: string }
                       failed: { type: array, items: { type: string } }
                       items:
                         type: array
@@ -1359,21 +1348,6 @@ paths:
                             scheduleId: { type: string }
                             origin: { type: string, enum: [qishu, external, unknown] }
         default: *error
-    post:
-      security: *session
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [pool, ticket, allowWake]
-              properties:
-                pool: { type: string }
-                ticket: { type: string }
-                allowWake: { type: boolean, enum: [true] }
-      responses: *snapshotResponses
   /api/zfs/datasets:
     get:
       security: *session
@@ -1388,11 +1362,12 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [mode, available, partial, skipped, items]
+                    required: [mode, available, partial, skipped, failed, items]
                     properties:
                       mode: { type: string, enum: [native, mock] }
                       available: { type: boolean }
                       partial: { type: boolean }
+                      failed: { type: array, items: { type: string }, description: 读取或解析不完整的池名 }
                       skipped: { type: array, items: { type: string } }
                       items:
                         type: array
@@ -1651,7 +1626,7 @@ paths:
                 ticket: { type: string }
       responses:
         '200':
-          description: 预览或单次 SMART 检测，ok 表示已读取，健康结论见磁盘清单
+          description: 直接读取 SMART，短测和长测须预览和确认，ok 表示已读取，健康结论见磁盘清单
           content:
             application/json:
               schema:
@@ -1927,7 +1902,6 @@ paths:
                     recursive: { type: boolean }
                     window: { type: string }
                 pool: { type: string }
-                allowWake: { type: boolean, description: 仅同意本次巡检、策略、演练或复制请求读取指定池，可能唤醒磁盘 }
                 version: { type: string }
                 confirmName: { type: string }
                 password: { type: string, writeOnly: true }

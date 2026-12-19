@@ -37,12 +37,14 @@ it.each(["zh-CN", "en"])(
                     },
                   ],
                 }
-              : {
-                  code: "preview",
-                  items: [item],
-                  ticket: "one",
-                  changes: { added: 3, overwritten: 2, deleted: 0 },
-                },
+              : q.action === "test"
+                ? { code: "ok" }
+                : {
+                    code: "preview",
+                    items: [item],
+                    ticket: "one",
+                    changes: { added: 3, overwritten: 2, deleted: 0 },
+                  },
         });
       }),
     );
@@ -71,10 +73,8 @@ it.each(["zh-CN", "en"])(
       expect(page.text()).toContain(i18n.global.t("cloudExternal"));
       await page.get(".dialog .el-button").trigger("click");
       await page.get("td button").trigger("click");
-      await page.get(".dialog .el-button--primary").trigger("click");
       await flushPromises();
-      expect(page.text()).toContain(i18n.global.t("remoteWake"));
-      await page.get(".dialog button").trigger("click");
+      expect(page.text()).toContain(i18n.global.t("remoteTested"));
       expect(calls).toEqual([
         { action: "list" },
         { action: "test", name: "demo", version: "v" },
@@ -89,7 +89,6 @@ it.each(["zh-CN", "en"])(
         action: "transfer",
         mode: "copy",
         direction: "upload",
-        allowWake: true,
       });
       expect(page.text()).toContain("/srv/qishu-sync/photos → demo:album");
       expect(

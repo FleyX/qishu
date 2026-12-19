@@ -142,7 +142,7 @@ func scheduleSnapshot(ctx context.Context, q Request) Result {
 		return bad
 	}
 	if q.Action == "openSchedule" {
-		if q.Schedule != nil || q.Version != "" || q.AllowWake || d != (Draft{Name: d.Name}) {
+		if q.Schedule != nil || q.Version != "" || d != (Draft{Name: d.Name}) {
 			return bad
 		}
 		r := Edit(ctx, Request{Action: "open", Draft: d})
@@ -161,7 +161,7 @@ func scheduleSnapshot(ctx context.Context, q Request) Result {
 	allowed := Draft{Name: d.Name, Revision: d.Revision, Calendar: d.Calendar, Success: d.Success}
 	if d != allowed || !d.validPolicy() || d.Calendar == "" || q.Schedule == nil ||
 		!q.Schedule.validWindow() || q.Schedule.Ticket != "" ||
-		(save || q.AllowWake) != (q.Version != "") || save && q.AllowWake {
+		save != (q.Version != "") {
 		return bad
 	}
 	if _, err := os.Stat("/usr/bin/python3"); err != nil {
@@ -197,16 +197,11 @@ func scheduleSnapshot(ctx context.Context, q Request) Result {
 	f.Items = s.Items
 	if save {
 		f.Version = q.Version
-	} else {
-		f.Wake = q.Version
 	}
 	scope := scheduleGrants.ScheduleScope(ctx, f)
 	r.Draft = d
 	r.Schedule = &s
 	switch scope.Code {
-	case "wake":
-		s.Ticket = scope.Wake
-		return r
 	case "preview", "ok":
 		s.Items = scope.Items
 		s.PoolID = scope.PoolID

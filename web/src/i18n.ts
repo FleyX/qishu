@@ -743,11 +743,8 @@ export const i18n = createI18n({
       sc_dataset: "完整数据集名（池根、文件系统或卷）",
       sc_name: "快照名（字母、数字或下划线开头，可含点、冒号和连字符）",
       sc_recursive: "包含全部后代和卷（仅文件系统）",
-      sc_wake: "本次读取可能唤醒磁盘。",
-      sc_allow: "允许本次读取",
-      sc_confirm: "确认创建并允许本次唤醒",
-      sc_preview:
-        "请逐项核对范围。创建可能唤醒磁盘并增加空间占用。两分钟内确认有效。",
+      sc_confirm: "确认创建",
+      sc_preview: "请逐项核对范围。创建可能增加空间占用。两分钟内确认有效。",
       sc_pending: "待确认",
       sc_created: "已创建",
       sc_absent: "未创建（当前未找到）",
@@ -773,8 +770,7 @@ export const i18n = createI18n({
       scheduleEmpty: "未发现快照策略定时器",
       scheduleHint:
         "按主机时间，可跨午夜。每次执行仅在窗口内允许访问池，窗口外记为失败。不会自动清理快照。",
-      scheduleRisk:
-        "确认允许本次复核唤醒磁盘，并授权 root 任务在上述窗口内唤醒。请逐项核对范围。",
+      scheduleRisk: "授权 root 任务在上述窗口内唤醒。请逐项核对范围。",
       scheduleUnknown:
         "保存结果未知。请刷新并核对配置及执行历史，不要直接重试。",
       retention_recent: "最近个数",
@@ -841,7 +837,7 @@ export const i18n = createI18n({
       poNote:
         "只核对可安全读取的本机池。跨池同一快照不代表整项复制或恢复成功。远端现状未核实。",
       poPartial: "信息不完整，缺失证据按未知处理",
-      poSkip: "避唤醒跳过",
+      poSkip: "未核实",
       poPoints: "现存恢复点",
       poPlans: "计划与执行",
       poMatch_unknown: "两端副本未核实",
@@ -872,8 +868,6 @@ export const i18n = createI18n({
       snapshotEmpty: "没有快照",
       snapshotFailed: "以下池的快照读取失败：{names}",
       snapshotError: "快照不可用，请检查权限和 ZFS 工具后刷新。",
-      snapshotWake: "仅本次读取 {pool}",
-      snapshotWarning: "读取池 {pool} 的快照可能唤醒磁盘，是否允许本次读取？",
       snapshotAll: "全部数据集",
       snapshotCreatedAt: "创建时间",
       snapshotOrigin: "快照归属",
@@ -912,7 +906,7 @@ export const i18n = createI18n({
       rs_delete: "将删除",
       rs_keep: "保留",
       rs_type: "输入完整来源快照名",
-      rs_apply: "确认执行并允许本次唤醒",
+      rs_apply: "确认执行",
       rs_ok: "原生结果已核实。",
       rs_unknown: "结果未知。请只读核对当前状态，勿重复提交。",
       rs_matched: "当前克隆与来源及操作标记匹配。",
@@ -925,8 +919,8 @@ export const i18n = createI18n({
       reviewSnapshotTree: "只读核对递归快照",
       snapshotCreated: "记录快照归属",
       snapshotVerified: "核实快照身份",
-      snapshotWakeRequired: "等候单次唤醒授权",
-      readSnapshots: "允许唤醒并读取快照",
+      snapshotWakeRequired: "历史请求未继续",
+      readSnapshots: "读取快照",
       snapshotRetry: "读取未完成或授权已失效。请刷新后重新核对。",
       previewDrill: "预览恢复演练",
       reviewDrill: "核对恢复演练",
@@ -1006,7 +1000,7 @@ export const i18n = createI18n({
       drillConflict: "恢复点、身份或授权无法核实，请重新预览。",
       drillBusy: "正在核对演练请求…",
       repHelp:
-        "复制源端最新快照，递归时要求同一时点。首次需指定另一池下尚不存在的目标，父级须存在。读取和执行可能唤醒磁盘。",
+        "复制源端最新快照，递归时要求同一时点。首次需指定另一池下尚不存在的目标，父级须存在。",
       rep_source: "源数据集",
       rep_target: "目标数据集",
       rep_calendar: "systemd 日历（留空立即执行）",
@@ -1022,9 +1016,9 @@ export const i18n = createI18n({
       repEmpty: "无可核实的恢复点",
       repName: "再次输入完整目标数据集名",
       repSchedule: "确认创建 root 计划并授权窗口内唤醒",
-      repRun: "确认执行并允许本次唤醒",
-      repReview: "允许本次唤醒并只读核对",
-      repPreview: "允许本次唤醒并预览",
+      repRun: "确认执行",
+      repReview: "只读核对",
+      repPreview: "预览",
       repSaved: "计划已创建，请到计划任务查看执行历史和启停状态。",
       repFailed:
         "同名目标最近可见的手动复制失败时间为 {at}。请另行核对当前恢复点。",
@@ -1107,7 +1101,6 @@ export const i18n = createI18n({
       remotePass: "远端密码",
       remoteUser: "远端用户名",
       remoteBlocked: "请先移除所有任务引用。",
-      remoteWake: "本次测试将列出远端根目录，可能唤醒磁盘。仅允许本次读取。",
       remoteSaveHint:
         "保存完整配置和新凭据，关联任务下次将使用新配置。保存后请单独测试。",
       remoteUnlinkHint:
@@ -1131,10 +1124,8 @@ export const i18n = createI18n({
       cloud_calendar: "计划表达式（如 daily，已有同名关联会更新）",
       cloud_window: "允许唤醒窗口（本机时间，如 22:00-06:00，留空不限）",
       cloud_success: "成功后触发的计划名（可选）",
-      cloudWake: "预览将读取两端，允许本次唤醒磁盘。",
       cloudCounts: "预计新增 {added}，覆盖 {overwritten}，删除 {deleted}",
-      cloudConfirm:
-        "确认后允许本次唤醒。计划任务在授权窗口内自动执行，无需逐次确认。",
+      cloudConfirm: "计划任务在授权窗口内自动执行，无需逐次确认。",
       cloudTarget: "输入目标 {target}",
       cloudPassword: "当前密码",
       cloudSubmitted: "已提交 {unit}，请在主机日志核对结果。",
@@ -1188,7 +1179,8 @@ export const i18n = createI18n({
       dsClose: "关闭",
       dsHint: "展开查看属性。父级已用空间包含后代，请勿累加。",
       dsError: "数据集查询失败，请检查权限和 ZFS 工具后重试。",
-      dsSkipped: "无法排除唤醒磁盘的风险，已跳过池 {names}",
+      dsSkipped: "无法核实成员或拓扑，已跳过池 {names}",
+      dsFailed: "以下池的读取或解析不完整：{names}",
       dsPartial: "部分数据未能读取，缺失值显示为未知。",
       dsFilesystem: "文件系统",
       zvol_create: "创建 ZVOL",
@@ -1266,9 +1258,6 @@ export const i18n = createI18n({
       deleteDatasetTree: "递归删除全部后代和快照",
       deleteDataset: "删除数据集",
       pools: "ZFS 池",
-      scrubWake:
-        "查询调度或历史、预览巡检都可能读取池数据并唤醒磁盘。仅允许本次读取？",
-      scrubAllow: "允许本次读取",
       scrubTitle: "Scrub 巡检 · 最近一次扫描",
       scrubNone: "池未报告扫描记录。",
       scan_SCANNING: "进行中",
@@ -1289,10 +1278,9 @@ export const i18n = createI18n({
       scrubStart: "预览立即巡检",
       scrubRule: "systemd 日历表达式",
       scrubSchedule: "预览定期巡检",
-      scrubRisk:
-        "巡检将读取整个池，可能唤醒磁盘并增加负载。请先核对其他维护计划。",
+      scrubRisk: "巡检将读取整个池，可能增加负载。请先核对其他维护计划。",
       scrubRoot:
-        "确认时会重新读取池配置，可能唤醒磁盘。将创建独立运行的 root 计划任务。输入完整池名和当前密码确认。",
+        "确认时会重新读取池配置。将创建独立运行的 root 计划任务。输入完整池名和当前密码确认。",
       scrubPool: "完整池名",
       scrubReadonly: "池身份或扫描状态无法核实，仅可查看。",
       scrubConflict:
@@ -1334,9 +1322,8 @@ export const i18n = createI18n({
       replaceType: "输入完整目标",
       replaceRisk:
         "将写入新盘。重建期间冗余可能降低，再次故障可能丢失数据。请核实原成员和新盘。",
-      replaceWake:
-        "检查签名可能唤醒所选磁盘。仅接受未占用且无已知签名的整盘，不会擦除已有签名。",
-      replaceCheck: "允许本次唤醒并预览",
+      replaceWake: "仅接受未占用且无已知签名的整盘，不会擦除已有签名。",
+      replaceCheck: "预览",
       replace_preview: "请在两分钟内复核并确认。",
       replace_blocked: "无法核实系统保护范围、磁盘或依赖，已阻止替换。",
       replace_occupied: "无法确认新盘空闲且无签名，请核对占用和已有数据。",
@@ -1370,18 +1357,18 @@ export const i18n = createI18n({
       destroyComplete: "已核对原池 GUID 和全部成员的销毁标签。未擦除成员盘。",
       destroyedPool: "已销毁",
       destroyName: "输入完整池名",
-      destroyConfirm: "允许唤醒并永久销毁此池",
+      destroyConfirm: "永久销毁此池",
       destroyCapacity: "总容量 {size} 字节，已分配 {allocated} 字节",
       destroyDatasets: "数据集",
       destroySnapshots: "快照",
       previewTransfer: "预览池导入导出",
       scanPools: "只读扫描存储池",
       transferRisk:
-        "每次操作均允许唤醒所有磁盘。导入不挂载数据集，离线时无法核实挂载点，请导入后在本机核对冲突。普通导入使用系统缓存策略，只读和临时导入不写入导入缓存。临时导入可写。导出保留数据，须先停用依赖并卸载。",
-      transferScan: "允许唤醒并只读扫描或核对",
+        "导入不挂载数据集，离线时无法核实挂载点，请导入后在本机核对冲突。普通导入使用系统缓存策略，只读和临时导入不写入导入缓存。临时导入可写。导出保留数据，须先停用依赖并卸载。",
+      transferScan: "只读扫描或核对",
       key_title: "ZFS 原生加密",
       key_risk:
-        "每次查询、预览和确认都允许唤醒磁盘。仅管理无挂载和活动依赖的池，创建时不挂载。请离线保管口令，丢失后可能永久无法读取数据。面板不备份口令，也不会自动解锁。",
+        "仅管理无挂载和活动依赖的池，创建时不挂载。请离线保管口令，丢失后可能永久无法读取数据。面板不备份口令，也不会自动解锁。",
       key_target: "完整数据集名（创建时包含新名称）",
       key_status: "只读核对密钥",
       key_encrypted_create: "预览创建加密数据集",
@@ -1414,7 +1401,7 @@ export const i18n = createI18n({
       transferActive: "已导入",
       transferCandidate: "候选池",
       transferProps: "只读属性 {read} · 导入缓存 {cache}",
-      transferConfirm: "允许唤醒并确认{mode}",
+      transferConfirm: "确认{mode}",
       transfer_normal: "普通导入",
       transfer_readonly: "只读导入",
       transfer_temporary: "临时导入",
@@ -1431,7 +1418,7 @@ export const i18n = createI18n({
       transfer_unavailable: "无法读取完整池状态，请在本机检查。",
       transfer_complete: "操作完成，已核对原生池状态。",
       initRisk:
-        "整盘初始化将清除分区表和文件系统签名，可能导致数据永久丢失，不能保证安全擦除。预览和执行都可能唤醒磁盘。",
+        "整盘初始化将清除分区表和文件系统签名，可能导致数据永久丢失，不能保证安全擦除。",
       initName: "输入整盘名称 {name} 确认",
       poolName: "池名",
       expandSize: "池总容量 {size}",
@@ -1447,8 +1434,8 @@ export const i18n = createI18n({
       inspectExpansion: "只读核对扩容",
       previewExpansion: "预览扩容",
       expandRules:
-        "读取、预览、确认和核对可能唤醒磁盘。仅限未挂载的健康整盘池和空白盘。新增同型同宽顶层组增加容量，任一组丢失都可能毁池。镜像重建完成后仅提高该组冗余，不增加预计容量。拓扑写入不可自动撤销，请先备份。",
-      expandRead: "允许唤醒并读取拓扑",
+        "仅限未挂载的健康整盘池和空白盘。新增同型同宽顶层组增加容量，任一组丢失都可能毁池。镜像重建完成后仅提高该组冗余，不增加预计容量。拓扑写入不可自动撤销，请先备份。",
+      expandRead: "读取拓扑",
       expandAction: "变更类型与目标组",
       expand_replace: "逐盘换大盘",
       expand_widen: "RAIDZ 扩宽",
@@ -1468,7 +1455,7 @@ export const i18n = createI18n({
       expandImpact:
         "预计新增可用容量 {size}，完成后该组可容忍 {count} 盘故障。",
       expandConfirm: "确认不可逆拓扑变更",
-      expandCheck: "允许唤醒并只读核对上次变更",
+      expandCheck: "只读核对上次变更",
       expandProgress: "重建检查量",
       expand_inspected: "已读取池，按 GUID 选择目标。",
       expand_preview: "请核对原拓扑、目标和新盘。确认两分钟内有效。",
@@ -1488,16 +1475,16 @@ export const i18n = createI18n({
       compatibility: "池特性兼容性",
       profile_off: "off · 启用本机支持的特性，旧系统可能无法导入",
       profile_legacy: "legacy · 不启用特性标志，限制新功能",
-      inspectFeatures: "允许唤醒并只读核对池特性",
-      previewUpgrade: "允许唤醒并预览特性升级",
-      upgradePool: "允许唤醒并永久升级池特性",
+      inspectFeatures: "只读核对池特性",
+      previewUpgrade: "预览特性升级",
+      upgradePool: "永久升级池特性",
       feature_active: "本机支持 · 使用中",
       feature_enabled: "本机支持 · 已启用",
       feature_disabled: "本机支持 · 未启用",
       feature_unsupported: "本机不支持",
       featureNone: "无",
       featureRisk:
-        "将启用上列全部未启用特性，不可撤销。使用新特性后，旧系统可能只能只读导入或无法导入。请先独立备份，暂停其他管理操作。预览和执行均可能唤醒所有磁盘。",
+        "将启用上列全部未启用特性，不可撤销。使用新特性后，旧系统可能只能只读导入或无法导入。请先独立备份，暂停其他管理操作。",
       featureLimit:
         "仅当兼容性为 off、有未启用特性且本机支持全部特性时可预览。不会解除兼容限制。",
       featuresUnknown:
@@ -1507,8 +1494,8 @@ export const i18n = createI18n({
       poolMembers: "选择整盘",
       poolAdd: "添加 VDEV",
       poolRemove: "移除此组",
-      poolPreview: "允许唤醒并预览建池",
-      poolConfirm: "允许唤醒并创建池",
+      poolPreview: "预览建池",
+      poolConfirm: "创建池",
       poolConfirmName: "输入完整池名 {name} 确认",
       poolGroup: "VDEV {index}",
       poolNoDisks: "没有身份明确、在线且无分区和挂载的整盘。",
@@ -1535,8 +1522,8 @@ export const i18n = createI18n({
       vdev_spare: "热备盘",
       vdev_cache: "缓存盘",
       vdev_log: "日志设备",
-      initPreview: "允许唤醒并只读核对初始化范围",
-      initConfirm: "允许唤醒并初始化整盘",
+      initPreview: "只读核对初始化范围",
+      initConfirm: "初始化整盘",
       init_blank: "当前未检测到签名。请对照磁盘指纹和审计核实此前操作。",
       init_complete: "已初始化，复查未检测到签名。",
       init_unknown:
@@ -1564,8 +1551,8 @@ export const i18n = createI18n({
       fs_enable: "启用开机挂载",
       fs_disable: "取消开机挂载",
       fs_interrupt: "访问将中断，占用时拒绝。开机配置保持不变。",
-      fs_wake: "可能唤醒磁盘。开机配置保持不变。",
-      fs_next: "可能唤醒磁盘。仅更改开机配置，请重启后刷新核对。",
+      fs_wake: "开机配置保持不变。",
+      fs_next: "仅更改开机配置，请重启后刷新核对。",
       fs_partial: "部分状态无法核实，当前仅供查看。",
       fs_unavailable: "挂载管理不可用。",
       fs_unsafe: "设备、依赖或目录不安全，无法预览。",
@@ -1595,7 +1582,7 @@ export const i18n = createI18n({
       diskShort: "启动短测",
       diskLong: "启动长测",
       testImpact:
-        "在 {name} 启动{kind}可能唤醒磁盘并影响性能。确认一分钟内有效。离开页面后测试继续，请稍后手动检测 SMART 核对报告。",
+        "在 {name} 启动{kind}可能影响性能。确认一分钟内有效。离开页面后测试继续，请稍后手动检测 SMART 核对报告。",
       testReport: "设备自检报告",
       test_short: "短测",
       test_long: "长测",
@@ -1610,9 +1597,7 @@ export const i18n = createI18n({
         "已观察到自检运行，结果待定。稍后手动检测 SMART 核对报告。",
       diskCheck: "手动检测 SMART",
       diskPreview: "预览磁盘检测",
-      diskImpact:
-        "检测 {name} 可能唤醒磁盘并增加功耗。仅允许本次读取健康、温度和自检报告，确认在一分钟内有效。",
-      diskAllow: "允许本次唤醒并检测",
+      diskAllow: "确认启动自检",
       check_ok: "已读取，请核对最新检测时间和健康结论。",
       check_changed: "设备、依赖或授权已变化或过期，请重新核对并确认。",
       check_unavailable: "Helper 不可用，仍可查看清单。",
@@ -2759,11 +2744,9 @@ export const i18n = createI18n({
       sc_name:
         "Snapshot name (start with a letter, digit or underscore, may include dots, colons and hyphens)",
       sc_recursive: "Include all descendants and volumes (filesystems only)",
-      sc_wake: "This read may wake disks.",
-      sc_allow: "Allow this read once",
-      sc_confirm: "Create and allow wake once",
+      sc_confirm: "Create",
       sc_preview:
-        "Check every target. Creation may wake disks and increase space usage. Confirm within two minutes.",
+        "Check every target. Creation may increase space usage. Confirm within two minutes.",
       sc_pending: "Pending",
       sc_created: "Created",
       sc_absent: "Not created (currently absent)",
@@ -2791,7 +2774,7 @@ export const i18n = createI18n({
       scheduleHint:
         "Host time, overnight windows allowed. Pool access is permitted only within the window. Runs outside it fail. No automatic pruning.",
       scheduleRisk:
-        "Allow this verification to wake disks and authorize the root task to wake them within this window. Review each target.",
+        "Authorize the root task to wake disks within this window. Review each target.",
       scheduleUnknown:
         "Save outcome unknown. Refresh and review configuration and run history before retrying.",
       retention_recent: "Latest count",
@@ -2862,7 +2845,7 @@ export const i18n = createI18n({
       poNote:
         "Only local pools safe to read are checked. Matching snapshots across pools do not prove full replication or recovery. Remote state is unverified.",
       poPartial: "Incomplete information. Missing evidence is unknown.",
-      poSkip: "Skipped to avoid wake",
+      poSkip: "Unverified",
       poPoints: "Current points",
       poPlans: "Plans and runs",
       poMatch_unknown: "Copies on both ends unverified",
@@ -2895,9 +2878,6 @@ export const i18n = createI18n({
       snapshotFailed: "Failed to read snapshots from {names}",
       snapshotError:
         "Snapshots unavailable. Check permissions and ZFS tools, then refresh.",
-      snapshotWake: "Read {pool} once",
-      snapshotWarning:
-        "Reading snapshots from {pool} may wake disks. Allow this read?",
       snapshotAll: "All datasets",
       snapshotCreatedAt: "Created",
       snapshotOrigin: "Snapshot origin",
@@ -2939,7 +2919,7 @@ export const i18n = createI18n({
       rs_delete: "Delete",
       rs_keep: "Keep",
       rs_type: "Enter the full source snapshot name",
-      rs_apply: "Confirm and allow wake for this operation",
+      rs_apply: "Confirm",
       rs_ok: "Native result verified.",
       rs_unknown: "Outcome unknown. Review current state without resubmitting.",
       rs_matched: "The current clone matches the source and operation marker.",
@@ -2952,8 +2932,8 @@ export const i18n = createI18n({
       reviewSnapshotTree: "Review recursive snapshot",
       snapshotCreated: "Record snapshot origin",
       snapshotVerified: "Verify snapshot identity",
-      snapshotWakeRequired: "Awaiting one-time wake permission",
-      readSnapshots: "Read snapshots with wake permission",
+      snapshotWakeRequired: "Historical request stopped",
+      readSnapshots: "Read snapshots",
       snapshotRetry:
         "Read incomplete or permission expired. Refresh and verify again.",
       previewDrill: "Preview recovery drill",
@@ -3040,7 +3020,7 @@ export const i18n = createI18n({
         "Point, identity or authorization unverified. Preview again.",
       drillBusy: "Checking drill request…",
       repHelp:
-        "Copy the latest snapshot, requiring one consistent point for the whole tree. Choose a new destination under an existing parent in another pool. Reading or copying may wake disks.",
+        "Copy the latest snapshot, requiring one consistent point for the whole tree. Choose a new destination under an existing parent in another pool.",
       rep_source: "Source dataset",
       rep_target: "Destination dataset",
       rep_calendar: "systemd calendar (blank for manual run)",
@@ -3057,9 +3037,9 @@ export const i18n = createI18n({
       repEmpty: "No verifiable recovery points",
       repName: "Retype the full destination name",
       repSchedule: "Create root schedule and allow wake within window",
-      repRun: "Run and allow wake once",
-      repReview: "Allow wake once and inspect",
-      repPreview: "Allow wake once and preview",
+      repRun: "Run",
+      repReview: "Inspect",
+      repPreview: "Preview",
       repSaved: "Schedule created. See Tasks for history and controls.",
       repFailed:
         "Last recorded manual failure for this destination name at {at}. Verify current recovery points separately.",
@@ -3143,8 +3123,6 @@ export const i18n = createI18n({
       remotePass: "Remote password",
       remoteUser: "Remote username",
       remoteBlocked: "Remove all task references first.",
-      remoteWake:
-        "Listing the remote root may wake disks. Allow this read once.",
       remoteSaveHint:
         "Save the full configuration and credentials for subsequent runs. Test the connection separately.",
       remoteUnlinkHint:
@@ -3172,11 +3150,10 @@ export const i18n = createI18n({
       cloud_window:
         "Wake window (local time, e.g. 22:00-06:00, blank for any time)",
       cloud_success: "Timer to trigger on success (optional)",
-      cloudWake: "Preview reads both sides and permits a one-time disk wake.",
       cloudCounts:
         "Estimated additions {added}, overwrites {overwritten}, deletions {deleted}",
       cloudConfirm:
-        "Confirm to permit this wake. Scheduled runs proceed automatically within the authorized window.",
+        "Scheduled runs proceed automatically within the authorized window.",
       cloudTarget: "Type the destination {target}",
       cloudPassword: "Current password",
       cloudSubmitted:
@@ -3248,7 +3225,8 @@ export const i18n = createI18n({
         "Expand for properties. Parent usage includes descendants. Do not add rows together.",
       dsError:
         "Could not read datasets. Check permissions and ZFS tools, then retry.",
-      dsSkipped: "Skipped pools to avoid waking disks: {names}",
+      dsSkipped: "Unverified pool members or topology: {names}",
+      dsFailed: "Incomplete read or invalid data for pools: {names}",
       dsPartial:
         "Some data could not be read. Missing values are shown as unknown.",
       dsFilesystem: "File system",
@@ -3337,9 +3315,6 @@ export const i18n = createI18n({
       deleteDatasetTree: "Recursively delete all descendants and snapshots",
       deleteDataset: "Delete dataset",
       pools: "ZFS pools",
-      scrubWake:
-        "Checking schedules or history and previewing a scrub may read pool data and wake disks. Allow this read once?",
-      scrubAllow: "Allow this read",
       scrubTitle: "Scrub · Latest scan",
       scrubNone: "No scan reported by the pool.",
       scan_SCANNING: "Running",
@@ -3362,9 +3337,9 @@ export const i18n = createI18n({
       scrubRule: "systemd calendar expression",
       scrubSchedule: "Preview scheduled scrub",
       scrubRisk:
-        "Scrubbing reads the entire pool and may wake disks and increase load. Check other maintenance schedules first.",
+        "Scrubbing reads the entire pool and may increase load. Check other maintenance schedules first.",
       scrubRoot:
-        "Confirmation reads pool settings again and may wake disks. Creates an independent root task. Enter the full pool name and current password.",
+        "Confirmation reads pool settings again and creates an independent root task. Enter the full pool name and current password.",
       scrubPool: "Full pool name",
       scrubReadonly: "Pool identity or scan state is uncertain. Read only.",
       scrubConflict:
@@ -3409,8 +3384,8 @@ export const i18n = createI18n({
       replaceRisk:
         "Writes to the new disk. Redundancy may be reduced during recovery. Another failure could cause data loss. Verify both disks.",
       replaceWake:
-        "Signature checks may wake the selected disk. Only unused whole disks without known signatures are eligible. Existing signatures will not be erased.",
-      replaceCheck: "Allow wake and preview",
+        "Only unused whole disks without known signatures are eligible. Existing signatures will not be erased.",
+      replaceCheck: "Preview",
       replace_preview: "Review and confirm within two minutes.",
       replace_blocked:
         "Unable to verify system protection, disks or dependencies. Replacement blocked.",
@@ -3455,18 +3430,18 @@ export const i18n = createI18n({
         "Verified the pool GUID and destroyed labels on every member. Member disks were not wiped.",
       destroyedPool: "Destroyed",
       destroyName: "Enter the full pool name",
-      destroyConfirm: "Allow wake and permanently destroy this pool",
+      destroyConfirm: "Permanently destroy this pool",
       destroyCapacity: "Capacity {size} bytes · Allocated {allocated} bytes",
       destroyDatasets: "Datasets",
       destroySnapshots: "Snapshots",
       previewTransfer: "Preview pool import or export",
       scanPools: "Inspect pools",
       transferRisk:
-        "Each action may wake all disks. Imports leave datasets unmounted. Check mount conflicts locally after import because offline mount points are unknown. Normal import uses system cache policy. Read-only and temporary imports skip the cache. Temporary imports allow writes. Stop dependent services and unmount before export. Export preserves data.",
-      transferScan: "Allow wake and inspect pools",
+        "Imports leave datasets unmounted. Check mount conflicts locally after import because offline mount points are unknown. Normal import uses system cache policy. Read-only and temporary imports skip the cache. Temporary imports allow writes. Stop dependent services and unmount before export. Export preserves data.",
+      transferScan: "Inspect pools",
       key_title: "ZFS native encryption",
       key_risk:
-        "Each check, preview and confirmation may wake disks. Changes require an unmounted pool with no active dependencies. Creation leaves the dataset unmounted. Keep the passphrase offline. Loss may permanently prevent access. The panel never backs it up or unlocks automatically.",
+        "Changes require an unmounted pool with no active dependencies. Creation leaves the dataset unmounted. Keep the passphrase offline. Loss may permanently prevent access. The panel never backs it up or unlocks automatically.",
       key_target: "Full dataset name including the new name for creation",
       key_status: "Check key status",
       key_encrypted_create: "Preview encrypted dataset creation",
@@ -3501,7 +3476,7 @@ export const i18n = createI18n({
       transferActive: "Imported",
       transferCandidate: "Candidate",
       transferProps: "Read-only {read} · Import cache {cache}",
-      transferConfirm: "Allow wake and confirm {mode}",
+      transferConfirm: "Confirm {mode}",
       transfer_normal: "Normal import",
       transfer_readonly: "Read-only import",
       transfer_temporary: "Temporary import",
@@ -3524,7 +3499,7 @@ export const i18n = createI18n({
       transfer_unavailable: "Complete pool state unavailable. Check locally.",
       transfer_complete: "Operation completed and native pool state verified.",
       initRisk:
-        "Whole-disk initialization removes partition tables and filesystem signatures. Data may be permanently lost. Secure erasure is not guaranteed. Preview and execution may wake disks.",
+        "Whole-disk initialization removes partition tables and filesystem signatures. Data may be permanently lost. Secure erasure is not guaranteed.",
       initName: "Enter the whole disk name {name} to confirm",
       poolName: "Pool name",
       expandSize: "Raw pool size {size}",
@@ -3541,8 +3516,8 @@ export const i18n = createI18n({
       inspectExpansion: "Inspect expansion",
       previewExpansion: "Preview expansion",
       expandRules:
-        "Reading, previewing, confirming and checking may wake disks. Requires an unmounted healthy whole-disk pool and blank disks. A matching top-level group adds capacity. Losing any group can destroy the pool. Mirroring improves only that group’s redundancy after resilvering, with no expected capacity gain. No automatic rollback. Back up first.",
-      expandRead: "Allow wake and read topology",
+        "Requires an unmounted healthy whole-disk pool and blank disks. A matching top-level group adds capacity. Losing any group can destroy the pool. Mirroring improves only that group’s redundancy after resilvering, with no expected capacity gain. No automatic rollback. Back up first.",
+      expandRead: "Read topology",
       expandAction: "Operation and target group",
       expand_replace: "Replace with a larger disk",
       expand_widen: "Widen RAIDZ",
@@ -3565,7 +3540,7 @@ export const i18n = createI18n({
       expandImpact:
         "Estimated usable gain {size}. This group can tolerate {count} disk failures after completion.",
       expandConfirm: "Confirm irreversible topology change",
-      expandCheck: "Allow wake and check last change (read-only)",
+      expandCheck: "Check last change (read-only)",
       expandProgress: "Resilver examined",
       expand_inspected: "Pool loaded. Select the target by GUID.",
       expand_preview:
@@ -3591,16 +3566,16 @@ export const i18n = createI18n({
       profile_off:
         "off · Enable supported features. Older systems may lose access",
       profile_legacy: "legacy · No feature flags. New functionality is limited",
-      inspectFeatures: "Allow wake and inspect pool features",
-      previewUpgrade: "Allow wake and preview feature upgrade",
-      upgradePool: "Allow wake and permanently upgrade features",
+      inspectFeatures: "Inspect pool features",
+      previewUpgrade: "Preview feature upgrade",
+      upgradePool: "Permanently upgrade features",
       feature_active: "Supported here · Active",
       feature_enabled: "Supported here · Enabled",
       feature_disabled: "Supported here · Disabled",
       feature_unsupported: "Unsupported here",
       featureNone: "None",
       featureRisk:
-        "All disabled features above will be enabled permanently. After activation, older systems may require read-only import or fail to import. Back up independently and pause other management operations. Preview and confirmation may wake all disks.",
+        "All disabled features above will be enabled permanently. After activation, older systems may require read-only import or fail to import. Back up independently and pause other management operations.",
       featureLimit:
         "Preview requires compatibility off, disabled features and no unsupported features. Compatibility restrictions are preserved.",
       featuresUnknown:
@@ -3610,8 +3585,8 @@ export const i18n = createI18n({
       poolMembers: "Select whole disks",
       poolAdd: "Add VDEV",
       poolRemove: "Remove group",
-      poolPreview: "Allow wake and preview pool",
-      poolConfirm: "Allow wake and create pool",
+      poolPreview: "Preview pool",
+      poolConfirm: "Create pool",
       poolConfirmName: "Type the full pool name {name} to confirm",
       poolGroup: "VDEV {index}",
       poolNoDisks: "No verified online disks without partitions or mounts.",
@@ -3640,8 +3615,8 @@ export const i18n = createI18n({
       vdev_spare: "Hot spares",
       vdev_cache: "Cache",
       vdev_log: "Log",
-      initPreview: "Allow wake and inspect initialization scope (read only)",
-      initConfirm: "Allow wake and initialize whole disk",
+      initPreview: "Inspect initialization scope (read only)",
+      initConfirm: "Initialize whole disk",
       init_blank:
         "No signatures detected now. Compare the fingerprint and audit history to check past operations.",
       init_complete: "Initialized. No signatures detected on recheck.",
@@ -3674,9 +3649,9 @@ export const i18n = createI18n({
       fs_disable: "Disable at boot",
       fs_interrupt:
         "Access will stop. Busy mounts are refused. Boot configuration stays unchanged.",
-      fs_wake: "May wake the disk. Boot configuration stays unchanged.",
+      fs_wake: "Boot configuration stays unchanged.",
       fs_next:
-        "May wake the disk. Only boot configuration changes. Refresh after reboot to verify.",
+        "Only boot configuration changes. Refresh after reboot to verify.",
       fs_partial: "Some evidence is unavailable. Read only.",
       fs_unavailable: "Mount management unavailable.",
       fs_unsafe: "Cannot preview. Check device, dependencies and directory.",
@@ -3707,7 +3682,7 @@ export const i18n = createI18n({
       diskShort: "Start short test",
       diskLong: "Start long test",
       testImpact:
-        "Starting a {kind} on {name} may wake the disk and affect performance. Confirm within one minute. The test continues after you leave. Check SMART manually later for the report.",
+        "Starting a {kind} on {name} may affect performance. Confirm within one minute. The test continues after you leave. Check SMART manually later for the report.",
       testReport: "Device self-test report",
       test_short: "short test",
       test_long: "long test",
@@ -3722,9 +3697,7 @@ export const i18n = createI18n({
         "Test running. Outcome pending. Check SMART manually later for the report.",
       diskCheck: "Check SMART manually",
       diskPreview: "Preview disk check",
-      diskImpact:
-        "Checking {name} may wake the disk and increase power use. Allow one read of health, temperature and self-test results within one minute.",
-      diskAllow: "Allow wake and check once",
+      diskAllow: "Start self-test",
       check_ok: "Read complete. Check the latest time and health result.",
       check_changed:
         "Device, dependency or authorization changed or expired. Review and confirm again.",

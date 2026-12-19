@@ -59,7 +59,6 @@ async function run() {
           name: name.value,
           recursive: recursive.value,
         };
-  if (prior?.wake) body.wake = prior.wake;
   busy.value = true;
   failure.value = "";
   result.value = undefined;
@@ -81,8 +80,7 @@ async function run() {
     if (
       !r.code ||
       (review.value && r.code === "preview") ||
-      (r.code === "preview" && (!r.receipt || !r.items?.length)) ||
-      (r.code === "wake" && !r.wake)
+      (r.code === "preview" && (!r.receipt || !r.items?.length))
     )
       throw new Error();
     result.value = r;
@@ -125,7 +123,6 @@ function close() {
     <p v-if="busy" role="status">{{ t("fetching") }}</p>
     <template v-else-if="result">
       <p role="status">{{ t("sc_" + result.code) }}</p>
-      <p v-if="result.wake">{{ result.dataset }}</p>
       <ul>
         <li v-for="item in result.items" :key="item.dataset">
           {{ item.dataset }}@{{ result.name }} · {{ t("del_" + item.kind) }} ·
@@ -141,16 +138,11 @@ function close() {
     <template #footer>
       <ElButton :disabled="busy" @click="close">{{ t("cancel") }}</ElButton>
       <ElButton
-        v-if="
-          !busy &&
-          ((!result && !review) || result?.wake || result?.code === 'preview')
-        "
+        v-if="!busy && ((!result && !review) || result?.code === 'preview')"
         type="primary"
         :disabled="!result && (!selected || !name)"
         @click="run"
-        >{{
-          t(result?.wake ? "sc_allow" : result ? "sc_confirm" : "zvol_preview")
-        }}</ElButton
+        >{{ t(result ? "sc_confirm" : "zvol_preview") }}</ElButton
       >
     </template>
   </ElDialog>

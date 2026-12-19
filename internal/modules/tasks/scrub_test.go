@@ -10,12 +10,11 @@ import (
 
 func TestScrubBoundary(t *testing.T) {
 	d := Draft{Revision: "revision", Calendar: "monthly"}
-	q := Request{AllowWake: true, Action: "scheduleScrub", Pool: "tank", Confirmed: true, AuthorizedTarget: "tank", Draft: d}
+	q := Request{Action: "scheduleScrub", Pool: "tank", Confirmed: true, AuthorizedTarget: "tank", Draft: d}
 	if !validScrub(q) {
 		t.Fatal("schedule")
 	}
 	for _, mutate := range []func(*Request){
-		func(q *Request) { q.AllowWake = false },
 		func(q *Request) { q.Pool = "tank;exit" },
 		func(q *Request) { q.AuthorizedTarget = "other" },
 		func(q *Request) { q.Confirmed = false },
@@ -41,13 +40,9 @@ func TestScrubBoundary(t *testing.T) {
 	}
 }
 
-func TestScrubWakeConsent(t *testing.T) {
+func TestScrubActiveRead(t *testing.T) {
 	for _, action := range []string{"previewScrub", "inspectScrub"} {
 		q := Request{Action: action, Pool: "tank", Draft: Draft{Revision: "rev"}}
-		if Edit(t.Context(), q).Code != "invalid" {
-			t.Fatal(action)
-		}
-		q.AllowWake = true
 		if !validScrub(q) {
 			t.Fatal(action)
 		}

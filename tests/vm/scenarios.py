@@ -32,8 +32,6 @@ def snapshot(admin):
     path = "zfs/snapshots/create"
     body = dict(dataset="qvsrc/files", name="qa1", recursive=True)
     result = admin.call(path, body)
-    if result["code"] == "wake":
-        result = admin.call(path, dict(body, wake=result["wake"]))
     assert result["code"] == "preview" and len(result["items"]) == 2, result["code"]
     result = admin.call(path, dict(confirmed=True, receipt=result["receipt"]))
     assert result["code"] == "ok", result["code"]

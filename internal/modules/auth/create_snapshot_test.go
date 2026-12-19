@@ -43,7 +43,7 @@ func TestSnapshotRecovery(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	s.snapshotAction(token, receipt, true)
-	if _, err = s.Snapshots(ctx, token, nil, func(context.Context, zfs.SnapshotPool, func() error) (zfs.Snapshots, error) {
+	if _, err = s.Snapshots(ctx, token, func(context.Context) (zfs.Snapshots, error) {
 		return zfs.Snapshots{}, context.DeadlineExceeded
 	}); err != context.DeadlineExceeded {
 		t.Fatal(err)

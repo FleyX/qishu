@@ -56,17 +56,11 @@ func TestRestoreBoundedRollback(t *testing.T) {
 				}
 				return nil
 			}
-			apply := func() RestoreResult { return g.restore(f, "10", false, read, run) }
-			wake := apply()
-			if wake.Code != "wake" || wake.Wake == "" {
-				t.Fatal(wake)
-			}
-			f.Wake = wake.Wake
+			apply := func() RestoreResult { return g.restore(f, "10", read, run) }
 			p := apply()
-			if p.Code != "preview" || apply().Code != "expired" {
+			if p.Code != "preview" {
 				t.Fatal(p)
 			}
-			f.Wake = ""
 			f.RestorePlan = p.RestorePlan
 			f.Confirmed = true
 			if apply().Code != "invalid" {
@@ -103,7 +97,6 @@ func TestRestoreBoundedRollback(t *testing.T) {
 			f.Confirmed = false
 			f.ConfirmName = ""
 			f.Review = true
-			f.Wake = apply().Wake
 			review := apply()
 			if scenario == "partial" && (len(review.Items) != 3 || review.Items[1].State != "missing" || review.Items[2].State != "extra") {
 				t.Fatal(review)
@@ -144,7 +137,7 @@ func TestRestoreClone(t *testing.T) {
 		raw += "\ntank/check filesystem 7 8 no - - - - tank/data@old off off - off " + fingerprint(f.Version) + " on noauto legacy off off off"
 		return nil
 	}
-	apply := func() RestoreResult { return g.restore(f, "10", true, read, run) }
+	apply := func() RestoreResult { return g.restore(f, "10", read, run) }
 	p := apply()
 	if p.Code != "preview" {
 		t.Fatal(p)

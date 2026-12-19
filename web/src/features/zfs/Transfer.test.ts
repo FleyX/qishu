@@ -29,7 +29,6 @@ it("only scans on demand and consumes the selected mode once on disconnect", asy
       mode: "temporary",
       name: "demo",
       id: "123",
-      allowWake: true,
       ticket: "once",
       confirmed: true,
     });
@@ -139,7 +138,6 @@ it("requires the complete pool inventory and exact name before destruction", asy
       mode: "destroy",
       name: "demo",
       id: "9",
-      allowWake: true,
       confirmed: true,
       ticket: "once",
       confirmName: "demo",

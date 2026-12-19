@@ -10,7 +10,7 @@ import (
 )
 
 func TestPlanBoundary(t *testing.T) {
-	q := Request{Action: "transfer", Name: "demo", Version: strings.Repeat("a", 64), AllowWake: true, Plan: Plan{Local: "/srv/qishu-sync/photos", Path: "album/photos", Mode: "sync", Direction: "upload"}}
+	q := Request{Action: "transfer", Name: "demo", Version: strings.Repeat("a", 64), Plan: Plan{Local: "/srv/qishu-sync/photos", Path: "album/photos", Mode: "sync", Direction: "upload"}}
 	if !q.Valid() {
 		t.Fatal("preview")
 	}
@@ -47,10 +47,6 @@ func TestPlanBoundary(t *testing.T) {
 	q.Window = "22:00-06:00"
 	if !q.Valid() {
 		t.Fatal("schedule")
-	}
-	q.AllowWake = false
-	if q.Valid() {
-		t.Fatal("no consent")
 	}
 }
 func TestTaskLinks(t *testing.T) {

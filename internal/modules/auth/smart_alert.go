@@ -11,10 +11,10 @@ type smartIncident struct {
 	Active, Reported bool
 }
 
-// 只消费本次确认后 Helper 复核过的结果。清单和概览的历史值不参与告警。
+// 只消费本次主动读取且经 Helper 复核的结果。清单和概览的历史值不参与告警。
 func (s *Service) smartAlert(ctx context.Context, check disks.Check, out disks.Result, started int64) error {
 	r := out.Reading
-	if !check.Confirmed || !check.Valid() || out.Code != "ok" || out.Sequence == "" || r == nil || r.At <= 0 || r.At < started || (r.State != "bad" && r.State != "good") {
+	if check.Test != "" || !check.Valid() || out.Code != "ok" || out.Sequence == "" || r == nil || r.At <= 0 || r.At < started || (r.State != "bad" && r.State != "good") {
 		return nil
 	}
 	native := s.nativeDelivery()

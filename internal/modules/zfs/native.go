@@ -37,7 +37,7 @@ func poolIdentity(ctx context.Context, pool string) (poolBinding, error) {
 				return poolBinding{}, invalid
 			}
 		}
-		if p.State != "ONLINE" || !safePool(p, os.ReadFile) {
+		if p.State != "ONLINE" || !checkedPool(p, os.ReadFile, true) {
 			return poolBinding{}, invalid
 		}
 		members := map[string]bool{}

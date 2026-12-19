@@ -51,7 +51,6 @@ type Service struct {
 	ServiceOperation   func(context.Context, services.Frame) services.Result
 	PowerOperation     func(context.Context, power.Frame) power.Result
 	IdentityOperation  func(context.Context, identities.Frame) identities.Result
-	snapshotTickets    map[string]snapshotGrant
 	snapshotActions    map[string]snapshotAction
 	sender             channelSender
 	TaskArchive        tasks.Archive

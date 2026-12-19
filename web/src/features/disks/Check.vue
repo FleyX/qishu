@@ -52,7 +52,12 @@ async function check(test?: "short" | "long") {
     const init = await write(body);
     if (disposed) return;
     const result = await request<Reply>("disks/check", init);
-    if (result.code === "ready" && result.ticket && !body.confirmed)
+    if (
+      result.code === "ready" &&
+      result.ticket &&
+      selected.value &&
+      !body.confirmed
+    )
       ticket.value = result.ticket;
     else notice.value = "check_" + result.code;
   } catch (e) {
@@ -62,7 +67,7 @@ async function check(test?: "short" | "long") {
         ? "check_unknown"
         : message(e);
   } finally {
-    if (body.confirmed || notice.value === "check_changed") {
+    if (!body.test || body.confirmed || notice.value === "check_changed") {
       await Promise.all(
         ["monitor", "disks"].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),
@@ -78,11 +83,7 @@ defineExpose({ busy });
 <template>
   <div ref="controls" :aria-busy="busy" @keydown.esc="cancel">
     <p role="alert" class="risk" v-if="ticket">
-      {{
-        selected
-          ? t("testImpact", { name, kind: t("test_" + selected) })
-          : t("diskImpact", { name })
-      }}
+      {{ t("testImpact", { name, kind: t("test_" + selected) }) }}
     </p>
     <template v-if="ticket">
       <ElButton data-action="cancel" @click="cancel()">{{

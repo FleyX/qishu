@@ -10,7 +10,7 @@ func TestKeyChangeReauth(t *testing.T) {
 	s, _ := fixture(t)
 	token := signedIn(t, s, "test")
 	id := strings.Repeat("1", 64)
-	q := zfs.KeyChange{Name: "tank/data", Mode: "load", Ticket: id, Confirmed: true, AllowWake: true}
+	q := zfs.KeyChange{Name: "tank/data", Mode: "load", Ticket: id, Confirmed: true}
 	m := KeyChangeRequest{Change: q, Passphrase: "synthetic-key", Password: "synthetic", ConfirmName: "sda"}
 	for i, want := range []error{Confirmation, Denied, nil} {
 		if i == 1 {

@@ -53,7 +53,6 @@ async function submit(kind: "preview" | "review" | "confirm" | "cancel") {
             recursive: false,
             window,
           },
-          allowWake: true,
           confirmed,
           draft: {
             name: "",

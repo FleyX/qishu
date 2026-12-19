@@ -32,7 +32,6 @@ async function act(confirmed: boolean) {
     change: {
       name: props.name,
       target: props.target,
-      allowWake: true,
       confirmed,
       ticket: report.value?.ticket,
     },

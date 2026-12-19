@@ -11,7 +11,7 @@ func TestReplacementReauth(t *testing.T) {
 	s, _ := fixture(t)
 	token := signedIn(t, s, "test")
 	id := strings.Repeat("1", 64)
-	q := zfs.Replacement{Pool: "tank", Position: "data.0.0", Member: "42", PoolID: "12", Target: id, Revision: id, Ticket: id, Confirmed: true, AllowWake: true}
+	q := zfs.Replacement{Pool: "tank", Position: "data.0.0", Member: "42", PoolID: "12", Target: id, Revision: id, Ticket: id, Confirmed: true}
 	m := ReplacementRequest{Change: q, Password: "synthetic", ConfirmName: "tank"}
 	for i, want := range []error{Confirmation, Denied, nil} {
 		if i == 1 {

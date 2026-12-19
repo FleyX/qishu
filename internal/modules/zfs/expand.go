@@ -396,5 +396,5 @@ func expand(ctx context.Context, q PoolCreation, approve func(context.Context) f
 	if _, err := invoke(ctx, poolTool, args...); err != nil {
 		return unknown
 	}
-	return expand(ctx, PoolCreation{Mode: "check", Name: q.Name, PoolID: p.ID, Check: r.Check, AllowWake: true}, nil)
+	return expand(ctx, PoolCreation{Mode: "check", Name: q.Name, PoolID: p.ID, Check: r.Check}, nil)
 }

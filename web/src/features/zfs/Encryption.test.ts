@@ -39,7 +39,7 @@ it.each([
       await page.findAll("button")[1].trigger("click");
       await flushPromises();
       expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
-        change: { mode: "create", name: "tank/vault", allowWake: true },
+        change: { mode: "create", name: "tank/vault" },
       });
       const fields = page.findAll("input");
       expect(fields.slice(2).map((x) => x.attributes("type"))).toEqual([

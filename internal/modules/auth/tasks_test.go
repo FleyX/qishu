@@ -81,7 +81,7 @@ func TestReplicationAuthorization(t *testing.T) {
 	if err := s.Manage(ctx, admin, "loopback", Mutation{Action: "create", Role: "reader", Username: "other", NewPassword: "synthetic"}); err != nil {
 		t.Fatal(err)
 	}
-	m := TaskChange{Action: "previewReplication", Replication: &tasks.Replication{Source: "tank", Target: "backup/copy"}, AllowWake: true}
+	m := TaskChange{Action: "previewReplication", Replication: &tasks.Replication{Source: "tank", Target: "backup/copy"}}
 	check := func(token string, want error) {
 		t.Helper()
 		if _, err := s.TaskEditor(ctx, token, "loopback", m); err != want {
@@ -92,9 +92,6 @@ func TestReplicationAuthorization(t *testing.T) {
 	m.Schedule = &tasks.SnapshotSchedule{}
 	check(admin, Invalid)
 	m.Schedule = nil
-	m.AllowWake = false
-	check(admin, Invalid)
-	m.AllowWake = true
 	m.Action = "scheduleReplication"
 	m.Confirmed = true
 	m.Draft = tasks.Draft{Calendar: "daily", Revision: "ticket"}
@@ -176,7 +173,7 @@ func TestDrillAuthorization(t *testing.T) {
 	if err := s.Manage(ctx, admin, "loopback", Mutation{Action: "create", Role: "reader", Username: "other", NewPassword: "synthetic"}); err != nil {
 		t.Fatal(err)
 	}
-	m := TaskChange{Action: "previewDrill", Replication: &tasks.Replication{Direction: "drill", Source: "vault", Target: "vault@s"}, AllowWake: true}
+	m := TaskChange{Action: "previewDrill", Replication: &tasks.Replication{Direction: "drill", Source: "vault", Target: "vault@s"}}
 	check := func(token string, want error) {
 		t.Helper()
 		if _, err := s.TaskEditor(ctx, token, "loopback", m); err != want {
@@ -184,9 +181,6 @@ func TestDrillAuthorization(t *testing.T) {
 		}
 	}
 	check(signedIn(t, s, "other"), Forbidden)
-	m.AllowWake = false
-	check(admin, Invalid)
-	m.AllowWake = true
 	m.Action = "runDrill"
 	m.Confirmed = true
 	m.Draft.Revision = "ticket"

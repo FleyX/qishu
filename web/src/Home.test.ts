@@ -506,3 +506,44 @@ it("limits the empty summary to known sources and retracts it on incomplete samp
     other.close();
   }
 });
+
+it("keeps storage readings dated and only polls cached sensors while idle", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  const { fetch, page, close } = widgetPage(
+    "reader",
+    ["disks", "pools", "protection"],
+    (path) => {
+      if (path === "/api/protection")
+        return Response.json({
+          data: {
+            rows: [],
+            cloud: [],
+            skipped: [],
+            failed: [],
+            partial: false,
+          },
+        });
+      if (path === "/api/dashboard/sensors" || path === "/api/tasks/failures")
+        return Response.json({ data: [] });
+      return Response.json({
+        data: { mode: "native", items: [], available: true, partial: false },
+      });
+    },
+  );
+  try {
+    await flushPromises();
+    const count = (path: string) =>
+      fetch.mock.calls.filter(([p]) => p === path).length;
+    await page.setProps({ disconnected: true });
+    await page.setProps({ disconnected: false });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(181000);
+    expect(count("/api/dashboard/sensors")).toBeGreaterThan(1);
+    for (const path of ["/api/disks", "/api/zfs/pools", "/api/protection"])
+      expect(count(path)).toBe(1);
+    expect(page.text()).toContain(i18n.global.t("widgetExpired"));
+  } finally {
+    close();
+    vi.useRealTimers();
+  }
+});

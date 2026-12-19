@@ -90,7 +90,6 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
     ? { ...preview.value!, confirmed, check: old?.check, ticket: old?.ticket }
     : {
         name: name.value,
-        allowWake: true,
         mode: action === "preview" ? mode.value : action,
         groups: action === "preview" ? [draft.value] : [],
         poolID: action === "inspect" ? undefined : old?.poolID,

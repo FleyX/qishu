@@ -62,7 +62,6 @@ it.each([0, 401, 403])(
         name: "tank",
         compatibility: "off",
         groups: [{ kind: "single", members: [{ name: "sda", target }] }],
-        allowWake: true,
         confirmed: true,
         ticket: "test",
       });

@@ -1,13 +1,7 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount } from "vue";
 import { useI18n } from "vue-i18n";
-import {
-  ElButton,
-  ElCheckbox,
-  ElInput,
-  ElSelect,
-  ElOption,
-} from "element-plus";
+import { ElButton, ElInput, ElSelect, ElOption } from "element-plus";
 import "element-plus/theme-chalk/el-select.css";
 import "element-plus/theme-chalk/el-option.css";
 import { request, ApiError } from "../../api";
@@ -23,7 +17,6 @@ const { t, locale } = useI18n({ messages });
 const { t: common } = useI18n({ useScope: "global" });
 const open = ref(false),
   busy = ref(false),
-  wake = ref(false),
   error = ref(""),
   result = ref<Result>();
 const name = ref(""),
@@ -33,13 +26,12 @@ let controller: AbortController | undefined;
 function clear() {
   controller?.abort();
   busy.value = false;
-  wake.value = false;
   error.value = "";
   result.value = undefined;
 }
 onBeforeUnmount(clear);
 async function search() {
-  if (busy.value || !wake.value) return;
+  if (busy.value) return;
   clear();
   const { minSize, maxSize, from, until } = limits.value;
   const filter: Query["filter"] = {
@@ -68,7 +60,6 @@ async function search() {
     relative,
     identity: props.identity,
     filter,
-    confirmed: true,
   };
   const { signal } = (controller = new AbortController());
   busy.value = true;
@@ -132,9 +123,8 @@ async function search() {
           @input="clear"
       /></label>
     </div>
-    <ElCheckbox v-model="wake" :disabled="busy">{{ t("wake") }}</ElCheckbox>
     <div>
-      <ElButton type="primary" native-type="submit" :disabled="!wake || busy">{{
+      <ElButton type="primary" native-type="submit" :disabled="busy">{{
         t("runSearch")
       }}</ElButton>
       <ElButton v-if="busy" @click="clear">{{ common("cancel") }}</ElButton>

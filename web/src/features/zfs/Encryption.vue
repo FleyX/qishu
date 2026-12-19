@@ -45,7 +45,7 @@ async function run(mode: Mode) {
         confirmName: confirmName.value,
         passphrase: passphrase.value,
       }
-    : { change: { mode, name: name.value, allowWake: true } };
+    : { change: { mode, name: name.value } };
   clear();
   busy.value = true;
   const signal = controller.signal;

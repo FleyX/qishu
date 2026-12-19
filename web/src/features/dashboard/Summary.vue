@@ -28,6 +28,7 @@ const links = {
 const props = defineProps<{
   id: keyof typeof links | "pages";
   title: string;
+  disconnected?: boolean;
 }>();
 const { t, locale } = useI18n();
 const { t: label } = useI18n({ messages });
@@ -164,9 +165,15 @@ const { data, error, isFetching, refetch, dataUpdatedAt } = useQuery({
   queryKey: [props.id, "widget", session],
   enabled: computed(() => allowed && !!link && !denied.value),
   retry: false,
+  refetchOnReconnect: false,
+  refetchOnWindowFocus: false,
   gcTime: 0,
   networkMode: "always",
-  refetchInterval: props.id === "failures" ? false : interval,
+  refetchInterval: ["failures", "disks", "pools", "arc", "protection"].includes(
+    props.id,
+  )
+    ? false
+    : interval,
   queryFn: async ({ signal }) => {
     try {
       return await load(AbortSignal.any([signal, AbortSignal.timeout(30000)]));
@@ -190,7 +197,10 @@ const empty = computed(() => {
 });
 </script>
 <template>
-  <section>
+  <p v-if="disconnected && (id === 'disks' || id === 'arc')" role="alert">
+    {{ t(title) }} · {{ t("streamLost") }}
+  </p>
+  <section v-else>
     <h2 class="heading">
       <component
         v-if="['pools', 'disks', 'protection', 'operations'].includes(id)"
@@ -237,6 +247,9 @@ const empty = computed(() => {
     </p>
     <p v-else-if="!data" role="status">{{ t("fetching") }}</p>
     <template v-else>
+      <small v-if="data.disks || data.pools || data.arc || data.protection">{{
+        new Date(dataUpdatedAt).toLocaleString(locale)
+      }}</small>
       <p v-if="now - dataUpdatedAt > interval * 2" role="alert">
         {{ t("widgetExpired") }}
       </p>

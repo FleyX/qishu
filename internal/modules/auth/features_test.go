@@ -9,7 +9,7 @@ import (
 func TestUpgradeReauthentication(t *testing.T) {
 	s, _ := fixture(t)
 	token := signedIn(t, s, "test")
-	m := TransferRequest{Transfer: zfs.Transfer{Mode: "upgrade", Name: "demo", ID: "9", Ticket: strings.Repeat("a", 64), Confirmed: true, AllowWake: true}}
+	m := TransferRequest{Transfer: zfs.Transfer{Mode: "upgrade", Name: "demo", ID: "9", Ticket: strings.Repeat("a", 64), Confirmed: true}}
 	for _, tc := range []struct {
 		name, password string
 		want           error

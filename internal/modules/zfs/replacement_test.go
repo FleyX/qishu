@@ -8,12 +8,11 @@ import (
 
 func TestReplacementEligibility(t *testing.T) {
 	p := record{Name: "tank", State: "DEGRADED", GUID: "12", Config: "7"}
-	q := Replacement{Pool: p.Name, Revision: scan(p).Revision, AllowWake: true, Position: "data.0.0.0", Target: strings.Repeat("1", 64)}
+	q := Replacement{Pool: p.Name, Revision: scan(p).Revision, Position: "data.0.0.0", Target: strings.Repeat("1", 64)}
 	if !q.Valid() {
 		t.Fatal(q)
 	}
 	for _, change := range []func(*Replacement){
-		func(v *Replacement) { v.AllowWake = false },
 		func(v *Replacement) { v.Position = "logs.0" },
 		func(v *Replacement) { v.Target = "/dev/sda" },
 		func(v *Replacement) { v.Confirmed = true },

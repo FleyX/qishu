@@ -7,7 +7,7 @@ import (
 )
 
 func TestKeyInput(t *testing.T) {
-	q := KeyChange{Mode: "create", Name: "tank/vault", AllowWake: true}
+	q := KeyChange{Mode: "create", Name: "tank/vault"}
 	if !q.Valid("") || q.Valid("synthetic") {
 		t.Fatal("preview")
 	}
@@ -21,11 +21,6 @@ func TestKeyInput(t *testing.T) {
 	if !q.Valid("synthetic") {
 		t.Fatal("confirmation")
 	}
-	q.AllowWake = false
-	if q.Valid("synthetic") {
-		t.Fatal("wake")
-	}
-	q.AllowWake = true
 	for _, name := range []string{"tank", "-f", "tank/../tmp", "tank/a@b"} {
 		q.Name = name
 		if q.Valid("synthetic") {
@@ -44,7 +39,7 @@ func TestKeyOperations(t *testing.T) {
 	} {
 		for _, scenario := range []string{"ok", "denied", "member", "target", "failure", "lost", "expired", "changed", "verification"} {
 			t.Run(c.mode+"/"+scenario, func(t *testing.T) {
-				q := KeyChange{Mode: c.mode, Name: "tank/vault", AllowWake: true}
+				q := KeyChange{Mode: c.mode, Name: "tank/vault"}
 				scans, writes, checks := 0, 0, 0
 				inspect := func() (keyProof, string) {
 					scans++

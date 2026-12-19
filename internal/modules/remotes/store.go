@@ -206,7 +206,7 @@ func (m *Manager) Apply(ctx context.Context, owner string, q Request) Result {
 	ticket := q.Ticket
 	g := m.grants[ticket]
 	delete(m.grants, ticket)
-	q.Ticket, q.Confirmed, q.AllowWake = "", false, false
+	q.Ticket, q.Confirmed = "", false
 	binding := sha256.Sum256([]byte(fmt.Sprintf("%s%#v", owner, q)))
 	if ticket != "" && (g.binding != binding || !time.Now().Before(g.until)) {
 		return conflict
@@ -241,7 +241,7 @@ func (m *Manager) Apply(ctx context.Context, owner string, q Request) Result {
 			return out
 		}
 	}
-	if ticket == "" {
+	if ticket == "" && q.Action != "test" {
 		if m.grants == nil {
 			m.grants = map[string]grant{}
 		}

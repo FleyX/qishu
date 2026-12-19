@@ -48,7 +48,7 @@ func (q Request) validFiles() bool {
 		base.Confirmed = true
 		return base == q && q.Revision != ""
 	case "search":
-		base.Relative, base.Identity, base.Proof, base.Filter, base.Confirmed = q.Relative, q.Identity, q.Proof, q.Filter, true
+		base.Relative, base.Identity, base.Proof, base.Filter = q.Relative, q.Identity, q.Proof, q.Filter
 		return base == q && q.Revision != "" && key.MatchString(q.Identity) && (q.Proof == "" || key.MatchString(q.Proof)) &&
 			(q.Relative == "" || fileNameOK(q.Relative) && dataPath(q.Path+"/"+q.Relative)) && q.Filter.valid()
 	case "browse":

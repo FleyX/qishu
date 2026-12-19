@@ -26,7 +26,7 @@ const busy = ref(false),
 const controller = new AbortController();
 onBeforeUnmount(() => controller.abort());
 function change(mode: Body["mode"], p: Pool) {
-  return run({ mode, name: p.name, id: p.id, allowWake: true });
+  return run({ mode, name: p.name, id: p.id });
 }
 async function run(body: Body) {
   if (busy.value) return;
@@ -156,11 +156,9 @@ async function run(body: Body) {
   <details :aria-busy="busy">
     <summary>{{ t("transferPool") }}</summary>
     <p>{{ t("transferRisk") }}</p>
-    <ElButton
-      :disabled="busy"
-      @click="run({ mode: 'scan', allowWake: true })"
-      >{{ t("transferScan") }}</ElButton
-    >
+    <ElButton :disabled="busy" @click="run({ mode: 'scan' })">{{
+      t("transferScan")
+    }}</ElButton>
     <p v-if="busy" role="status">{{ t("fetching") }}</p>
     <p v-if="notice" role="alert">{{ t(notice) }}</p>
     <section v-for="p in pools" :key="p.id">

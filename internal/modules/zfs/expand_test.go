@@ -9,7 +9,7 @@ import (
 func TestExpansionEvidence(t *testing.T) {
 	for _, mode := range []string{"add", "convert", "extend"} {
 		t.Run(mode, func(t *testing.T) {
-			q := PoolCreation{Mode: mode, PoolID: "12", Name: "tank", Groups: []PoolGroup{{"single", []PoolDisk{{"sda", fingerprint("new")}}}}, AllowWake: true}
+			q := PoolCreation{Mode: mode, PoolID: "12", Name: "tank", Groups: []PoolGroup{{"single", []PoolDisk{{"sda", fingerprint("new")}}}}}
 			first := ExpansionGroup{"20", "single", []string{"old"}, []string{"20"}}
 			if mode != "add" {
 				q.Vdev = "20"
@@ -28,10 +28,6 @@ func TestExpansionEvidence(t *testing.T) {
 			q.Check = r.Check
 			if !q.Valid() {
 				t.Fatal(q)
-			}
-			q.AllowWake = false
-			if q.Valid() {
-				t.Fatal("wake")
 			}
 			if expansionResult(r, r.Check, true) != "unknown" {
 				t.Fatal("unchanged")
@@ -82,7 +78,7 @@ func TestExpansionEvidence(t *testing.T) {
 }
 
 func TestExpansionReadOnly(t *testing.T) {
-	q := PoolCreation{Name: "tank", Mode: "check", AllowWake: true, PoolID: "12", Check: fingerprint("layout") + ".-1.120." + fingerprint(0)}
+	q := PoolCreation{Name: "tank", Mode: "check", PoolID: "12", Check: fingerprint("layout") + ".-1.120." + fingerprint(0)}
 	if !q.Valid() {
 		t.Fatal(q)
 	}

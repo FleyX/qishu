@@ -38,7 +38,6 @@ type Request struct {
 	Replication      *Replication      `json:"replication,omitempty"`
 	Schedule         *SnapshotSchedule `json:"schedule,omitempty"`
 	Owner            string            `json:"owner,omitempty"`
-	AllowWake        bool              `json:"allowWake,omitempty"`
 	Pool             string            `json:"pool,omitempty"`
 	Version          string            `json:"version,omitempty"`
 	AuthorizedTarget string            `json:"authorizedTarget,omitempty"`

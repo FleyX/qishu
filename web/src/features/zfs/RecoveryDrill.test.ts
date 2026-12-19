@@ -4,7 +4,7 @@ import { it, expect, vi } from "vitest";
 import { i18n } from "../../i18n";
 import RecoveryDrill from "./RecoveryDrill.vue";
 
-it("requires explicit wake and distinguishes inspection, cancellation and submission", async () => {
+it("requires an explicit action and distinguishes inspection, cancellation and submission", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const page = mount(RecoveryDrill, { global: { plugins: [i18n] } });
@@ -33,7 +33,6 @@ it("requires explicit wake and distinguishes inspection, cancellation and submis
     await click(1, plan);
     expect(body()).toMatchObject({
       action: "previewDrill",
-      allowWake: true,
       replication: {
         source: "vault/data",
         target: "vault/data@s",

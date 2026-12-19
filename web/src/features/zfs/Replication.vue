@@ -54,7 +54,6 @@ async function submit(kind: "preview" | "review" | "confirm") {
         ? "previewReplication"
         : "reviewReplication",
     replication,
-    allowWake: true,
     confirmed,
     draft: {
       name: "",

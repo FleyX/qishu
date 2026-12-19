@@ -54,7 +54,7 @@ type Check struct {
 var digest = regexp.MustCompile("^[0-9a-f]{64}$")
 
 func (q Check) Valid() bool {
-	return (q.Test == "" || q.Test == "short" || q.Test == "long") && physical.MatchString(q.Name) && len(q.Name) <= 32 && digest.MatchString(q.Fingerprint) && q.Confirmed == (q.Ticket != "")
+	return (q.Test != "" || !q.Confirmed) && (q.Test == "" || q.Test == "short" || q.Test == "long") && physical.MatchString(q.Name) && len(q.Name) <= 32 && digest.MatchString(q.Fingerprint) && q.Confirmed == (q.Ticket != "")
 }
 
 type Result struct {
@@ -137,7 +137,7 @@ func (g Grants) run(ctx context.Context, q Check, owner string, lookup func(cont
 	if code != "" {
 		return Result{Code: code}
 	}
-	if !q.Confirmed {
+	if !q.Confirmed && q.Test != "" {
 		if len(g) >= 128 {
 			return Result{Code: "unavailable"}
 		}
@@ -145,7 +145,7 @@ func (g Grants) run(ctx context.Context, q Check, owner string, lookup func(cont
 		g[key] = grant{t, owner, time.Now().Add(time.Minute)}
 		return Result{Code: "ready", Ticket: key}
 	}
-	if prior.disk != t || ctx.Err() != nil || !time.Now().Before(prior.until) {
+	if ctx.Err() != nil || q.Confirmed && (prior.disk != t || !time.Now().Before(prior.until)) {
 		return changed
 	}
 	r := probe(ctx, t)
@@ -161,7 +161,7 @@ func (g Grants) run(ctx context.Context, q Check, owner string, lookup func(cont
 
 func probeSMART(ctx context.Context, t target) Result {
 	unknown := Result{Code: "unknown"}
-	// 打开节点可能唤醒磁盘，仅在授权后进行。固定句柄并复核内核实例号。
+	// 自检须先核销票据。固定句柄并复核内核实例号。
 	node, err := unix.Open("/dev/"+t.name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return Result{Code: "failed"}

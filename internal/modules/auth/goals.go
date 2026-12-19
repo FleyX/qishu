@@ -38,7 +38,7 @@ func (s *Service) ChangeGoal(ctx context.Context, token string, c GoalChange, po
 			return Invalid
 		}
 	}
-	points, inv, err := zfs.ProtectionPoints(ctx, pools)
+	points, inv, err := zfs.ProtectionPoints(ctx, pools, true)
 	if err != nil || inv.Mode != "native" || !inv.Available {
 		return tasks.ErrTarget
 	}
@@ -82,7 +82,7 @@ func (s *Service) saveGoal(ctx context.Context, token string, c GoalChange, poin
 }
 
 func (s *Service) ProtectionOverview(ctx context.Context, inventory tasks.Reader, pools zfs.Reader) (tasks.Overview, error) {
-	out, err := s.TaskArchive.Overview(ctx, inventory, pools, s.Protection)
+	out, err := s.TaskArchive.Overview(ctx, inventory, pools, true, s.Protection)
 	if err != nil {
 		return out, err
 	}
@@ -114,7 +114,7 @@ func (s *Service) checkGoals(ctx context.Context, pools zfs.Reader) error {
 			continue
 		}
 		// 后台只取原生清单和身份凭据，不重复归档计划执行日志。
-		out, err := (tasks.Archive{}).Overview(ctx, nil, pools, func(ctx context.Context) (tasks.ProtectionEvidence, error) {
+		out, err := (tasks.Archive{}).Overview(ctx, nil, pools, false, func(ctx context.Context) (tasks.ProtectionEvidence, error) {
 			ev, e := s.Protection(ctx)
 			ev.Plans = nil
 			return ev, e

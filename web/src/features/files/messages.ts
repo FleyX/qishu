@@ -77,7 +77,6 @@ export const messages = {
     maxSize: "最大字节数",
     from: "修改时间从（本地）",
     until: "修改时间至（含该分钟）",
-    wake: "我同意本次递归搜索可能唤醒磁盘",
     runSearch: "开始搜索",
     searching: "正在搜索当前目录及子目录…",
     badFilter: "请检查名称、大小及时间范围。",
@@ -111,7 +110,7 @@ export const messages = {
     readonly: "无法安全写入。请核对 ACL、挂载、重名及父目录保护。",
 
     roots: "授权目录",
-    hint: "仅面板管理员可管理文件。共享不会自动授权，子挂载须另行授权。预览和浏览可能唤醒磁盘。",
+    hint: "仅面板管理员可管理文件。共享不会自动授权，子挂载须另行授权。",
     add: "授权目录",
     edit: "修改默认值或重新授权",
     revoke: "撤销",
@@ -235,7 +234,6 @@ export const messages = {
     maxSize: "Maximum bytes",
     from: "Modified from (local)",
     until: "Modified through (inclusive minute)",
-    wake: "I agree that this recursive search may wake disks",
     runSearch: "Start search",
     searching: "Searching this directory and its subdirectories…",
     badFilter: "Check the name, size and time range.",
@@ -275,7 +273,7 @@ export const messages = {
       "Cannot write safely. Check ACLs, mounts, name collisions and parent protection.",
 
     roots: "Authorized directories",
-    hint: "File management for panel administrators. Shares are not automatically authorized. Authorize nested mounts separately. Preview and browsing may wake disks.",
+    hint: "File management for panel administrators. Shares are not automatically authorized. Authorize nested mounts separately.",
     add: "Authorize directory",
     edit: "Edit defaults or reauthorize",
     revoke: "Revoke",

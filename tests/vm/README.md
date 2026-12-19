@@ -25,7 +25,7 @@ python3 -B tests/vm/service.py
 
 每次使用全新专用样本，先核实原生 GUID、挂载、目录内容、身份与面板授权。以下命令会写入并保留结果，不随默认测试启动。
 
-1. 在全新的 qvsrc 池建 files 和 files/sub 两个数据集，无其他子项。执行 `python3 -B tests/vm/scenarios.py snapshot`，通过一次性唤醒及确认创建 qa1。用 zfs list 核对两条快照。跨池复制和换盘等原生操作须独立核实资源，脚本不猜测可擦写盘。
+1. 在全新的 qvsrc 池建 files 和 files/sub 两个数据集，无其他子项。执行 `python3 -B tests/vm/scenarios.py snapshot`，通过预览及确认创建 qa1。用 zfs list 核对两条快照。跨池复制和换盘等原生操作须独立核实资源，脚本不猜测可擦写盘。
 2. 将 files 挂载到 /mnt/qvsrc/files，使用支持 POSIX ACL 的测试文件系统、root 持有且普通用户不可写的目录。通过面板授权给专用普通账户及组。准备单链接普通文件 note，内容为 initial 加换行，另建指向 note 的符号链接 link。执行 `python3 -B tests/vm/files.py`。核对中文正文、1 MiB 上传样本及权限，撤销目录授权。重试前恢复初始样本。
 3. 测试停止或结果不明时先核对原生状态和审计，不自动重放。清理只针对可证实为本轮创建的对象，先撤销计划、共享、目录授权，再核验快照依赖、池 GUID、盘标识及挂载。不能确认时恢复专用快照。不要复用上轮盘符。
 

@@ -34,7 +34,6 @@ func TestLifecycle(t *testing.T) {
 		t.Helper()
 		q.Ticket = apply(q, "preview").Ticket
 		q.Confirmed = true
-		q.AllowWake = q.Action == "test"
 		return q
 	}
 	write := func(path, body string) {
@@ -90,14 +89,11 @@ func TestLifecycle(t *testing.T) {
 	}
 	apply(confirm(q), "ok")
 	test := Request{Action: "test", Name: q.Name, Version: apply(list, "ok").Items[0].Version}
-	c = confirm(test)
-	c.AllowWake = false
-	apply(c, "conflict")
 	if calls != 0 {
 		t.Fatal("unexpected probe")
 	}
-	apply(confirm(test), "ok")
-	apply(confirm(test), "failed")
+	apply(test, "ok")
+	apply(test, "failed")
 	test.Action = "unlink"
 	apply(confirm(test), "conflict")
 	write(links, "{}")

@@ -126,7 +126,7 @@ it("binds creation to the listed parent, grant revision and single preview", asy
   }
 });
 
-it("requires fresh wake consent, aborts search and clears results on denial", async () => {
+it("reads directly, aborts search and clears results on denial", async () => {
   let signal: AbortSignal | undefined;
   let finish!: (r: Response) => void;
   const queries: unknown[] = [];
@@ -168,10 +168,8 @@ it("requires fresh wake consent, aborts search and clears results on denial", as
     await view.get("button[aria-expanded]").trigger("click");
     const form = view.get(".search");
     await form.get("input[type=text]").setValue("note");
-    await form.trigger("submit");
-    expect(queries).toHaveLength(0);
+    expect(form.find("input[type=checkbox]").exists()).toBe(false);
     async function submit() {
-      await form.get("input[type=checkbox]").setValue(true);
       await form.trigger("submit");
       await flushPromises();
     }
@@ -181,7 +179,6 @@ it("requires fresh wake consent, aborts search and clears results on denial", as
       path: "/data/docs",
       revision: "version",
       identity: "parent",
-      confirmed: true,
       filter: { name: "note" },
     });
     expect(form.find("[role=status]").exists()).toBe(true);
@@ -194,8 +191,7 @@ it("requires fresh wake consent, aborts search and clears results on denial", as
     expect(view.text()).not.toContain("late");
     await submit();
     expect(view.text()).toContain("sub/note");
-    await form.trigger("submit");
-    expect(queries).toHaveLength(2);
+    expect(form.find("input[type=checkbox]").exists()).toBe(false);
     await submit();
     expect(view.text()).not.toContain("/data/docs");
     expect(view.text()).not.toContain("sub/note");

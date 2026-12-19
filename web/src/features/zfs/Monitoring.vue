@@ -16,6 +16,8 @@ const { data, error, isFetching, refetch } = useQuery({
   queryKey: ["zfs/monitor"],
   enabled: open,
   retry: false,
+  networkMode: "always",
+  refetchOnReconnect: false,
   gcTime: 0,
   refetchOnWindowFocus: false,
   queryFn: async ({ signal }) => {

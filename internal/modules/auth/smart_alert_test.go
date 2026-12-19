@@ -32,7 +32,7 @@ func TestSmartAlertEvidence(t *testing.T) {
 	}
 	save()
 	id := strings.Repeat("a", 64)
-	q := disks.Check{Name: "sda", Fingerprint: id, Ticket: "ticket", Confirmed: true}
+	q := disks.Check{Name: "sda", Fingerprint: id}
 	// 入队后强制状态保存失败，下一条异常仍应作为首次告警。
 	if _, err := s.db.ExecContext(ctx, "CREATE TRIGGER reject_state BEFORE UPDATE ON alert_policy BEGIN SELECT RAISE(ABORT, 'test'); END"); err != nil {
 		t.Fatal(err)

@@ -31,7 +31,7 @@ func (q Request) IsScrub() bool {
 
 func validScrub(q Request) bool {
 	d := q.Draft
-	if !q.AllowWake || !ValidPool(q.Pool) || q.Version != "" || d.Revision == "" || d != (Draft{Revision: d.Revision, Calendar: d.Calendar}) {
+	if !ValidPool(q.Pool) || q.Version != "" || d.Revision == "" || d != (Draft{Revision: d.Revision, Calendar: d.Calendar}) {
 		return false
 	}
 	switch q.Action {

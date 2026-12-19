@@ -11,10 +11,6 @@ def check(api, name, state):
     assert row["state"] == ("DEGRADED" if state == "degraded" else "ONLINE")
     if state == "snapshots":
         data = api.call("zfs/snapshots")
-        for item in data["skipped"]:
-            if item["pool"] == name:
-                data = api.call("zfs/snapshots", dict(pool=name, ticket=item["ticket"], allowWake=True))
-                break
         rows = [s for s in data["items"] if s["dataset"] == name+"/data"]
         assert len(rows) == 1001, len(rows)
         assert len({s["name"] for s in rows}) == len(rows)

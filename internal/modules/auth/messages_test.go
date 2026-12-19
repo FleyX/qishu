@@ -137,7 +137,7 @@ func TestMessageChannels(t *testing.T) {
 				t.Helper()
 				*now = now.Add(time.Second)
 				at := now.UnixMilli()
-				if err := s.smartAlert(ctx, disks.Check{Name: "sda", Fingerprint: strings.Repeat("a", 64), Ticket: "ticket", Confirmed: true}, disks.Result{Code: "ok", Sequence: "1", Reading: &disks.Reading{At: at, State: state}}, at-1000); err != nil {
+				if err := s.smartAlert(ctx, disks.Check{Name: "sda", Fingerprint: strings.Repeat("a", 64)}, disks.Result{Code: "ok", Sequence: "1", Reading: &disks.Reading{At: at, State: state}}, at-1000); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.drainAlerts(ctx); err != nil {

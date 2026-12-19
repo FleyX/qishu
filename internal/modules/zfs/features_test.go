@@ -38,7 +38,7 @@ func TestFeatureEvidence(t *testing.T) {
 	}
 }
 func TestFeatureIntent(t *testing.T) {
-	q := PoolCreation{Name: "demo", Groups: []PoolGroup{{"single", []PoolDisk{{"sda", fingerprint("sda")}}}}, AllowWake: true}
+	q := PoolCreation{Name: "demo", Groups: []PoolGroup{{"single", []PoolDisk{{"sda", fingerprint("sda")}}}}}
 	c := map[string]poolCandidate{"sda": {Disk: disks.Disk{Capacity: new(uint64(100))}, Path: "/dev/disk/by-id/test"}}
 	last := ""
 	for _, name := range []string{"off", "legacy"} {
@@ -55,7 +55,7 @@ func TestFeatureIntent(t *testing.T) {
 			t.Fatal(name)
 		}
 	}
-	read := Transfer{Name: "demo", Mode: "features", AllowWake: true}
+	read := Transfer{Name: "demo", Mode: "features"}
 	if !read.Valid() {
 		t.Fatal(read)
 	}
@@ -64,15 +64,11 @@ func TestFeatureIntent(t *testing.T) {
 		t.Fatal("writable scan")
 	}
 	read.Confirmed = false
-	read.AllowWake = false
-	if read.Valid() {
-		t.Fatal("wake")
-	}
 }
 
 func TestExpansionRejectsCompatibility(t *testing.T) {
 	for _, mode := range []string{"inspect", "check", "add", "convert", "extend", "replace", "widen"} {
-		q := PoolCreation{Name: "tank", AllowWake: true, Mode: mode, PoolID: "12"}
+		q := PoolCreation{Name: "tank", Mode: mode, PoolID: "12"}
 		switch mode {
 		case "inspect":
 			q.PoolID = ""

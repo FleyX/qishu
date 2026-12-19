@@ -13,7 +13,6 @@ it("binds previews to the scan, cancels without a write and hides controls after
       if (path === "/api/csrf")
         return Response.json({ data: { csrf: "token" } });
       const body = JSON.parse(init.body);
-      expect(body.allowWake).toBe(true);
       calls.push(body.action);
       if (body.action === "startScrub") {
         expect(body.draft.revision).toBe("bound");
@@ -44,27 +43,17 @@ it("binds previews to the scan, cancels without a write and hides controls after
     await flushPromises();
   }
   try {
-    for (const key of ["scrubStart", "scrubSchedule", "scrubHistory"]) {
-      await click(key);
-      expect(w.text()).toContain(i18n.global.t("scrubWake"));
-      await click("cancel");
-      expect(fetch).not.toHaveBeenCalled();
-    }
     await click("scrubStart");
-    await click("scrubAllow");
     await click("cancel");
     expect(calls).toEqual(["previewScrub"]);
     await click("scrubSchedule");
-    await click("scrubAllow");
     expect(w.find("input[type=password]").exists()).toBe(true);
     await w.setProps({ scan: { ...scan, revision: "two" } });
     expect(w.find("input[type=password]").exists()).toBe(false);
     await click("scrubStart");
-    await click("scrubAllow");
     await click("confirm");
     expect(w.text()).toContain(i18n.global.t("scrubConflict"));
     await click("scrubHistory");
-    await click("scrubAllow");
     expect(w.text()).toContain(i18n.global.t("scrubExternal"));
     await w.setProps({ admin: false });
     expect(w.findAll("button")).toHaveLength(0);

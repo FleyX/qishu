@@ -1,6 +1,6 @@
 export const protectionMessages = {
   "zh-CN": {
-    hint: "仅筛选已读取的快照，不唤醒磁盘。成功记录不能证明可恢复性。",
+    hint: "仅筛选已读取的快照。成功记录不能证明可恢复性。",
     name: "快照名称，如 hourly",
     dataset: "数据集",
     today: "今天",
@@ -27,7 +27,7 @@ export const protectionMessages = {
     selection: "仅选择当前页，切换条件、排序或页码将清空选择。",
   },
   en: {
-    hint: "Filters cover loaded snapshots only and never wake disks. Successful runs do not prove recoverability.",
+    hint: "Filters cover loaded snapshots only. Successful runs do not prove recoverability.",
     name: "Snapshot name, e.g. hourly",
     dataset: "Dataset",
     today: "Today",

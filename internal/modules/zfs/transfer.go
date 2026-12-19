@@ -15,7 +15,6 @@ type Transfer struct {
 	Mode      string `json:"mode"`
 	Name      string `json:"name"`
 	ID        string `json:"id"`
-	AllowWake bool   `json:"allowWake"`
 	Ticket    string `json:"ticket"`
 	Confirmed bool   `json:"confirmed"`
 }
@@ -37,9 +36,6 @@ type TransferReport struct {
 }
 
 func (q Transfer) Valid() bool {
-	if !q.AllowWake {
-		return false
-	}
 	if q.Mode == "features" {
 		return poolName.MatchString(q.Name) && len(q.Name) <= 255 && q.ID == "" && !q.Confirmed && q.Ticket == ""
 	}

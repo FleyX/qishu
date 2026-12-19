@@ -11,7 +11,6 @@ import (
 type KeyChange struct {
 	Mode      string `json:"mode"`
 	Name      string `json:"name"`
-	AllowWake bool   `json:"allowWake"`
 	Ticket    string `json:"ticket"`
 	Confirmed bool   `json:"confirmed"`
 }
@@ -26,7 +25,7 @@ type KeyReport struct {
 
 func (q KeyChange) Valid(secret string) bool {
 	pool, _, child := strings.Cut(q.Name, "/")
-	if !q.AllowWake || len(q.Name) > 255 || !poolName.MatchString(pool) || child && !changeName.MatchString(q.Name) {
+	if len(q.Name) > 255 || !poolName.MatchString(pool) || child && !changeName.MatchString(q.Name) {
 		return false
 	}
 	switch q.Mode {

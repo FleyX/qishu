@@ -7,7 +7,7 @@ import (
 
 func TestDrillGrant(t *testing.T) {
 	p := Replication{Direction: "drill", Source: "vault/data", Target: "vault/data@s"}
-	q := Request{Action: "previewDrill", Replication: &p, Owner: hash("drill"), AllowWake: true}
+	q := Request{Action: "previewDrill", Replication: &p, Owner: hash("drill")}
 	if !q.ValidReplica() {
 		t.Fatal("preview")
 	}

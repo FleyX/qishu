@@ -46,24 +46,15 @@ func TestSnapshotReadScope(t *testing.T) {
 		}
 		return "", errors.New("private")
 	}
-	out, err := readSnapshots(inv, SnapshotPool{}, nil, safe, list)
+	out, err := readSnapshots(inv, false, safe, list)
 	if err != nil || !out.Available || len(out.Items) != 0 || len(out.Failed) != 1 || len(out.Skipped) != 1 || calls != 2 {
 		t.Fatal(out, err)
 	}
-	target := out.Skipped[0]
-	allow := func() error { return nil }
-	if v, e := readSnapshots(inv, target, allow, safe, list); e != nil || !v.Available || calls != 3 {
-		t.Fatal(v, e)
-	}
-	if _, e := readSnapshots(inv, target, func() error { return invalid }, safe, list); e == nil || calls != 3 {
-		t.Fatal("expired session")
-	}
-	inv.Items[0].guid = "4"
-	if _, e := readSnapshots(inv, target, allow, safe, list); e == nil || calls != 3 {
-		t.Fatal("replaced pool")
+	if v, e := readSnapshots(inv, true, func(Pool) bool { return true }, list); e != nil || len(v.Skipped) != 0 || len(v.Failed) != 1 || calls != 5 {
+		t.Fatal(v, e, calls)
 	}
 	inv.Items = inv.Items[2:]
-	if v, _ := readSnapshots(inv, SnapshotPool{}, nil, safe, list); v.Available {
+	if v, _ := readSnapshots(inv, false, safe, list); v.Available {
 		t.Fatal("failed read shown as empty")
 	}
 }

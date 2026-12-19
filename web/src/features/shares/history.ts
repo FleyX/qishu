@@ -2,7 +2,7 @@ export const messages = {
   "zh-CN": {
     title: "共享配置历史",
     scope:
-      "每种协议保留最近 20 个版本（含当前）。时间为旧配置归档时间。恢复会替换该协议的全部受管配置并重载服务，不改目录、文件、快照或其他协议。预览 SMB 历史版本授权时会核对快照，可能唤醒磁盘。",
+      "每种协议保留最近 20 个版本（含当前）。时间为旧配置归档时间。恢复会替换该协议的全部受管配置并重载服务，不改目录、文件、快照或其他协议。预览 SMB 历史版本授权时会核对快照。",
     read: "查看 {protocol} 历史",
     empty: "尚无旧版本。",
     loading: "正在核对配置和授权…",
@@ -38,7 +38,7 @@ export const messages = {
   en: {
     title: "Share configuration history",
     scope:
-      "Each protocol keeps the last 20 versions including the current one. Times show when earlier configurations were archived. Restoring replaces all managed rules for that protocol and reloads the service. Directories, files, snapshots and other protocols stay unchanged. Checking SMB previous versions may wake disks.",
+      "Each protocol keeps the last 20 versions including the current one. Times show when earlier configurations were archived. Restoring replaces all managed rules for that protocol and reloads the service. Directories, files, snapshots and other protocols stay unchanged.",
     read: "View {protocol} history",
     empty: "No previous versions.",
     loading: "Checking configuration and access…",

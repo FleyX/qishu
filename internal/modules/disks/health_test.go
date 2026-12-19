@@ -11,8 +11,8 @@ import (
 
 func TestSingleUse(t *testing.T) {
 	owner := fingerprint("session")
-	q := Check{Name: "sda", Fingerprint: fingerprint("one")}
-	initial := target{name: q.Name, id: q.Fingerprint, seq: "10"}
+	q := Check{Test: "short", Name: "sda", Fingerprint: fingerprint("one")}
+	initial := target{test: q.Test, name: q.Name, id: q.Fingerprint, seq: "10"}
 	for _, tc := range []string{"ok", "expired", "owner", "replaced", "renamed", "after", "missing", "unsupported", "tool", "cancel"} {
 		t.Run(tc, func(t *testing.T) {
 			g := Grants{}
@@ -104,8 +104,10 @@ func TestSMARTOutput(t *testing.T) {
 func TestProbeTimeoutConsumesGrant(t *testing.T) {
 	g := Grants{}
 	owner := fingerprint("session")
-	q := Check{Name: "sda", Fingerprint: fingerprint("one")}
-	lookup := func(context.Context, Check) (target, string) { return target{name: q.Name, id: q.Fingerprint}, "" }
+	q := Check{Test: "short", Name: "sda", Fingerprint: fingerprint("one")}
+	lookup := func(context.Context, Check) (target, string) {
+		return target{test: q.Test, name: q.Name, id: q.Fingerprint}, ""
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	calls := 0
@@ -121,6 +123,31 @@ func TestProbeTimeoutConsumesGrant(t *testing.T) {
 		t.Fatal(r)
 	}
 	if r = g.run(t.Context(), q, owner, lookup, probe); r.Code != "changed" || calls != 1 {
+		t.Fatal(r, calls)
+	}
+}
+
+func TestDirectHealthRead(t *testing.T) {
+	owner := fingerprint("session")
+	q := Check{Name: "sda", Fingerprint: fingerprint("disk")}
+	current := target{name: q.Name, id: q.Fingerprint, seq: "1"}
+	lookup := func(context.Context, Check) (target, string) { return current, "" }
+	calls := 0
+	g := Grants{}
+	probe := func(_ context.Context, disk target) Result {
+		calls++
+		if disk.test != "" {
+			t.Fatal("unexpected self-test")
+		}
+		if calls == 2 {
+			current.seq = "2"
+		}
+		return Result{Code: "ok", Reading: &Reading{State: "good"}}
+	}
+	if r := g.run(t.Context(), q, owner, lookup, probe); r.Code != "ok" || r.Sequence != "1" || len(g) != 0 || calls != 1 {
+		t.Fatal(r, calls)
+	}
+	if r := g.run(t.Context(), q, owner, lookup, probe); r.Code != "unknown" || r.Reading != nil || calls != 2 {
 		t.Fatal(r, calls)
 	}
 }

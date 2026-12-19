@@ -15,7 +15,7 @@ func TestPoolPlans(t *testing.T) {
 		n, loss int
 	}{{"single", 1, 0}, {"stripe", 2, 0}, {"mirror", 3, 2}, {"raidz1", 3, 1}, {"raidz2", 4, 2}, {"raidz3", 5, 3}} {
 		t.Run(tc.k, func(t *testing.T) {
-			q := PoolCreation{Name: "tank", AllowWake: true}
+			q := PoolCreation{Name: "tank"}
 			c := map[string]poolCandidate{}
 			add := func(k string, n int) {
 				g := PoolGroup{Kind: k}
@@ -52,10 +52,6 @@ func TestPoolPlans(t *testing.T) {
 }
 func TestPoolRestrictions(t *testing.T) {
 	q := PoolCreation{Name: "tank", Groups: []PoolGroup{{"single", []PoolDisk{{"sda", fingerprint("sda")}}}}}
-	if q.Valid() {
-		t.Fatal("wake")
-	}
-	q.AllowWake = true
 	for _, k := range []string{"mirror", "stripe", "raidz1", "raidz2", "raidz3", "spare", "log", "cache", "-f"} {
 		q.Groups[0].Kind = k
 		if q.Valid() {

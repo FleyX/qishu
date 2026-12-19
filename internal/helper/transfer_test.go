@@ -16,7 +16,7 @@ func TestTransferTicket(t *testing.T) {
 }
 func testTransferTicket(t *testing.T, mode string) {
 	ctx := t.Context()
-	q := zfs.Transfer{Name: "demo", ID: "1", Mode: mode, AllowWake: true}
+	q := zfs.Transfer{Name: "demo", ID: "1", Mode: mode}
 	f := transferFrame{strings.Repeat("c", 64), q}
 	writes := 0
 	run := func(ctx context.Context, q zfs.Transfer) zfs.TransferReport {
@@ -64,7 +64,7 @@ func testTransferTicket(t *testing.T, mode string) {
 
 func TestTransferExpiresDuringReview(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := transferFrame{Owner: strings.Repeat("c", 64), Change: zfs.Transfer{Name: "demo", ID: "1", Mode: "normal", AllowWake: true}}
+		f := transferFrame{Owner: strings.Repeat("c", 64), Change: zfs.Transfer{Name: "demo", ID: "1", Mode: "normal"}}
 		ctx := context.Background()
 		f.Change.Ticket = f.apply(ctx, func(context.Context, zfs.Transfer) zfs.TransferReport {
 			return zfs.TransferReport{Code: "preview", Ticket: "version"}

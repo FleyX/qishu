@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
@@ -18,6 +17,7 @@ type Datasets struct {
 	Mode      string    `json:"mode"`
 	Available bool      `json:"available"`
 	Partial   bool      `json:"partial"`
+	Failed    []string  `json:"failed"`
 	Skipped   []string  `json:"skipped"`
 	Items     []Dataset `json:"items"`
 }
@@ -42,7 +42,7 @@ const fields = "used,available,referenced,quota,reservation,compression,mountpoi
 func NewDatasets(mode string, pools Reader) DatasetReader {
 	gate := make(chan struct{}, 1)
 	return func(ctx context.Context, admin bool) (Datasets, error) {
-		out := Datasets{Mode: mode, Items: []Dataset{}, Skipped: []string{}}
+		out := Datasets{Mode: mode, Items: []Dataset{}, Failed: []string{}, Skipped: []string{}}
 		if mode == "mock" {
 			out.Available = true
 			for _, name := range []string{"demo", "demo/data", "demo/data/vol"} {
@@ -78,28 +78,36 @@ func NewDatasets(mode string, pools Reader) DatasetReader {
 			return out, err
 		}
 		out.Available = true
-		for _, p := range inv.Items {
-			if !safePool(p, os.ReadFile) {
-				out.Skipped = append(out.Skipped, p.Name)
-				continue
-			}
-			cmd := exec.CommandContext(ctx, zfsTool, "get", "-j", "-p", "-t", "filesystem,volume", "-r", fields, p.Name)
-			cmd.Env = []string{"LC_ALL=C", "PATH=/usr/sbin:/usr/bin"}
-			var buf limitedOutput
-			cmd.Stdout = &buf
-			if err := cmd.Run(); err != nil {
-				out.Partial = true
-			}
-			out.add(buf.buf.Bytes(), p.Name, admin)
-			if ctx.Err() != nil {
-				out.Partial = true
-				break
-			}
-		}
+		out.readPools(ctx, inv.Items, admin, func(p Pool) ([]byte, error) {
+			return invoke(ctx, zfsTool, "get", "-j", "-p", "-t", "filesystem,volume", "-r", fields, p.Name)
+		})
 		if out.Partial && len(out.Items) == 0 {
 			return out, errors.New("dataset read failed")
 		}
 		return out, nil
+	}
+}
+
+// 主动查询按池保留可核实的行，一个池不可读不应抹掉其他池的清单。
+func (out *Datasets) readPools(ctx context.Context, pools []Pool, admin bool, read func(Pool) ([]byte, error)) {
+	for _, p := range pools {
+		if !checkedPool(p, os.ReadFile, true) {
+			out.Skipped = append(out.Skipped, p.Name)
+			continue
+		}
+		if ctx.Err() != nil {
+			out.Partial = true
+			out.Failed = append(out.Failed, p.Name)
+			continue
+		}
+		raw, err := read(p)
+		var result Datasets
+		result.add(raw, p.Name, admin)
+		out.Items = append(out.Items, result.Items...)
+		if err != nil || result.Partial {
+			out.Partial = true
+			out.Failed = append(out.Failed, p.Name)
+		}
 	}
 }
 
@@ -108,8 +116,8 @@ func safePool(p Pool, read func(string) ([]byte, error)) bool {
 	return checkedPool(p, read, false)
 }
 
-// 单次唤醒只放宽机械盘限制，拓扑缺失或设备类型未知仍应阻断。
-func checkedPool(p Pool, read func(string) ([]byte, error), wake bool) bool {
+// 主动读取不依赖转速信息，拓扑缺失或设备类型未知仍应阻断。
+func checkedPool(p Pool, read func(string) ([]byte, error), active bool) bool {
 	// 位置由池解析器按前序生成。逐个检查直接子节点，其他分支的磁盘不能证明空分支安全。
 	children := make(map[string]int)
 	kinds := make(map[string]string)
@@ -145,8 +153,11 @@ func checkedPool(p Pool, read func(string) ([]byte, error), wake bool) bool {
 			if n.Disk == "" {
 				return false
 			}
+			if active {
+				continue
+			}
 			v, err := read("/sys/block/" + n.Disk + "/queue/rotational")
-			if err != nil || string(v) != "0\n" && !(wake && string(v) == "1\n") {
+			if err != nil || string(v) != "0\n" {
 				return false
 			}
 		default:

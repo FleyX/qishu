@@ -49,15 +49,19 @@ function effective(p: Inventory["items"][number]["properties"][number]) {
     : p.value;
 }
 const { data, error, isFetching, refetch } = useQuery({
-  queryKey: ["zfs/datasets", () => props.admin],
+  // 会话身份变更时由 App 重建页面。事件流短暂断开只撤下管理权限，不应重新读盘。
+  queryKey: ["zfs/datasets"],
   refetchOnWindowFocus: false,
   retry: false,
+  networkMode: "always",
+  refetchOnReconnect: false,
   gcTime: 0,
   queryFn: async ({ signal }) => {
     const v = await request<Inventory>("zfs/datasets", { signal });
     if (
       !Array.isArray(v.items) ||
       !Array.isArray(v.skipped) ||
+      !Array.isArray(v.failed) ||
       typeof v.partial !== "boolean" ||
       typeof v.available !== "boolean" ||
       !["native", "mock"].includes(v.mode)
@@ -123,7 +127,12 @@ async function copy(name: string) {
       >
         {{ t("poolEmpty") }}
       </p>
-      <p v-if="data.partial" role="alert">{{ t("dsPartial") }}</p>
+      <p v-if="data.partial" role="alert">
+        {{ t("dsPartial") }}
+        <span v-if="data.failed?.length">{{
+          t("dsFailed", { names: data.failed.join(", ") })
+        }}</span>
+      </p>
       <p v-if="data.skipped.length" role="status">
         {{ t("dsSkipped", { names: data.skipped.join(", ") }) }}
       </p>

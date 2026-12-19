@@ -22,8 +22,9 @@ func TestRemoteFrame(t *testing.T) {
 		}
 	}
 	check(false)
-	f.Remote.Query.AllowWake = true
+	f.Remote.Query.Confirmed, f.Remote.Query.Ticket = false, ""
 	check(true)
+	f.Remote.Query.Confirmed, f.Remote.Query.Ticket = true, hash
 	f.Remote.Query.Action = "transfer"
 	f.Remote.Query.Plan = remotes.Plan{Local: "/srv/qishu-sync/photos", Path: "album", Direction: "upload", Mode: "sync"}
 	check(false)

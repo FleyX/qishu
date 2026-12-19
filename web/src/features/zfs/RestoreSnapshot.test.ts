@@ -4,7 +4,7 @@ import { it, expect, vi, afterEach } from "vitest";
 import { i18n } from "../../i18n";
 import RestoreSnapshot from "./RestoreSnapshot.vue";
 it.each(["rollback", "delete"] as const)(
-  "%s requires L3, cancels a wake and reviews without replay",
+  "%s requires L3, cancels a preview and reviews without replay",
   async (action) => {
     const locale = i18n.global.locale.value;
     const fetch = vi.fn();
@@ -34,7 +34,11 @@ it.each(["rollback", "delete"] as const)(
     try {
       page.vm.open(action, source, info.additional);
       await flushPromises();
-      reply({ ...info, code: "wake", wake: "ticket" });
+      reply({
+        ...info,
+        code: "preview",
+        receipt: "first",
+      });
       await click();
       reply({ code: "cancelled" });
       await click(".el-dialog__footer button");

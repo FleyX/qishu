@@ -26,7 +26,6 @@ type PoolCreation struct {
 	Check         string      `json:"check,omitempty"`
 	Name          string      `json:"name"`
 	Groups        []PoolGroup `json:"groups"`
-	AllowWake     bool        `json:"allowWake"`
 	Confirmed     bool        `json:"confirmed"`
 	Ticket        string      `json:"ticket"`
 }
@@ -51,7 +50,7 @@ func (q PoolCreation) Valid() bool {
 		return false
 	}
 	if q.Mode == "inspect" || q.Mode == "check" {
-		return q.AllowWake && !q.Confirmed && q.Ticket == "" && len(q.Groups) == 0 && poolName.MatchString(q.Name) && len(q.Name) <= 63 && q.Vdev == "" && (q.Mode == "inspect" && q.PoolID == "" && q.Check == "" || q.Mode == "check" && guid(q.PoolID) && validCheck(q.Check))
+		return !q.Confirmed && q.Ticket == "" && len(q.Groups) == 0 && poolName.MatchString(q.Name) && len(q.Name) <= 63 && q.Vdev == "" && (q.Mode == "inspect" && q.PoolID == "" && q.Check == "" || q.Mode == "check" && guid(q.PoolID) && validCheck(q.Check))
 	}
 	if q.Mode == "" && (q.Check != "" || q.PoolID != "" || q.Vdev != "") {
 		return false
@@ -74,7 +73,7 @@ func (q PoolCreation) Valid() bool {
 			return false
 		}
 	}
-	if !q.AllowWake || !poolName.MatchString(q.Name) || len(q.Name) > 63 || reservedPool.MatchString(q.Name) || len(q.Groups) == 0 || q.Confirmed != version.MatchString(q.Ticket) || !q.Confirmed && q.Ticket != "" {
+	if !poolName.MatchString(q.Name) || len(q.Name) > 63 || reservedPool.MatchString(q.Name) || len(q.Groups) == 0 || q.Confirmed != version.MatchString(q.Ticket) || !q.Confirmed && q.Ticket != "" {
 		return false
 	}
 	seen := map[string]bool{}
@@ -96,7 +95,7 @@ func (q PoolCreation) Valid() bool {
 			}
 		}
 		for _, m := range g.Members {
-			if seen[m.Name] || seen[m.Target] || !(disks.Initialization{Name: m.Name, Target: m.Target, AllowWake: q.AllowWake}).Valid() {
+			if seen[m.Name] || seen[m.Target] || !(disks.Initialization{Name: m.Name, Target: m.Target}).Valid() {
 				return false
 			}
 			seen[m.Name] = true
@@ -350,7 +349,7 @@ func (q PoolCreation) candidates(ctx context.Context, creating bool) (map[string
 	c := map[string]poolCandidate{}
 	for _, g := range q.Groups {
 		for _, m := range g.Members {
-			d, id := disks.PoolCandidate(ctx, disks.Initialization{Name: m.Name, Target: m.Target, AllowWake: q.AllowWake}, owner)
+			d, id := disks.PoolCandidate(ctx, disks.Initialization{Name: m.Name, Target: m.Target}, owner)
 			if id == "" {
 				return nil, "", false
 			}

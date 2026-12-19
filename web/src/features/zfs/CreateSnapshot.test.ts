@@ -4,7 +4,7 @@ import { it, expect, vi } from "vitest";
 import { i18n } from "../../i18n";
 import CreateSnapshot from "./CreateSnapshot.vue";
 
-it("previews the tree, cancels wake, confirms once and restores read-only review", async () => {
+it("previews the tree, cancels a preview, confirms once and restores read-only review", async () => {
   const locale = i18n.global.locale.value;
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
@@ -30,7 +30,12 @@ it("previews the tree, cancels wake, confirms once and restores read-only review
     expect(inputs[1]!.element.value).toMatch(/^manual-\d{8}-\d{6}$/);
     await inputs[1]!.setValue("manual");
     await inputs[2]!.setValue(true);
-    respond({ code: "wake", wake: "ticket", dataset: "tank" });
+    respond({
+      code: "preview",
+      receipt: "first",
+      items: [{ dataset: "tank" }],
+      dataset: "tank",
+    });
     await click(primary);
     expect(body()).toEqual({
       dataset: "tank",
@@ -42,16 +47,12 @@ it("previews the tree, cancels wake, confirms once and restores read-only review
     await click("button");
     await page.findAll("input")[1]!.setValue("manual");
     await page.findAll("input")[2]!.setValue(true);
-    respond({ code: "wake", wake: "new", dataset: "tank" });
-    await click(primary);
-    expect(body().wake).toBeUndefined();
     const items = [
       { dataset: "tank", kind: "filesystem", state: "pending" },
       { dataset: "tank/v", kind: "volume", state: "pending" },
     ];
     respond({ code: "preview", receipt: "sealed", items, name: "manual" });
     await click(primary);
-    expect(body().wake).toBe("new");
     expect(page.text()).toContain("tank/v@manual");
     expect(page.find("input").exists()).toBe(false);
     document.documentElement.classList.add("dark");

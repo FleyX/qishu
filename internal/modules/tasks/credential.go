@@ -38,7 +38,7 @@ func (q Request) IsCredential() bool {
 
 func (q Request) ValidCredential() bool {
 	c := q.Credential
-	if c == nil || !peerName.MatchString(c.Name) || q.Schedule != nil || q.Replication != nil || q.AllowWake || q.Pool != "" || q.Version != "" || q.AuthorizedTarget != "" || len(q.Owner) != 64 || q.Draft != (Draft{Revision: q.Draft.Revision}) {
+	if c == nil || !peerName.MatchString(c.Name) || q.Schedule != nil || q.Replication != nil || q.Pool != "" || q.Version != "" || q.AuthorizedTarget != "" || len(q.Owner) != 64 || q.Draft != (Draft{Revision: q.Draft.Revision}) {
 		return false
 	}
 	if !(q.Action == "previewCredential" && !q.Confirmed && q.Draft.Revision == "" || q.Action == "applyCredential" && q.Confirmed && q.Draft.Revision != "") {

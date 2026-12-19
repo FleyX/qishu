@@ -102,9 +102,9 @@ const replicaMarker = "# qishu-replica "
 func (q Request) ValidReplica() bool {
 	d, p := q.Draft, q.Replication
 	if q.Action == "cancelDrill" {
-		return len(q.Owner) == 64 && p == nil && d == (Draft{}) && !q.Confirmed && !q.AllowWake && q.Schedule == nil && q.Credential == nil && q.Pool == "" && q.Version == "" && q.AuthorizedTarget == ""
+		return len(q.Owner) == 64 && p == nil && d == (Draft{}) && !q.Confirmed && q.Schedule == nil && q.Credential == nil && q.Pool == "" && q.Version == "" && q.AuthorizedTarget == ""
 	}
-	if q.Credential != nil || q.Schedule != nil || p == nil || !p.Valid() || (p.Direction == "drill") != strings.HasSuffix(q.Action, "Drill") || !q.AllowWake || q.Pool != "" || q.Version != "" || len(q.Owner) != 64 ||
+	if q.Credential != nil || q.Schedule != nil || p == nil || !p.Valid() || (p.Direction == "drill") != strings.HasSuffix(q.Action, "Drill") || q.Pool != "" || q.Version != "" || len(q.Owner) != 64 ||
 		d != (Draft{Calendar: d.Calendar, Revision: d.Revision, Success: d.Success}) ||
 		!d.validPolicy() || d.Calendar == "" && (p.Window != "" || d.Success != "") {
 		return false

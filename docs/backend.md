@@ -1,5 +1,11 @@
 # 后端规范
 
+## 存储主动读取与后台采集
+
+进入资源页、全局搜索、展开详情、手动刷新、主动核对和预览可以读取磁盘。内部接口不接受 allowWake 或 wake，不沿用旧读取票据。Web 和 Helper 必须同步升级。GET 仍按会话角色脱敏，管理员 POST 保留同源、CSRF、审计及身份校验。资源归属、写入预览、确认、密码、单次票据及独立任务的执行窗口不变。结果未知只允许只读核对，不自动重试。
+
+保护总览和目标保存主动查本地池。后台目标评估仅在成员拓扑完整、所有整盘 queue/rotational 均为 0 时查快照，其他池标记 skipped。后台传感器读取历史记录，不发起 SMART 检测。页面计时器、恢复联网和窗口重新获焦均不得触发主动读取。
+
 入口 cmd/qishu 只做参数分发与退出码处理。internal/config 负责默认值和启动校验，internal/app 负责组合、取消和有界退出，internal/httpapi 负责 Chi 路由与协议转换，internal/helper 保留特权边界。按需求在 internal/modules 下增加领域包。仅在有多种实现或测试边界时定义小接口。
 
 ## 内部协议
@@ -125,7 +131,7 @@ info、warning、critical 各至少选择一种站内或外部渠道。外发使
 
 ### ZFS-006 SMART 告警
 
-通知中心的 smart 规则默认关闭，旧策略读取时补入关闭的规则。仅在管理员确认单次检测且 Helper 复核设备成功后，消费本次返回的 SMART 结论。告警不发起探测，不使用清单、概览或订阅的历史读数。只接受时间处于本次请求范围内且晚于该盘上次有效结论的 bad 或 good。休眠、未知、仅有温度、读取失败及 Helper 离线均不解除异常。
+通知中心的 smart 规则默认关闭，旧策略读取时补入关闭的规则。仅在管理员主动检测且 Helper 复核设备成功后，消费本次返回的 SMART 结论。告警不发起探测，不使用清单、概览或订阅的历史读数。只接受时间处于本次请求范围内且晚于该盘上次有效结论的 bad 或 good。休眠、未知、仅有温度、读取失败及 Helper 离线均不解除异常。
 
 按稳定指纹区分磁盘，改名延续状态，同名换盘独立评估。首次异常按级别路由，连续异常仅记录首次重复抑制。新的正常结论解除异常，按 recovery 决定是否通知。摘要只含级别、SMART、检测时的设备名及双语结论。alert_policy 内部按指纹保存最后有效时间、异常和重复抑制状态，与收件和发送记录同事务提交，不改变策略版本，不通过策略接口返回。重启保留，停用规则清空。入队或状态保存失败时回滚并记录错误，等待下次有效检测，不重新探盘。
 
@@ -187,11 +193,11 @@ Debian 13.8 KVM 使用已有 OpenZFS 2.4.5 内核模块，在来宾临时目录�
 
 清单与概览传感器的 health 共用电源及历史读数格式。powerAt 与 last.at 均为 Unix 毫秒，分别对应运行时电源采样和上次取得 SMART 检测证据的时间。仅设备报告 smart_support.available=false 时记录 last.state=unsupported，自检能力缺失或无法识别设备类型不推断为健康检测不支持。active、suspended 只描述运行时电源，不能证明盘片是否旋转。缺少来源为 unknown，采集错误或实例变化为 failed。standby 仅供确证的休眠状态使用，当前无可安全证明盘片停转的来源。保留概览的查看与空闲周期。清单按请求读取内核缓存，不启动额外后台探测。历史读数仅存在 Web 内存，按名称和 diskseq 隔离。名称或实例变化、服务重启后不推测旧值。缺少温度不按零显示，历史读数不进入实时温度告警。
 
-管理员向 `POST /api/disks/check` 提交 name、fingerprint 预览。ready 返回一分钟有效的单次 ticket。确认时提交原目标、ticket 和 confirmed=true，取消不发送执行请求。changed 表示授权、目标或依赖已变化，刷新清单并重新预览。missing 表示缺少 smartctl，unsupported 表示设备不支持，unavailable 表示特权能力不可用，failed 表示读取失败。ok 只表示读取完成，重新查询清单核对 good、bad 或 unknown 和时间。断线或 unknown 时核对该盘、历史读数时间与审计，不自动重放。
+管理员向 `POST /api/disks/check` 提交 name、fingerprint 直接读取健康和报告，不附确认字段。仅启动自检时加 test 预览。ready 返回一分钟有效的单次 ticket。确认时提交原目标、ticket 和 confirmed=true，取消不发送执行请求。changed 表示授权、目标或依赖已变化，刷新清单并重新预览。missing 表示缺少 smartctl，unsupported 表示设备不支持，unavailable 表示特权能力不可用，failed 表示读取失败。ok 只表示读取完成，重新查询清单核对 good、bad 或 unknown 和时间。断线或 unknown 时核对该盘、历史读数时间与审计，不自动重放。
 
 预览与确认都可传 test，取 short 或 long。省略时只读健康、温度和设备自检报告。busy 表示已有自检，未启动新测试。started 仅表示启动命令返回且复读观察到自检运行，审计成功只覆盖启动。确认后未观察到运行、命令超时或目标无法复核时结果未知，不能将此前成功记录归给本次请求。
 
-health.last.test 展示设备当前自检或最近一条日志。kind 为 short、long 或 unknown，state 为 running、passed、failed、unsupported 或 unknown。progress 为可选完成百分比，ATA 运行时按剩余比例折算，不从历史日志猜测当前类型。中断、空日志或证据冲突时不判通过。重新打开页面仍只读缓存，管理员使用手动检测 SMART 确认后读取最新报告。设备独立运行，面板不轮询、停止或重放自检。日志可能来自其他工具，无法证明对应某次提交。
+health.last.test 展示设备当前自检或最近一条日志。kind 为 short、long 或 unknown，state 为 running、passed、failed、unsupported 或 unknown。progress 为可选完成百分比，ATA 运行时按剩余比例折算，不从历史日志猜测当前类型。中断、空日志或证据冲突时不判通过。重新打开页面仍只读缓存，管理员使用手动检测 SMART 读取最新报告。设备独立运行，面板不轮询、停止或重放自检。日志可能来自其他工具，无法证明对应某次提交。
 
 smartctl 报告部分命令失败时返回 failed，保留可核实的温度、健康异常、运行进度或明确的不支持状态。此时不确认健康正常，不采信旧日志的通过结论，也不启动测试。仅有 NVMe 运行字段缺失不能判为不支持，读取得到的健康及温度仍可展示，启动请求返回 unknown。启动前目标或工具复核失败返回 changed。
 
@@ -224,9 +230,9 @@ mount、unmount、enable、disable 分别预览单项变更。L2 确认提交同
 
 两种角色按需访问 `GET /api/zfs/datasets`。不接受参数，不续期，读取前后核验会话和所需角色。只有管理员收到 mountpoint。没有数据集订阅，沿用会话事件撤权与缓存清理，事件连接断开时隐藏挂载点。仅普通 Web 账户读取，不依赖 Helper，不写数据库或修改池配置。
 
-native 先取 ZFS-001 已导入池清单。数据集元数据可能需要磁盘 I/O，不能用运行时电源 active 判断盘片状态。按池内位置逐个核对父子关系和同级序号。数据根必须非空，mirror、raidz、draid 分支至少有两个直接子节点，磁盘只能作为叶节点。仅对磁盘均已关联、整盘 sysfs 的 queue/rotational 均为 0 的受支持拓扑继续读取。旋转盘、文件成员、未关联成员和无法核实的拓扑列入 skipped，页面提示跳过。此策略依赖内核报告与清单时点的关联，无法排除底层虚拟化误报、外部并发换盘或池替换。没有定时刷新、设备探测或唤醒操作。
+native 先取 ZFS-001 已导入池清单。数据集元数据可能需要磁盘 I/O，不能用运行时电源 active 判断盘片状态。按池内位置逐个核对父子关系和同级序号。数据根必须非空，mirror、raidz、draid 分支至少有两个直接子节点，磁盘只能作为叶节点。已关联磁盘无论转速是否已知均主动读取。文件成员、未关联成员和无法核实的拓扑列入 skipped，页面提示跳过。此策略依赖内核报告与清单时点的关联，无法排除底层虚拟化误报、外部并发换盘或池替换。没有定时刷新。
 
-按池固定调用 `/usr/sbin/zfs get -j -p -t filesystem,volume -r <字段列表> <池名>`，仅请求白名单字段，递归目标来自已核实池名。串行查询限时共 6 秒，每池输出上限 8 MiB。缺少工具或内核支持返回 available 为 false。局部失败标记 partial，保留可解析的节点，缺失空间不计零。查询失败且无可用节点返回 503。仅成功读取且无池时展示空状态。重新刷新读取现状，不重放任何操作。
+按池固定调用 `/usr/sbin/zfs get -j -p -t filesystem,volume -r <字段列表> <池名>`，仅请求白名单字段，递归目标来自已核实池名。串行查询限时共 6 秒，每池输出上限 8 MiB。缺少工具或内核支持返回 available 为 false。局部失败标记 partial，failed 列出读取或解析不完整的池，保留可解析的节点，缺失空间不计零。查询失败且无可用节点返回 503。仅成功读取且无池时展示空状态。重新刷新读取现状，不重放任何操作。
 
 items 按名称分量排序，以完整数据集名表示层级。used、available、referenced 均为字节。父级使用量包含后代。有效属性值保留原生精确字符串，容量属性按字节展示。仅原生来源为 INHERITED 且来源指向本次可核实的祖先文件系统时返回 from，来源不明标为 unknown，不比较父子值推断。
 
@@ -246,9 +252,9 @@ items 按名称分量排序，以完整数据集名表示层级。used、availab
 
 池页复用 GET `/api/zfs/pools`。原生模式的 scan 展示最近一次扫描类型、状态、起止时间（Unix 秒）、已扫描和预计字节数及错误计数。空记录、未知状态、取消和暂停分别展示。刷新、重新打开或服务重启均以当前池报告为准。只读用户可查看扫描，管理员可按需查询历史和调度。Helper 离线仍可查看普通账户取得的池报告。mock 不提供执行入口。
 
-管理员沿用 POST `/api/tasks/editor`、同源 CSRF、会话复核与串行 Helper。pool 仅为已导入池名。列表和刷新不查调度属性或历史。每次查询历史或预览前，界面先说明指定池可能产生介质读取并唤醒磁盘，取消不发请求。四种巡检动作均须显式提交 allowWake=true，写入确认也涵盖本次重新读取。Web 与 Helper 分别检查，Helper 在调用 zfs get 和 zpool history 前核对池扫描摘要。inspectScrub 和 previewScrub 提交 confirmed=false、draft.revision 为池扫描摘要，其他草稿字段为空或零。前者返回最近最多 20 条匹配该池的 `zpool scrub` 命令时间（UTC），缺失、超限或不可读时提示无可核实历史。历史不能证明完成。scrub.next 为已知下一次 systemd 调度（Unix 毫秒），省略表示未知。后者可传 draft.calendar 预览主机日历。写入须 confirmed=true 并回传预览 revision。摘要绑定池 GUID、配置代次、扫描、调度与预览时间。状态冲突返回 409，刷新后重新核对。
+管理员沿用 POST `/api/tasks/editor`、同源 CSRF、会话复核与串行 Helper。pool 仅为已导入池名。列表和刷新不查调度属性或历史。查询历史或预览直接读取指定池，启动与调度仍需分别确认。Web 与 Helper 分别检查，Helper 在调用 zfs get 和 zpool history 前核对池扫描摘要。inspectScrub 和 previewScrub 提交 confirmed=false、draft.revision 为池扫描摘要，其他草稿字段为空或零。前者返回最近最多 20 条匹配该池的 `zpool scrub` 命令时间（UTC），缺失、超限或不可读时提示无可核实历史。历史不能证明完成。scrub.next 为已知下一次 systemd 调度（Unix 毫秒），省略表示未知。后者可传 draft.calendar 预览主机日历。写入须 confirmed=true 并回传预览 revision。摘要绑定池 GUID、配置代次、扫描、调度与预览时间。状态冲突返回 409，刷新后重新核对。
 
-- startScrub 按 L2 说明全池读取、唤醒和负载，允许系统所在池。Helper 只执行固定的单池巡检，复读同一 GUID 的新扫描开始证据。成功只表示已启动。扫描、暂停、重建、目标不明或身份变化拒绝启动。
+- startScrub 按 L2 说明全池读取和负载，允许系统所在池。Helper 只执行固定的单池巡检，复读同一 GUID 的新扫描开始证据。成功只表示已启动。扫描、暂停、重建、目标不明或身份变化拒绝启动。
 - scheduleScrub 按 L3 逐次核对完整池名 confirmName、当前密码、日历及预览。Helper 从 GUID 派生任务名，固定生成 root 脚本，拒绝客户端传入脚本、用户或引用。按既有任务发布、启停、版本和恢复流程管理。依赖 systemd、Python 3、OpenZFS JSON 工具。停用或卸载面板保留任务。运行时检查 GUID、扫描和外部计划，冲突退出，不恢复暂停的扫描。任务成功只证明启动命令返回成功。
 - 核对 Debian 的 zfsutils-linux 巡检配置和池属性 org.debian:periodic-scrub、ZFS 实例定时器及名称含 scrub 的潜在冲突。模板和 e2scrub_all 排除。xfs_scrub_all.timer 仅在 Helper 和独立脚本分别核实 Debian 13 原版双单元的加载路径、目标、无覆盖、无需重载及文件摘要后排除，无法核实时仍为冲突。qishu-scrub_ 前缀不能证明归属。Helper 和独立脚本核对 GUID 派生名、实际加载的双单元和脚本内容，只有可核实的其他池巡检免于冲突。独立脚本还将运行中的脚本凭据与自身单元匹配。旧模板或外部改写无法核实时保留原任务并提示冲突。不同版本的巡检脚本并存时可能互相阻断，升级不自动迁移，见[返修与升级边界](vm-zfs-validation.md#zfs-005-返修与升级边界)。未知归属不接管，外部冲突阻止新建并提示手动核对。不能从任意名称的自定义包装脚本、其他用户的调度或外部主机推断所有巡检。避免主机侧并发改名、导出或变更计划，原生命令按池名寻址，复核与调用之间无跨进程事务。
 - 沿用 pending 与结果审计，动作 startScrub、scheduleScrub，目标为池名。超时或证据不足显示结果未知，核对该池报告、历史和任务清单。禁止自动重放。原始历史、设备路径及密码不进入审计。
@@ -275,7 +281,7 @@ items 按名称分量排序，以完整数据集名表示层级。used、availab
 
 预览列出目标、有效值、来源和受影响的后代。同名本地覆盖阻断传播，降低同步保障时提示风险。确认携带原请求、confirmed 和一次性 version。Helper 内存票据绑定会话摘要、请求、池 GUID、磁盘身份与实例、系统挂载、目录身份、全池文件系统及卷 GUID 和相关配置。两分钟过期，提交即消费。Web 复核管理员并记录 pending 与最终审计，Helper 校验套接字对端、独占设备操作槽、复核参数与原生状态。变化或过期返回 409，重新预览后再确认。Helper 不可用返回 503，保留原有独立只读查询。
 
-- 沿用 ZFS-002 的非旋转盘门槛。仅支持直接 EXT4 或 XFS 根、能确认系统范围的在线池。拒绝系统盘成员、启动池、只读池、替代根、未完成接收、无法核实来源及受影响的共享、加密或卷依赖。活动交换和 fstab 交换项须能追溯到池成员以外的直接分区。核对分区设备号、所属整盘及实例序号，拒绝交换文件、映射设备、池成员及无法核实的来源。交换启停、优先级、容量、设备或配置变化使预览失效，已用量波动不影响确认。核对祖先文件系统数量限制、用量、配额与新增预留需求。可用量在确认时重新检查。
+- 沿用 ZFS-002 的拓扑检查。仅支持直接 EXT4 或 XFS 根、能确认系统范围的在线池。拒绝系统盘成员、启动池、只读池、替代根、未完成接收、无法核实来源及受影响的共享、加密或卷依赖。活动交换和 fstab 交换项须能追溯到池成员以外的直接分区。核对分区设备号、所属整盘及实例序号，拒绝交换文件、映射设备、池成员及无法核实的来源。交换启停、优先级、容量、设备或配置变化使预览失效，已用量波动不影响确认。核对祖先文件系统数量限制、用量、配额与新增预留需求。可用量在确认时重新检查。
 - 创建和设置挂载点使用 -u。本次不挂载、不卸载。涉及挂载点、访问时间或只读的受影响文件系统须未挂载。挂载点可用 none 或 /mnt、/srv 下现有的 root 安全空目录。检查当前挂载、fstab、挂载单元和池内路径，拒绝符号链接、目录替换及冲突。fstab 目标含重复斜杠、点段、转义、符号链接或无法逐段核验时拒绝设置，不跨入其他挂载探测。多个导入池时拒绝设置目录，避免探测其他池。恢复挂载点继承若可能自动挂载则拒绝。
 - 执行后回读，按对象和属性比对有效值、来源及挂载状态。报告 ok、partial、failed 或 unknown。中断后从审计核对操作者及目标，刷新数据集树，逐项核查目标和后代。仅有 pending 或缺少可靠证据时结果未知，不重放或回滚。外部特权进程在检查和原生命令之间仍有竞争窗口，请勿并发维护。停用后保留系统配置和数据。
 
@@ -309,7 +315,7 @@ Helper 仅向 Web 返回状态、时间、白名单类别及关联所需的数�
 
 ## ZFS-004 卷管理
 
-详情沿用 ZFS-002 数据集树及属性来源。管理员在原生模式展开文件系统创建直接子卷，展开卷扩容。只读查询不经过 Helper。只管理已导入、在线、成员可关联且均报告非旋转的池。保守跳过的池没有写入入口，不提供唤醒选项。
+详情沿用 ZFS-002 数据集树及属性来源。管理员在原生模式展开文件系统创建直接子卷，展开卷扩容。只读查询不经过 Helper。只管理已导入、在线、成员可关联的池。保守跳过的池没有写入入口。
 
 `POST /api/zfs/volumes` 拒绝 URL 查询参数。JSON 请求体接受 create 或 grow、完整名称 name 和整数目标 mib。写入仅支持 ASCII 名称，子分量以字母、数字或下划线开头，其余可含点、冒号和连字符。预览返回原容量、目标容量和父级可用空间的十进制字节串及单次票据。确认附原请求、ticket、confirmed=true。拒绝同名创建、等容、缩容、未对齐及增量超出父级可用量。使用原生默认预留策略，冗余、元数据和预留开销可能使实际可分配量更小，最终由 ZFS 裁决。发生冲突返回 409，重新读取后再预览。Helper 不可用或结果未知返回 503。详见[安全与恢复边界](security.md#zfs-004-卷变更)。
 
@@ -338,7 +344,7 @@ Helper 仅向 Web 返回状态、时间、白名单类别及关联所需的数�
 
 管理员通过 POST /api/zfs/delete 预览 name 和 recursive 指定的范围。单项遇到后代或快照即阻断，递归只包含目标、其后代与快照。占用包含下层用量，不累加、不承诺实际释放量。允许删除非空对象。preview 返回 Helper 随机生成的 version 和 Web 封装的 receipt。version 绑定当前会话、目标、递归选择与本次清单，限时两分钟，Helper 在执行复核前消费一次，重启后失效。L3 确认须再带原范围、version、confirmed、完全相同的 confirmName 和当前 password。Web 复核会话、角色、密码及限流，记录 deleteDataset 或 deleteDatasetTree 的操作者、目标、待处理和结果。密码不进入 Helper 或审计。
 
-系统拥有池与数据。Helper 只接受当前 qishu 对端的限时单一请求，与磁盘操作互斥。沿用已导入池的稳定链接和非旋转盘限制，要求池 ONLINE、系统挂载和交换设备可追溯、与系统盘分离、bootfs 和 altroot 为空且 readonly 为 off。两次查询池状态夹住清单读取，交叉比对 zpool status 与 get 的池 GUID，并绑定配置代次、各层 VDEV GUID、成员拓扑、稳定盘指纹、diskseq、挂载及启动配置。复用属性编辑的 PoolDevices 识别系统盘和交换分区，删除另要求 Helper 与 PID 1 的挂载清单一致。内核启动参数指向 ZFS、fstab 使用 ZFS 或卷设备、存在未解析的 crypttab 配置、交换设备无法追溯到独立直接分区时只读。根数据集、已挂载或共享的文件系统、接收未完成、卷设备未关闭、快照持有或延迟销毁、书签、跨树克隆关系以及无法核实的依赖均不开放删除。树外来源也保守阻断，避免最后一个克隆消失时连带删除来源。不会自动卸载、解除持有或更改卷属性。Helper 不可用仍可使用原数据集查询。
+系统拥有池与数据。Helper 只接受当前 qishu 对端的限时单一请求，与磁盘操作互斥。沿用已导入池的稳定链接和拓扑检查，要求池 ONLINE、系统挂载和交换设备可追溯、与系统盘分离、bootfs 和 altroot 为空且 readonly 为 off。两次查询池状态夹住清单读取，交叉比对 zpool status 与 get 的池 GUID，并绑定配置代次、各层 VDEV GUID、成员拓扑、稳定盘指纹、diskseq、挂载及启动配置。复用属性编辑的 PoolDevices 识别系统盘和交换分区，删除另要求 Helper 与 PID 1 的挂载清单一致。内核启动参数指向 ZFS、fstab 使用 ZFS 或卷设备、存在未解析的 crypttab 配置、交换设备无法追溯到独立直接分区时只读。根数据集、已挂载或共享的文件系统、接收未完成、卷设备未关闭、快照持有或延迟销毁、书签、跨树克隆关系以及无法核实的依赖均不开放删除。树外来源也保守阻断，避免最后一个克隆消失时连带删除来源。不会自动卸载、解除持有或更改卷属性。Helper 不可用仍可使用原数据集查询。
 
 确认时重新读取整个池的对象，核对根和对象 GUID、创建事务、范围、占用、属性和依赖。changed 要求重新预览。固定的 OpenZFS 通道程序通过标准输入传入，参数只含复核后的名称及 GUID。在同一同步上下文先复核身份、子集、快照和克隆边，再按依赖顺序逐项销毁。命令或运行限额失败可能留下部分变更，禁止自动回滚或重放。仅重新读取原池后确认所有清单对象消失才报告 ok。同名替换、改名或读取失败按未知处理。incomplete 保留仍存在的对象。
 
@@ -372,7 +378,7 @@ Web 用账户密码验证串和会话凭据分用途派生密钥，通过 AES-GC
 
 ## ZFS-007 磁盘替换
 
-池详情沿用原生扫描、错误计数和池状态。管理员通过 `POST /api/zfs/replace` 预览和确认。选择 VDEV 位置及新整盘指纹后，明确允许本次检查唤醒磁盘才探测签名。预览返回原成员 GUID、池 GUID、健康、容量下限、目标容量和两分钟单次票据。确认时按页面输入完整的池名、位置和成员 GUID，并重新认证。校验失败须重新预览。
+池详情沿用原生扫描、错误计数和池状态。管理员通过 `POST /api/zfs/replace` 预览和确认。选择 VDEV 位置及新整盘指纹后，预览时探测签名。预览返回原成员 GUID、池 GUID、健康、容量下限、目标容量和两分钟单次票据。确认时按页面输入完整的池名、位置和成员 GUID，并重新认证。校验失败须重新预览。
 
 支持已导入且可核实的普通数据整盘、单层镜像及[唯一顶层三盘 RAIDZ1](vm-acceptance-raidz1.md)，原成员路径须为稳定 by-id 整盘模式。OpenZFS 2.3.9 的 JSON 不直接提供 whole_disk，使用不带 -P 的 status 同条记录核对去分区后缀的名称和原始 -part1 路径，名称仍带分区后缀或无法核实则拒绝。离线原成员须有唯一 GUID、稳定 devid、可核实容量及足够的在线冗余成员。整盘和镜像的容量下限取原生 rep_dev_size 加 10 MiB 和顶层 VDEV total_space 加 16 MiB 的较大值，保守预留整盘分区和标签空间。三盘 RAIDZ1 要求另两盘在线、身份可核实且读写和校验错误均为零，容量下限取原成员 rep_dev_size 加 10 MiB。仅接受可从内核 WWID 核对整盘稳定链接的目标。其他 RAIDZ 拓扑、特殊分配类、缓存、备用盘、文件、复杂映射及不明拓扑保持只读。
 
@@ -400,9 +406,9 @@ Chromium 合成响应复测 1280 × 720 英文深色、1440 × 900 中文浅色�
 
 ## PROT-001 快照列表与详情
 
-两种角色可从数据集详情进入 `/zfs/snapshots?dataset=完整数据集名`，精确筛选自身，也可从侧栏查看全部。GET `/api/zfs/snapshots` 不接受查询参数，不续期。普通 Web 账户按 ZFS-002 的拓扑和非旋转盘条件筛选已导入池，按池运行 `zfs list -Hpr -t filesystem,volume,snapshot -o name,type,guid,createtxg,creation,used`，核对池 GUID 和所属数据集。单次查询限时 10 秒，每池输出最多 8 MiB。界面显示原生全名、所属数据集、创建时间（接口为 Unix 毫秒）、used 字节和快照归属。不读取用户属性、密钥、挂载点或历史命令。
+两种角色可从数据集详情进入 `/zfs/snapshots?dataset=完整数据集名`，精确筛选自身，也可从侧栏查看全部。GET `/api/zfs/snapshots` 不接受查询参数，不续期。普通 Web 账户按名称和 GUID 核对已导入池，按池运行 `zfs list -Hpr -t filesystem,volume,snapshot -o name,type,guid,createtxg,creation,used`，核对池 GUID 和所属数据集。单次查询限时 10 秒，每池输出最多 8 MiB。界面显示原生全名、所属数据集、创建时间（接口为 Unix 毫秒）、used 字节和快照归属。不读取用户属性、密钥、挂载点或历史命令。
 
-skipped 记录无法排除唤醒风险的池，failed 记录读取、身份或解析核对失败的池，不展示该池未经核对的行。部分失败保留其他池的已核实结果。工具或内核缺失、所有尝试均失败时 available 为 false，池清单查询错误返回 503。仅在可用且对应范围无跳过和失败时显示空清单。POST 同路径仅返回本次指定池的清单，见[单次授权](security.md#prot-001-快照读取)。
+主动读取的 skipped 为空数组，failed 记录读取、身份或解析核对失败的池，不展示该池未经核对的行。部分失败保留其他池的已核实结果。工具或内核缺失、所有尝试均失败时 available 为 false，池清单查询错误返回 503。仅在可用且对应范围无跳过和失败时显示空清单。不提供同路径 POST。
 
 只认本地审计中 result 为 success 的逐项创建证据。action 为 snapshotCreated 或 externalSnapshotCreated，target 依次为池 GUID、数据集 GUID、快照 GUID 和快照 createtxg 的十进制字符串，以冒号分隔。无记录、证据冲突或同名替换均显示归属未知。列表不会写创建证据，手动创建核实后逐项记录，既有原生快照默认归属未知。外部来源不能从名称、缺少面板记录或可复制的属性推断。
 
@@ -410,7 +416,7 @@ skipped 记录无法排除唤醒风险的池，failed 记录读取、身份或�
 
 ## PROT-006 远端连接
 
-管理员在 `/cloud` 使用 `POST /api/remotes`。list 只读系统配置，不联网。create、update、test、unlink 均先提交预览，后面三项需带清单 version。预览返回目标、关联任务和两分钟单次 ticket。确认时原样提交草稿并加 ticket 和 confirmed，只有 test 需要同时传 allowWake=true。确认成功返回 ok 和空数组 items。400 表示输入无效，409 区分 remote_conflict 和 remote_failed，503 区分 remote_unavailable 和 remote_unknown。mock 不保存或测试。断线后只重新列出清单并核对审计，不能仅凭同名对象判断旧请求成功。
+管理员在 `/cloud` 使用 `POST /api/remotes`。list 只读系统配置，不联网。test 传名称及清单 version 直接测试。create、update、unlink 均先提交预览，后两项需带清单 version。预览返回目标、关联任务和两分钟单次 ticket。确认时原样提交草稿并加 ticket 和 confirmed。确认成功返回 ok 和空数组 items。400 表示输入无效，409 区分 remote_conflict 和 remote_failed，503 区分 remote_unavailable 和 remote_unknown。mock 不保存或测试。断线后只重新列出清单并核对审计，不能仅凭同名对象判断旧请求成功。
 
 受管名称为 2 至 64 个英文字母、数字、下划线或连字符，以英文字母开头，按不区分大小写检查冲突。更新使用相同名称和服务，重新输入完整配置以轮换凭据。S3 使用 HTTPS、区域和访问密钥对，WebDAV 使用 HTTPS 与账户密码，SFTP 使用主机、端口和账户密码，本机管理员须事先核实并写入系统可信主机密钥。Google Drive 和 OneDrive 在可信电脑运行对应的 `rclone authorize drive` 或 `rclone authorize onedrive`，用浏览器完成授权，仅粘贴带有效期和刷新令牌的单行令牌 JSON。OneDrive 同时指定驱动器 ID 和类型。取消时丢弃草稿，已在第三方授予的访问权需在服务商处撤销。保存不认证连接。测试只验证当次根目录列举，缺少列举权限也会失败，不证明写权限或后续调度可用。
 
@@ -432,7 +438,7 @@ skipped 记录无法排除唤醒风险的池，failed 记录读取、身份或�
 
 ## PROT-001 手动快照创建
 
-管理员从快照页或数据集详情进入，默认名按浏览器本地时间生成，如 manual-20261214-153000。POST `/api/zfs/snapshots/create` 提交 dataset、name、recursive 预览。支持 ONLINE 池根、文件系统及卷，递归限文件系统。快照短名以 ASCII 字母、数字或下划线开头，后续也可含点、冒号和连字符，完整名称最多 255 字节。池清单缺项、父子类型异常、身份重复、名称冲突或预览清单超过 96 KiB 均阻断。wake 响应要求用户另行确认后在原请求附上单次 wake 票据。
+管理员从快照页或数据集详情进入，默认名按浏览器本地时间生成，如 manual-20261214-153000。POST `/api/zfs/snapshots/create` 提交 dataset、name、recursive 预览。支持 ONLINE 池根、文件系统及卷，递归限文件系统。快照短名以 ASCII 字母、数字或下划线开头，后续也可含点、冒号和连字符，完整名称最多 255 字节。池清单缺项、父子类型异常、身份重复、名称冲突或预览清单超过 96 KiB 均阻断。
 
 preview 返回逐项数据集名、类型、GUID 和密封 receipt。提交仅发 receipt 与 confirmed=true。Helper 按原清单逐项复核，再按名称数组一次调用 zfs snapshot，避免隐式扩大范围。命令成功后重读原生清单，核对范围、池与数据集 GUID、快照 GUID、操作标记及相同的 createtxg。核对失败不报整组成功，不删除任何快照。外部程序仍可在最后一次检查与按名执行之间更改资源，应避免同时管理同一范围。
 
@@ -442,8 +448,8 @@ preview 返回逐项数据集名、类型、GUID 和密封 receipt。提交仅�
 
 管理员在云同步页为受管连接或符合[外部配置限制](security.md#prot-006-云同步运行边界)的只读引用发起 `POST /api/remotes` 的 transfer 动作。方向 upload 从 local 上传到 name:path，download 反向。mode 取 copy 或 sync。两端均须是已有目录，远端路径使用相对路径，首字符为英文字母、数字或下划线，后续还允许点、连字符和斜杠，不允许空段、. 或 .. 路径段。下载 Sync 的预览、执行与删除前均核实远端目录 ID，无法取得独立 ID 或 ID 变化时阻断，S3、WebDAV 和 SFTP 禁用下载 Sync。
 
-1. 预览需要连接 version、allowWake=true。Helper 使用 Rclone lsjson 与只读 dry-run，返回 changes 中的 added、overwritten、deleted 文件数，时间戳更新和空目录不计。Copy 保留目标独有文件。Sync 先复制，复核非空源清单和目标独有文件后，按精确路径列表删除并用 check 核对。无删除比例或数量限制。未取得共同哈希时 check 可能只验证大小，不能证明数据可恢复。
-2. 每次提交含原草稿、ticket、confirmed=true、allowWake=true、confirmTarget 和当前 password。Web 复核管理员与密码，仅把授权目标交给 Helper。目标为上传的 name:path 或下载的 local。票据绑定会话、连接版本、方向、目录身份、两端文件元数据、计划和旧任务版本，过期或漂移需重新预览。手动 Copy 也采用强确认。确认缺失或目标不符返回 400 confirmation_required，密码错误返回 401 invalid_credentials，限流返回 429 rate_limited。预览和提交复核沿用 Helper 20 秒期限，大目录或慢连接超时须核对结果。
+1. 预览需要连接 version。Helper 使用 Rclone lsjson 与只读 dry-run，返回 changes 中的 added、overwritten、deleted 文件数，时间戳更新和空目录不计。Copy 保留目标独有文件。Sync 先复制，复核非空源清单和目标独有文件后，按精确路径列表删除并用 check 核对。无删除比例或数量限制。未取得共同哈希时 check 可能只验证大小，不能证明数据可恢复。
+2. 每次提交含原草稿、ticket、confirmed=true、confirmTarget 和当前 password。Web 复核管理员与密码，仅把授权目标交给 Helper。目标为上传的 name:path 或下载的 local。票据绑定会话、连接版本、方向、目录身份、两端文件元数据、计划和旧任务版本，过期或漂移需重新预览。手动 Copy 也采用强确认。确认缺失或目标不符返回 400 confirmation_required，密码错误返回 401 invalid_credentials，限流返回 429 rate_limited。预览和提交复核沿用 Helper 20 秒期限，大目录或慢连接超时须核对结果。
 3. 不传 task 时通过临时 systemd 服务立即执行。ok 和 unit 仅表示已提交。审计中 cloudQueued 表示已提交，cloudScheduled 表示计划已保存，两者均不代表传输完成。按返回单元名或审计目标只读核对主机 journal 和退出状态。未保留执行证据时结果未知，不重放。传入 task 和 calendar 时创建计划，同连接同名已关联计划可更新，包括改向。task 格式如 qishu-backup.timer，可选 success 指向同身份受管下游。window 按主机本地时间 HH:MM-HH:MM，含起点不含终点，允许跨午夜，留空授权全天。每次启动及各 Rclone 调用前检查，越界退出失败，已开始的单次调用可跨窗口完成。
 4. 计划复用任务中心的启停、运行、停止、删除、历史、成功依赖与失败告警。修改脚本和恢复旧方向须经云同步页面重新预览。任务运行中不访问面板数据库。外部更改、断线或孤立关联由主机管理员核对 links.json、单元、脚本和执行日志，禁止按名称自动认领或清除。
 
@@ -457,7 +463,7 @@ preview 返回逐项数据集名、类型、GUID 和密封 receipt。提交仅�
 
 管理员在 `/zfs/schedules` 通过 GET /api/tasks?schedules=true 刷新候选任务，刷新时撤销本会话上一张策略票据。名称只用于筛选。POST /api/tasks/editor 的 openSchedule 读取并核对现行任务、加载状态和完整独立脚本，返回日历、成功依赖、调度修订、策略代次和已授权的范围，不读取池。只有原模板可在此编辑，未知配置保留原状。
 
-previewSchedule 接受 draft.name（qishu-snap_ 加 1–35 位小写字母、数字或下划线及 .timer）、calendar、可选 success、编辑时的 revision，以及 schedule 中的 dataset、recursive、start、end。日历沿用 systemd-analyze，显示主机时区及最多五个执行时间。时间窗口以主机本地 HH:MM 表示，含开始、不含结束，支持跨午夜，全天显式选 00:00 到 24:00。首次不授权唤醒。返回 ticket 而无 items 时需单次确认后用 version 传票据并设置 allowWake。得到 poolId 和 items 后逐项核对，以 version 传新票据，保留范围和原参数，设置 confirmed、confirmName 和 password 提交 saveSchedule。该次确认单独允许复核时唤醒，运行时仍受窗口限制。脚本最大 32 KiB，范围过大时拒绝发布。保存按任务编辑的发布和失败恢复流程，编辑保留原启停状态。不自动重试或补执行。清理默认关闭。
+previewSchedule 接受 draft.name（qishu-snap_ 加 1–35 位小写字母、数字或下划线及 .timer）、calendar、可选 success、编辑时的 revision，以及 schedule 中的 dataset、recursive、start、end。日历沿用 systemd-analyze，显示主机时区及最多五个执行时间。时间窗口以主机本地 HH:MM 表示，含开始、不含结束，支持跨午夜，全天显式选 00:00 到 24:00。得到 poolId 和 items 后逐项核对，以 version 传新票据，保留范围和原参数，设置 confirmed、confirmName 和 password 提交 saveSchedule。独立任务运行时仍受窗口限制。脚本最大 32 KiB，范围过大时拒绝发布。保存按任务编辑的发布和失败恢复流程，编辑保留原启停状态。不自动重试或补执行。清理默认关闭。
 
 部署须保留 Python 3、OpenZFS、本机 systemd 双单元、/etc/qishu/tasks 下的脚本和 /var/lib/qishu-snapshots 归属记录。停用或卸载 Web 和 Helper 不影响独立执行。按任务中心操作启停、查看执行历史和失败告警。停用 timer 不阻止手动启动或已配置的上游触发，所有启动路径均执行同一窗口检查。每次运行在 UTC 秒级名称中加入策略代次前缀，单次传入所有显式目标，核实池、数据集、操作标记、快照 GUID 和同一创建事务后才返回成功并允许触发下游。退出码 20 表示窗口外，21 表示前置核对失败或名称冲突，22 表示创建命令失败且已核实无结果，23 表示无法核实或记录不完整。进程中断或日志缺失时按已有证据核对，不推测原因。
 
@@ -465,7 +471,7 @@ previewSchedule 接受 draft.name（qishu-snap_ 加 1–35 位小写字母、数
 
 ## PROT-002 保留与自动清理
 
-管理员可在快照策略页显式启用清理。可选的 schedule.retention 随预览、单次唤醒、L3 发布和打开策略传递。recent 为最近个数，hours 为距当前时刻的小时数（含下界），hourly、daily、weekly、monthly、yearly 分别为最近有快照的 UTC 小时、日、ISO 周、月、年数量。各值为 0 至 1000000 的整数，0 关闭该项，至少启用一项。每个数据集按创建事务从新到旧选取本策略同代次快照，延迟销毁项不占保留名额，各周期取最新一个，所有规则取并集并至少保留最新一个有效恢复点。本轮新快照若已标记延迟销毁，停止清理。
+管理员可在快照策略页显式启用清理。可选的 schedule.retention 随预览、L3 发布和打开策略传递。recent 为最近个数，hours 为距当前时刻的小时数（含下界），hourly、daily、weekly、monthly、yearly 分别为最近有快照的 UTC 小时、日、ISO 周、月、年数量。各值为 0 至 1000000 的整数，0 关闭该项，至少启用一项。每个数据集按创建事务从新到旧选取本策略同代次快照，延迟销毁项不占保留名额，各周期取最新一个，所有规则取并集并至少保留最新一个有效恢复点。本轮新快照若已标记延迟销毁，停止清理。
 
 预览的 decisions 逐项返回 name、action（keep、block、delete）和首个适用的 reason。清单为空时省略该字段。预览只反映当前清单，不能传入执行。超过 2048 项、Helper 帧限制或读取失败时不提供部分预览。发布仍受 32 KiB 脚本限制。旧策略校验原始模板摘要，保留原代次，未显式启用时只创建。
 
@@ -475,7 +481,7 @@ previewSchedule 接受 draft.name（qishu-snap_ 加 1–35 位小写字母、数
 
 ## PROT-003 本地跨池复制
 
-管理员在复制任务页通过 POST /api/tasks/editor 提交 replication（source、target、recursive、window）。只读核对 reviewReplication 和预览 previewReplication 均要求主动允许本次唤醒，前者不签发确认。空清单表示新目标的源端尚无快照。错误、无法读取和状态冲突不会返回空清单。预览按源端最新快照列出同一创建事务的目标项，当前限制 128 项，遇到递归范围漂移、同名替换、目标独有后代或快照分歧停止。仅支持未加密数据集。每项包含快照 GUID、基线和 full、incremental、resume 或 verified 模式。verified 只表示恢复点身份已核实。
+管理员在复制任务页通过 POST /api/tasks/editor 提交 replication（source、target、recursive、window）。只读核对 reviewReplication 和预览 previewReplication 直接读取，前者不签发确认。空清单表示新目标的源端尚无快照。错误、无法读取和状态冲突不会返回空清单。预览按源端最新快照列出同一创建事务的目标项，当前限制 128 项，遇到递归范围漂移、同名替换、目标独有后代或快照分歧停止。仅支持未加密数据集。每项包含快照 GUID、基线和 full、incremental、resume 或 verified 模式。verified 只表示恢复点身份已核实。
 
 runReplication 由 systemd-run 创建一次性服务。响应成功仅表示已提交，必须重新只读核对。scheduleReplication 以 draft.calendar 和可选 draft.success 生成独立的 root 计划，任务中心管理启停、查看历史和成功依赖，失败沿用任务告警规则。复制计划仅支持新建，同名保存会冲突。普通编辑和历史恢复保护专用脚本，面板暂不能清空复制计划自身的下游。停用下游计时器仍可被成功触发，有关联时禁止删除。计划执行时使用同一范围的最新快照，存在待复制项时优先完成该批次。window 为空表示不限时，HH:MM-HH:MM 使用主机本地时间，含开始、不含结束，支持跨午夜。窗口外不发起新的磁盘操作，已经开始的原生流可能跨越结束时间。执行依赖 Debian 13 的 Python 3、systemd 和 OpenZFS。快照由外部或独立策略提供。
 
@@ -485,7 +491,7 @@ runReplication 由 systemd-run 创建一次性服务。响应成功仅表示已�
 
 ## PROT-004 SSH 远程复制
 
-沿用 PROT-003 的四个操作、确认级别、逐项结果和 systemd 执行证据。replication 同时增加 peer（以小写字母开头，限小写字母、数字和下划线，最多 32 位）与 direction。两者均省略时本地复制。push 从本机 source 发送到对端 target，pull 从对端 source 发送到本机 target。沿用两池异名限制，池 GUID 也必须不同。只接受[系统预授权连接](security.md#prot-004-ssh-授权与恢复)，页面和请求均无需输入 SSH 私钥。仅在明确允许本次唤醒后连接和检查两端。手动确认绑定方向、连接、两端身份与实际范围，计划保留身份摘要、连接名和任务参数。推送按连接名和目标区分任务及状态，拉取与本地任务共用本机目标保护。主机、账户、授权范围或连接代次变化时原计划不能继续。只更换客户端密钥不改变连接代次。
+沿用 PROT-003 的四个操作、确认级别、逐项结果和 systemd 执行证据。replication 同时增加 peer（以小写字母开头，限小写字母、数字和下划线，最多 32 位）与 direction。两者均省略时本地复制。push 从本机 source 发送到对端 target，pull 从对端 source 发送到本机 target。沿用两池异名限制，池 GUID 也必须不同。只接受[系统预授权连接](security.md#prot-004-ssh-授权与恢复)，页面和请求均无需输入 SSH 私钥。主动查询时连接和检查两端。手动确认绑定方向、连接、两端身份与实际范围，计划保留身份摘要、连接名和任务参数。推送按连接名和目标区分任务及状态，拉取与本地任务共用本机目标保护。主机、账户、授权范围或连接代次变化时原计划不能继续。只更换客户端密钥不改变连接代次。
 
 POST /api/tasks/editor 的 previewCredential 和 applyCredential 使用独立 credential 参数。operation 仅允许 create、public、activate、test、rotate、unlink。创建填写 name、address、port、user、hostKey、fingerprint、direction、dataset，其他操作仅传 operation、name。禁止文件路径、额外命令、脚本、调度或唤醒参数。预览返回 credentialState 与 draft.revision，确认时原样提交参数并携带该票据和 confirmed=true。创建、轮换或查看候选授权行仅返回公开的 authorization。主机密钥验证失败、认证拒绝和连接失败分别返回 editor_peer_identity、editor_peer_denied、editor_peer_unavailable，创建、轮换或激活在发布部分文件后失败时返回 editor_unknown。只读预览识别文件缺失或公私钥文件不成对时返回 incomplete，不签发确认票据。
 
@@ -495,7 +501,7 @@ POST /api/tasks/editor 的 previewCredential 和 applyCredential 使用独立 cr
 
 ## PROT-005 快照克隆与回滚
 
-管理员从快照详情调用 POST /api/zfs/snapshots/restore。预览提供 action（clone 或 rollback）、完整 source（含 @）和克隆的完整 target。返回 wake 时仅在明确允许本次访问后携带原参数和 wake 再请求。preview 携带密封 receipt，确认只提交 receipt、confirmed，回滚还必须提交完整来源 confirmName 和当前面板密码 password。cancel 单独撤销本会话的快照操作授权。确认前将凭据保存在当前标签页，断线后可用 receipt 和 review 只读核对，核对可能另外要求唤醒。
+管理员从快照详情调用 POST /api/zfs/snapshots/restore。预览提供 action（clone 或 rollback）、完整 source（含 @）和克隆的完整 target。preview 携带密封 receipt，确认只提交 receipt、confirmed，回滚还必须提交完整来源 confirmName 和当前面板密码 password。cancel 单独撤销本会话的快照操作授权。确认前将凭据保存在当前标签页，断线后可用 receipt 和 review 只读核对。
 
 - 克隆仅接受同池已存在的父文件系统和空闲名称，不创建父级。文件系统克隆只读、禁用共享、执行、设备和 setuid，使用 legacy 挂载点和 noauto，管理员可在隔离目录手动挂载检查。卷克隆只读且 volmode 为 none。核对来源、目标类型、origin、只读隔离状态和本次标记。文件系统逐项回读 mounted、canmount、mountpoint、sharenfs、sharesmb、exec、devices、setuid，卷回读 volmode。属性不符返回 unknown，不提升或清理克隆。
 - 回滚仅限非池根、未加密、无接收中断、非克隆的可写数据集。文件系统须卸载并关闭共享，卷须隐藏且无对应设备链接。written 是原生快照后写入量，不能表示所有丢失内容。items 逐项列出保留来源和后续快照、持有数、克隆、延迟删除及复制保护。按创建事务排序，阻断较新书签、受保护对象与不确定状态。仅删除本数据集已核准的较新快照，每项由固定通道程序在同一事务核实池根与所属数据集各自的 GUID 和 createtxg，核实保留快照与待删快照各自的 GUID、createtxg 和延迟销毁状态，并检查待删快照的持有和克隆依赖。回滚前再次核对完整剩余范围，再执行无递归参数的回滚，再核对身份、保留清单和快照后写入量。
@@ -505,7 +511,7 @@ POST /api/tasks/editor 的 previewCredential 和 applyCredential 使用独立 cr
 
 ## PROT-005 快照删除
 
-管理员在快照清单勾选目标，使用 POST /api/zfs/snapshots/restore，action 为 delete。source 是首项完整快照名。单项无需其他参数，批量用 additional 列出其余完整名称，限同一池共 128 项且不可重复。递归用 recursive=true，不能同时传入其他目标。仅纳入来源和后代中短名、createtxg 都相同的快照。递归清单按完整名称排序，来源在首位。沿用恢复操作的 96 KiB 预览限制、单次唤醒、取消和密封凭据。L3 确认提交 receipt、confirmed、与 source 一致的 confirmName 和当前密码。
+管理员在快照清单勾选目标，使用 POST /api/zfs/snapshots/restore，action 为 delete。source 是首项完整快照名。单项无需其他参数，批量用 additional 列出其余完整名称，限同一池共 128 项且不可重复。递归用 recursive=true，不能同时传入其他目标。仅纳入来源和后代中短名、createtxg 都相同的快照。递归清单按完整名称排序，来源在首位。沿用恢复操作的 96 KiB 预览限制、取消和密封凭据。L3 确认提交 receipt、confirmed、与 source 一致的 confirmName 和当前密码。
 
 预览逐项显示 GUID、持有数、克隆、延迟销毁和复制保护。unsafe 标记数据集存在中断接收、加密或相关状态不明。任一项受保护或无法核实则整批阻断。确认后从清单末尾向前执行，每项后核对剩余目标，并比对本池未选对象的名称、类型、GUID 和创建事务。全部核实才返回 ok。中断返回 unknown，逐项区分 deleted（已核实删除）、unknown（无法核实）、skipped（未执行）。断线后以原 receipt 和 review 只读核对，present、missing、replaced 仅描述当前原目标状态，不能证明删除的原因。无法确认池身份或读取失败时不推断结果。
 
@@ -519,7 +525,7 @@ POST /api/tasks/editor 的 previewCredential 和 applyCredential 使用独立 cr
 
 在「复制任务」本地模式展开「恢复演练」。选择本机未加密文件系统的完整快照名，也可指定本地复制、SSH 拉取或对端推送到本机的接收副本。只演练该时点，计划固定绑定池根、数据集和快照的 GUID 与 createtxg。ZVOL、接收中断、延迟销毁和身份变化均阻断。不会自动改选最新时点。
 
-管理员通过 POST /api/tasks/editor 使用 previewDrill、reviewDrill、runDrill、scheduleDrill。复用 replication 参数，direction 为 drill，source 是所属数据集，target 是完整快照名，recursive 为 false，不传 peer。每次显式 allowWake。预览的 draft.revision 绑定会话、参数、身份和计划，两分钟内仅一次。cancelDrill 携带空 draft 和 confirmed=false，撤销本会话演练授权，不访问池。Web 和 Helper 分别消费票据。重新读取登录会话（不含 observe=true）、预览或核对时，Web 废止此前的演练确认。离开页面会尝试发送撤销请求。计划需要完整恢复点名及重新认证。窗口按本机时间，可跨午夜。计划沿用受管 root 定时器、成功依赖和失败告警。手动提交使用独立瞬态服务，仅表示已提交。断线后只读核对指定名称的最近记录，需按时间及身份区分历史执行，不能推断请求已送达。
+管理员通过 POST /api/tasks/editor 使用 previewDrill、reviewDrill、runDrill、scheduleDrill。复用 replication 参数，direction 为 drill，source 是所属数据集，target 是完整快照名，recursive 为 false，不传 peer。预览的 draft.revision 绑定会话、参数、身份和计划，两分钟内仅一次。cancelDrill 携带空 draft 和 confirmed=false，撤销本会话演练授权，不访问池。Web 和 Helper 分别消费票据。重新读取登录会话（不含 observe=true）、预览或核对时，Web 废止此前的演练确认。离开页面会尝试发送撤销请求。计划需要完整恢复点名及重新认证。窗口按本机时间，可跨午夜。计划沿用受管 root 定时器、成功依赖和失败告警。手动提交使用独立瞬态服务，仅表示已提交。断线后只读核对指定名称的最近记录，需按时间及身份区分历史执行，不能推断请求已送达。
 
 reviewDrill 分开返回当前恢复点清单和最近演练 drill。replicaBlocked 表示当前无法核实，缺失 drill 表示没有可读的执行记录。current 只表示原生身份匹配。at 为开始毫秒时间，status 区分未完成或未知、失败、窗口外和完成。readable 标明克隆可读，integrity 独立区分 unknown、none、mismatch、verified。无样本时可完成可读性演练，不能计文件核验通过。复制是否成功仍查复制证据。
 
@@ -531,7 +537,7 @@ reviewDrill 分开返回当前恢复点清单和最近演练 drill。replicaBloc
 
 ## PROT-007 保护总览
 
-登录用户在「保护总览」访问 GET /api/protection。L0 读取前后复核会话，不接受查询参数。Helper 仅接受固定的 task protection 帧，校验套接字对端和当前 Web 账户。仅从系统受管定时器及可信脚本解析计划，跳过外部脚本。返回值不含脚本、SSH 连接名、云路径、凭据、接收令牌、原始日志或抽样内容。没有主动唤醒、SSH 探测或写操作入口。中断后刷新只重新读取，执行历史沿用任务中心的摘要归档。
+登录用户在「保护总览」访问 GET /api/protection。L0 读取前后复核会话，不接受查询参数。Helper 仅接受固定的 task protection 帧，校验套接字对端和当前 Web 账户。仅从系统受管定时器及可信脚本解析计划，跳过外部脚本。返回值不含脚本、SSH 连接名、云路径、凭据、接收令牌、原始日志或抽样内容。主动读取本地快照，不发起 SSH 探测或写操作。中断后刷新只重新读取，执行历史沿用任务中心的摘要归档。
 
 - rows 按数据集列出本机安全可读池的快照数、最新名称及创建时间。两池 GUID 不同且快照 GUID 相同才列为现存独立副本。copy、local、none、unknown 分别表示存在跨池副本、仅本地快照、未保护和未知。该判断仅描述本次读到的时点，不能证明复制方向、递归完整性或可恢复性。跳过已标记延迟销毁的快照，保留同池其他有效对象。接收中断、延迟销毁属性未知或清单异常时整池不参与判断。skipped、failed 和 partial 提示缺失信息，刷新失败不显示缓存结论。
 - plans 列出计划、启用活动状态和 systemd 规则。按同一定时器和受管服务取保留期内最近执行及最近成功，不受任务中心 500 条显示上限影响。历史读取失效时独立保留可核对的归档成功时间，最近结果不能沿用归档成功。时间为 Unix 毫秒，0 表示无可用时间。历史针对单元名，不能证明当前版本已成功。快照策略按绑定范围展示，身份或范围变化标记不完整。本地复制 match 表示当前两端是否存在共有快照，SSH 推拉始终标记未核实。manualFailure 仅表示同目标最近一次可关联的手动复制失败。没有可关联计划的瞬态任务不推断所属数据集。云同步按目录运行，cloud 单列计划及执行，不作为副本或演练证据。
@@ -800,7 +806,7 @@ GET /api/tasks/failures 不接受查询参数。两种角色均可读取，沿�
 
 GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员会话。仅返回 SYS-001 仍关注且停止告警未解除的单元名，按名称排序。服务告警停用或数据读取失败返回 503。沿用原有采样和主动停止豁免，告警可能滞后于实时状态。
 
-首页其余组件复用现有读取接口。服务仅提交 list，后台操作和 ZFS 监控沿用管理员权限。磁盘清单沿用内核缓存与历史 SMART，保护总览沿用池成员核验及跳过策略，不传唤醒授权。首页不发起检测、恢复、复制或告警已读操作。
+首页其余组件复用现有读取接口。服务仅提交 list，后台操作和 ZFS 监控沿用管理员权限。磁盘清单沿用内核缓存与历史 SMART，保护总览主动读取，存储摘要停止轮询并标记读取时间。首页不发起检测、恢复、复制或告警已读操作。
 
 ## CORE-012 脱敏配置导出
 
@@ -819,7 +825,7 @@ GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员�
 
 ## ZFS-008 逐盘初始化
 
-磁盘页按整盘独立操作。管理员通过 `POST /api/disks/initialize` 提交 change.name、target（整盘指纹）及 allowWake=true。预览只读，返回 preview、分区或整盘名称与签名类型、两分钟单次 ticket。blank 表示当前无可见签名，不签发票据，也不证明此前操作成功。提交原请求并设置 confirmed=true、ticket，外层提供 confirmName 和 password。每次均须明确允许唤醒。blocked 表示安全证据不足，changed 表示确认失效，unavailable 表示服务不可用。只有写入、同步、回读和原生复核均通过才返回 complete。unknown 见[恢复边界](security.md#zfs-008-初始化授权和恢复)。
+磁盘页按整盘独立操作。管理员通过 `POST /api/disks/initialize` 提交 change.name、target（整盘指纹）。预览只读，返回 preview、分区或整盘名称与签名类型、两分钟单次 ticket。blank 表示当前无可见签名，不签发票据，也不证明此前操作成功。提交原请求并设置 confirmed=true、ticket，外层提供 confirmName 和 password。blocked 表示安全证据不足，changed 表示确认失效，unavailable 表示服务不可用。只有写入、同步、回读和原生复核均通过才返回 complete。unknown 见[恢复边界](security.md#zfs-008-初始化授权和恢复)。
 
 仅开放具备稳定 WWN 或 NVMe 链接、512 或 4096 字节逻辑扇区且容量至少 2 MiB 的直接整盘。识别 DOS 或完整主备 GPT 与保护 MBR，以及具备 UUID 的 ext2、ext3、ext4、XFS。拒绝未知、混合、嵌套分区表、加密、RAID、ZFS 成员签名和不完整采集。只清除可见签名字节，不格式化、不建池，也不能保证安全擦除。
 
@@ -834,7 +840,7 @@ GET /api/dashboard/stopped 不接受查询参数，读取前后复核管理员�
 - roots 传空 path，返回 roots 数组（无授权时省略）。每项包含 path、随机 revision、普通本地 Linux user 和 group、目录 mode 与文件 fileMode。使用三位或四位八进制，目录可带 setgid，文件最高 0777。
 - grant 传路径和全部默认值，修改或重新授权另传当前 revision。核对 preview 的 source、current 和 next 后带原参数、ticket 和 confirmed=true 提交。修改时对现路径重新授权。revoke 传 path、revision 和 confirmed=true，撤销不访问目标。两者成功返回 ok。旧版本拒绝，响应丢失后重读列表和审计。
 - browse 传 path 和 revision。进入子目录另传相对根的 relative 与列表返回的目录 identity。offset 从零开始，按原生顺序每次前进 100（上限 10000000）。more 为真时有下一页，过滤后本页可为空。current 为当前目录的 UID、GID、权限，entries 为子项，大小按字节，修改时间为 Unix 毫秒。只在 ok 时解释空结果。跨页不保证一致快照，stale 时重新从根打开，目标替换、重挂或重启后先核对真实目录再重新授权。
-- search 传 path、revision、当前目录 relative（根可省略）、browse 返回的当前目录 identity、confirmed=true 和 filter。每次搜索都须明确同意可能唤醒磁盘。filter 可为空对象。name 按单个文件名做不区分大小写的子串匹配，最长 255 字节。kind 可选 file、directory、link、special。minSize、maxSize 为原生大小字节数，from、until 为修改时间 Unix 毫秒，均为可选闭区间端点。各条件取交集，目录不匹配也会继续查找后代。
+- search 传 path、revision、当前目录 relative（根可省略）、browse 返回的当前目录 identity 和 filter，不传 confirmed。filter 可为空对象。name 按单个文件名做不区分大小写的子串匹配，最长 255 字节。kind 可选 file、directory、link、special。minSize、maxSize 为原生大小字节数，from、until 为修改时间 Unix 毫秒，均为可选闭区间端点。各条件取交集，目录不匹配也会继续查找后代。
 - search 仅在 ok 时读取 entries，name 为相对搜索起点的路径，不返回可用于操作的 identity。原生顺序深度优先，最多 100 项且路径合计不超过 96 KiB，more 表示结果截断，请缩小范围。最多进入 128 层子目录，沿用 Helper 的 20 秒期限。超过深度、读取失败、目标变化或超时均不返回部分匹配。中断 HTTP 请求取消搜索。
 - browse 还返回当前目录 identity。普通单链接文件也返回 identity。此标识只供复核对象，无法代替授权。
 - newFile、newDirectory、move、permissions 均传授权根 path、revision、相对路径 relative 和对应 identity。先预览，再携带原参数、ticket 与 confirmed=true 确认。变更后从根重新浏览。unsafe、acl、unverified 均不允许写入，identity 表示请核对本地身份或重新授权，partial 或 unknown 时先核对实际状态和审计，禁止自动重试。
@@ -903,7 +909,7 @@ POST /api/directories 增加 copy 和 relocate，分别复制和核验后逐项�
 
 ## ZFS-008 存储池导入导出
 
-管理员手动调用 `POST /api/zfs/transfer`。每次都须传 allowWake=true，可能唤醒全部盘。mode=scan 只读枚举 by-id 候选和已导入池，返回 scanned，含 name、十进制字符串 id、成员、active、只读属性及缓存。候选和活动池都检查同名或 GUID 冲突及可见依赖，dependency 展示首个阻断原因，界面隐藏被阻断的操作。候选或原生清单无法完整解析时返回 unavailable。只支持健康数据 VDEV、可用稳定 WWN 或 NVMe 标识且成员在第一分区的池，不处理辅助组、降级恢复、根池及 altroot。
+管理员手动调用 `POST /api/zfs/transfer`。mode=scan 只读枚举 by-id 候选和已导入池，返回 scanned，含 name、十进制字符串 id、成员、active、只读属性及缓存。候选和活动池都检查同名或 GUID 冲突及可见依赖，dependency 展示首个阻断原因，界面隐藏被阻断的操作。候选或原生清单无法完整解析时返回 unavailable。只支持健康数据 VDEV、可用稳定 WWN 或 NVMe 标识且成员在第一分区的池，不处理辅助组、降级恢复、根池及 altroot。
 
 使用同一 name、id 和明确的 mode 预览。normal 使用原生默认缓存，readonly 只读且不写导入缓存，temporary 可写且不写导入缓存，export 安全导出。三个导入模式均通过 -N 禁止挂载数据集。离线无法确定实际挂载点，导入后和只读扫描中检查已挂载数据集和挂载点冲突。preview 的单次 ticket 连同原参数和 confirmed=true 提交。changed 表示确认失效，mounted、shared、tasks、busy、blocked 分别表示挂载、共享、任务、活动依赖或证据不足。complete 要求命令成功且原生回查身份和模式相符。导入后新发现的挂载或业务冲突随池返回，仍需在本机处理，不能据此自动挂载或回退。导入后依赖证据不足时返回 unknown 和已核实的池信息。unknown 按[恢复约定](security.md#zfs-008-导入导出边界)处理。
 
@@ -927,7 +933,7 @@ POST /api/directories 增加 copy 和 relocate，分别复制和核验后逐项�
 
 管理员在物理磁盘页通过 `POST /api/zfs/create` 提交 change。name 为池名，groups 按顺序列出 kind 和 members，各成员只收整盘 name 和 target 指纹，合计最多 32 块，名称和指纹均不得重复。单盘 single 仅限一块，stripe 至少两块。mirror 至少两块，raidz1、raidz2、raidz3 分别至少两、三、四块。镜像或 RAIDZ 可重复添加同类型同宽度数据组。数据组之后可各附一组 log、cache、spare，日志盘独立使用，不做镜像。最终布局还需通过本机 OpenZFS 非强制检查。
 
-预览与执行均须 allowWake=true。预览在只读检查后调用 zpool create -n，返回 preview、一次性 ticket、预计字节数 capacity 和每组容错盘数 tolerance。以组内最小盘乘以有效数据盘数再相加，镜像只计一份，RAIDZ 扣校验，辅助设备不计，条带按最小盘保守估计。分区、元数据、对齐及预留另占空间。单盘或条带无冗余。
+预览在只读检查后调用 zpool create -n，返回 preview、一次性 ticket、预计字节数 capacity 和每组容错盘数 tolerance。以组内最小盘乘以有效数据盘数再相加，镜像只计一份，RAIDZ 扣校验，辅助设备不计，条带按最小盘保守估计。分区、元数据、对齐及预留另占空间。单盘或条带无冗余。
 
 执行携原 change、confirmed=true、ticket，外层另传 confirmName、password。根数据集 mountpoint=none，不覆盖主机目录。blocked 表示无法安全操作，changed 表示票据或证据失效，unavailable 表示服务不可用。仅命令成功且原生 status JSON 中同名池在线、池及根 GUID 相符、成员 GUID 唯一、VDEV 分组、校验级别、设备用途、稳定路径、设备标识、整盘实例与状态均相符时返回 complete。其余见[恢复边界](security.md#zfs-008-建池风险和恢复)。
 
@@ -947,9 +953,9 @@ POST /api/directories 增加 copy 和 relocate，分别复制和核验后逐项�
 
 ## ZFS-009 原生加密
 
-数据集页管理员使用 `POST /api/zfs/encryption`。change 包含完整文件系统名 name、mode 和显式 allowWake。status 只读，返回池和文件系统 GUID、加密根及状态。absent 表示未列出该文件系统，off 表示未加密，available 和 unavailable 分别表示已加载和未加载。无法完整读取时返回错误码，不据此推断密钥未加载。
+数据集页管理员使用 `POST /api/zfs/encryption`。change 包含完整文件系统名 name、mode 。status 只读，返回池和文件系统 GUID、加密根及状态。absent 表示未列出该文件系统，off 表示未加密，available 和 unavailable 分别表示已加载和未加载。无法完整读取时返回错误码，不据此推断密钥未加载。
 
-create、load、unload、change 首次请求仅预览。确认时原样带回 change 和两分钟单次 ticket，置 confirmed 为 true，另传完整 confirmName、当前管理员 password，除 unload 外另传 passphrase。口令限 8 至 512 个 UTF-8 字节，不接受换行、回车或 NUL。预览、查询禁止携带凭据。Helper 仅缓存会话摘要、操作、目标、唤醒授权、时限和状态摘要。状态查询不消耗票据。
+create、load、unload、change 首次请求仅预览。确认时原样带回 change 和两分钟单次 ticket，置 confirmed 为 true，另传完整 confirmName、当前管理员 password，除 unload 外另传 passphrase。口令限 8 至 512 个 UTF-8 字节，不接受换行、回车或 NUL。预览、查询禁止携带凭据。Helper 仅缓存会话摘要、操作、目标、时限和状态摘要。状态查询不消耗票据。
 
 变更复用导出的成员标签、稳定链接、设备实例、系统盘证据及依赖检查。仅处理拓扑受支持、在线、空闲、可写的非系统池，要求整池无挂载、卷、共享、未完成接收或不能排除的任务依赖。预览和确认分别读取池及文件系统清单，绑定拓扑、依赖、GUID、加密根、密钥状态、格式与位置。完成慢扫描后沿用建池 P 帧和原连接随机挑战，不续期核准当前管理员会话。随后复核成员、池身份、拓扑和目标属性，创建时复核父级。执行前再次检查连接和期限。审计以操作、完整名称及随机编号关联 pending 和结果。确认后只接受 complete 为成功，断线后通过 status 与安全审计核对，详见[恢复边界](security.md#zfs-009-密钥授权与恢复)。
 
@@ -965,7 +971,7 @@ create、load、unload、change 首次请求仅预览。确认时原样带回 ch
 
 ## ZFS-008 销毁存储池
 
-复用 `POST /api/zfs/transfer`，只读核对使用 scan。管理员以 mode=destroy、allowWake=true、name 和十进制字符串 id 请求预览。preview 附单次 ticket、唯一目标池及 scope。size、allocated 为十进制字节字符串，datasets、snapshots 为完整名称数组。原生递归清单含对象 GUID、保留和克隆关系，与容量、成员身份、拓扑和导出依赖证据一起绑定。确认时附原参数、confirmed=true、ticket、confirmName 和 password。完整池名精确匹配，不接受强制参数。失败码沿用导出，范围不支持或不明返回 blocked。
+复用 `POST /api/zfs/transfer`，只读核对使用 scan。管理员以 mode=destroy、name 和十进制字符串 id 请求预览。preview 附单次 ticket、唯一目标池及 scope。size、allocated 为十进制字节字符串，datasets、snapshots 为完整名称数组。原生递归清单含对象 GUID、保留和克隆关系，与容量、成员身份、拓扑和导出依赖证据一起绑定。确认时附原参数、confirmed=true、ticket、confirmName 和 password。完整池名精确匹配，不接受强制参数。失败码沿用导出，范围不支持或不明返回 blocked。
 
 仅在命令成功、完整扫描无同名或同 GUID 活动池及普通候选、原成员实例仍匹配、每个成员的 zdb -l 四份标签一致且池和叶 GUID 相符、状态为 2 时返回 complete。此时 pools 包含已销毁目标和原成员分区路径，active=false。证据不全按[销毁风险和恢复](security.md#zfs-008-销毁风险和恢复)处理。
 
@@ -988,7 +994,7 @@ create、load、unload、change 首次请求仅预览。确认时原样带回 ch
 
 ## ZFS-009 数据 VDEV 扩容
 
-物理磁盘页复用 `POST /api/zfs/create`、设备执行槽和建池原连接核准。省略 mode 仍为建池。所有模式均须管理员和显式 allowWake。inspect 只按 name 查询，groups 为空，返回 poolID、layout（组类型、GUID、成员稳定名称与叶 GUID）、size（根 total_space 字节数）、progress 和最近一次核准阶段留存的 check。check 模式只接受原池名、poolID、核对依据及空组，拒绝确认、票据和密码。按名重新读取后仍须匹配 GUID。只读查询也会产生审计。
+物理磁盘页复用 `POST /api/zfs/create`、设备执行槽和建池原连接核准。省略 mode 仍为建池。所有模式均须管理员。inspect 只按 name 查询，groups 为空，返回 poolID、layout（组类型、GUID、成员稳定名称与叶 GUID）、size（根 total_space 字节数）、progress 和最近一次核准阶段留存的 check。check 模式只接受原池名、poolID、核对依据及空组，拒绝确认、票据和密码。按名重新读取后仍须匹配 GUID。只读查询也会产生审计。
 
 写入每次只处理一组，复用建池 members 中的整盘名和指纹。仅允许常规数据组、整盘、在线可写池、无活动扫描，按导出规则检查挂载、任务、服务和共享。含辅助设备、卷、挂载中数据集或无法排除占用时拒绝。限制同建池，池名最多 63 字节，新盘最多 32 块。预览返回原拓扑、目标组操作后的容错数 tolerance、预计新增可用字节 capacity（镜像附加时省略，增量为零）、核对依据和两分钟单次票据。确认须原样带回变更、ticket、check、confirmed、完整池名 confirmName 和当前管理员 password。
 
@@ -1043,7 +1049,7 @@ make check 最终连续两轮通过，含前端 192 项。Helper、认证、磁�
 
 建池 change.compatibility 可选 off 或 legacy，旧请求省略时沿用原生默认。扩容的 inspect、check、add、convert、extend、replace、widen 均拒绝指定兼容性配置。建池指定值进入审计意图、建池票据、预演和创建参数。建池后按原生状态中的池 GUID 再读取兼容性和特性，off 要求全部启用或使用中，legacy 要求全部禁用。证据不符返回 unknown。
 
-仅 native 面板管理员按需调用 POST /api/zfs/transfer，每次均传 allowWake=true。模式如下。
+仅 native 面板管理员按需调用 POST /api/zfs/transfer。模式如下。
 
 - features 携带 name，只读返回 scanned 和 features。id 为十进制 GUID，compatibility 为当前属性，states 以特性名为键，由本机 zpool get all 的 feature@ 和 unsupported@ 行区分 active、enabled、disabled、unsupported。只接受明确的 version=-。版本缺失、数字或未知值、没有可核对的特性、重复属性或无法解析时返回 unavailable，升级后的复核同样要求版本证据。eligible 仅表示特性条件允许继续预览，不保证设备与依赖核验通过。
 - upgrade 携带 name 和 id。只允许可写、在线、兼容性 off、有未启用特性且无不支持特性的池。保留自定义和 legacy 限制，不做旧数字版本迁移。沿用导出对健康数据 VDEV、稳定成员路径及业务依赖的限制。preview 返回目标池、成员、特性及两分钟单次票据。确认另传 confirmed=true、ticket、confirmName 和 password。Helper 共用设备执行槽和最终核准握手，核准后再次读取目标池拓扑、GUID、读写状态、兼容属性和特性，全部匹配才对目标池执行一次 zpool upgrade。命令返回后重新读取特性，只有命令成功、GUID 和兼容性一致、特性集合相同、全部已启用或使用中且原 active 未回退才返回 complete 与实际特性。详见[风险和恢复](security.md#zfs-009-池特性升级风险和恢复)。

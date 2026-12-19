@@ -18,7 +18,6 @@ type Replacement struct {
 	Position  string `json:"position"`
 	Revision  string `json:"revision"`
 	Target    string `json:"target"`
-	AllowWake bool   `json:"allowWake"`
 	Member    string `json:"member"`
 	PoolID    string `json:"poolId"`
 	Ticket    string `json:"ticket"`
@@ -45,7 +44,7 @@ func guid(s string) bool {
 	return e == nil && id > 0 && strconv.FormatUint(id, 10) == s
 }
 func (q Replacement) Valid() bool {
-	if !poolName.MatchString(q.Pool) || len(q.Pool) > 255 || !dataPosition.MatchString(q.Position) || !version.MatchString(q.Target) || !version.MatchString(q.Revision) || !q.AllowWake {
+	if !poolName.MatchString(q.Pool) || len(q.Pool) > 255 || !dataPosition.MatchString(q.Position) || !version.MatchString(q.Target) || !version.MatchString(q.Revision) {
 		return false
 	}
 	if q.Confirmed {

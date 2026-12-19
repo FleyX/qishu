@@ -282,7 +282,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("events?topic=zfsMonitor", "", 400, "invalid_request")
 	call("zfs/monitor?pool=test", "", 400, "invalid_request")
 	call("zfs/monitor", "{}", 405, "method_not_allowed")
-	checkDisk := `{"name":"sda","fingerprint":"` + strings.Repeat("a", 64) + `","confirmed":true,"ticket":"fake"}`
+	checkDisk := `{"name":"sda","fingerprint":"` + strings.Repeat("a", 64) + `"}`
 	call("disks/check", checkDisk, 200, "unavailable")
 	call("disks/check", `{"test":"long",`+checkDisk[1:], 200, "unavailable")
 	call("disks/check", `{"test":"abort",`+checkDisk[1:], 400, "invalid_request")
@@ -296,9 +296,9 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("directories", `{"action":"browse","path":"/srv/data","revision":"abcdefghijklmnopqrstuvwxyz","proof":"fake"}`, 400, "invalid_request")
 	call("directories", `{"action":"browse","path":"/srv/data","revision":"abcdefghijklmnopqrstuvwxyz"}`, 403, "forbidden")
 	search := `{"action":"search","path":"/srv/data","revision":"abcdefghijklmnopqrstuvwxyz","identity":"` + strings.Repeat("a", 64) + `","`
-	call("directories", search+`filter":{}}`, 400, "invalid_request")
-	call("directories", search+`confirmed":true,"filter":{"minSize":1,"maxSize":0}}`, 400, "invalid_request")
-	call("directories", search+`confirmed":true,"filter":{}}`, 403, "forbidden")
+	call("directories", search+`confirmed":true,"filter":{}}`, 400, "invalid_request")
+	call("directories", search+`filter":{"minSize":1,"maxSize":0}}`, 400, "invalid_request")
+	call("directories", search+`filter":{}}`, 403, "forbidden")
 	call("directories", directory, 503, "unavailable")
 	s.DirectoryOperation = func(_ context.Context, f directories.Frame) directories.Result {
 		if !f.Valid() || !f.Query.Confirmed {
@@ -474,7 +474,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	}
 
 	call("remotes", `{"action":"list"}`, 503, "remote_unavailable")
-	transfer := `{"action":"transfer","name":"demo","mode":"sync","direction":"upload","local":"/srv/qishu-sync/data","path":"album","allowWake":true,"version":"` + strings.Repeat("a", 64) + `"`
+	transfer := `{"action":"transfer","name":"demo","mode":"sync","direction":"upload","local":"/srv/qishu-sync/data","path":"album","version":"` + strings.Repeat("a", 64) + `"`
 	call("remotes", transfer+"}", 503, "remote_unavailable")
 	confirmed := transfer + `,"confirmed":true,"ticket":"` + strings.Repeat("a", 64) + `"`
 	call("remotes", confirmed+"}", 400, "confirmation_required")
@@ -488,11 +488,11 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/volumes", `{"action":"grow","name":"tank/v","mib":1,"force":true}`, 400, "invalid_request")
 	call("mounts", `{"action":"list","command":"bad"}`, 400, "invalid_request")
 	call("disks/initialize", `{"change":{"name":"sda"}}`, 400, "invalid_request")
-	call("zfs/encryption", `{"change":{"mode":"status","name":"tank/data"}}`, 400, "invalid_request")
-	call("zfs/encryption", `{"change":{"mode":"status","name":"tank/data","allowWake":true}}`, 200, "unavailable")
-	call("zfs/encryption", `{"change":{"mode":"create","name":"tank/data","allowWake":true},"passphrase":"synthetic"}`, 400, "invalid_request")
-	call("zfs/transfer", `{"mode":"scan"}`, 400, "invalid_request")
-	destroy := `{"mode":"destroy","allowWake":true,"name":"demo","id":"42"`
+	call("zfs/encryption", `{"change":{"mode":"status","name":"tank/data","allowWake":true}}`, 400, "invalid_request")
+	call("zfs/encryption", `{"change":{"mode":"status","name":"tank/data"}}`, 200, "unavailable")
+	call("zfs/encryption", `{"change":{"mode":"create","name":"tank/data"},"passphrase":"synthetic"}`, 400, "invalid_request")
+	call("zfs/transfer", `{"mode":"scan"}`, 200, "unavailable")
+	destroy := `{"mode":"destroy","name":"demo","id":"42"`
 	call("zfs/transfer", destroy+`,"force":true}`, 400, "invalid_request")
 	call("zfs/transfer", destroy+`,"password":"unused"}`, 400, "invalid_request")
 	destroy += `,"confirmed":true,"ticket":"` + strings.Repeat("a", 64) + `"`
@@ -743,8 +743,6 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("zfs/snapshots/restore", `{"action":"rollback","source":"tank/data@s"}`, 403, "forbidden")
 	call("zfs/snapshots/restore", `{"action":"delete","source":"tank/data@s"}`, 403, "forbidden")
 	call("zfs/snapshots/create", `{"dataset":"tank","name":"manual"}`, 403, "forbidden")
-	call("zfs/snapshots", `{"pool":"demo","ticket":"fake","allowWake":true}`, 403, "forbidden")
-	call("zfs/snapshots", `{"action":"create"}`, 400, "invalid_request")
 	call("zfs/datasets?admin=true", "", 400, "invalid_request")
 	call("zfs/datasets", "{}", 405, "method_not_allowed")
 	call("zfs/pools", "", 200, "demo")
@@ -759,7 +757,7 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	call("disks/check", `{"test":"long",`+checkDisk[1:], 403, "forbidden")
 	call("disks", "{}", 405, "method_not_allowed")
 	call("disks/initialize", `{"change":{"name":"sda"}}`, 403, "forbidden")
-	call("zfs/encryption", `{"change":{"mode":"status","name":"tank/data","allowWake":true}}`, 403, "forbidden")
+	call("zfs/encryption", `{"change":{"mode":"status","name":"tank/data"}}`, 403, "forbidden")
 	call("zfs/transfer", `{"mode":"scan"}`, 403, "forbidden")
 	call("zfs/transfer", destroy+`,"password":"synthetic-secret","confirmName":"demo"}`, 403, "forbidden")
 	call("zfs/replace", `{"change":{"pool":"tank","confirmed":true}}`, 403, "forbidden")
@@ -813,11 +811,8 @@ func TestAccountAuthorizationAndAudit(t *testing.T) {
 	token, csrf = ownerToken, ownerCSRF
 	call("tasks?schedules=true", "", 200, "upcoming")
 	call("tasks/editor", `{"action":"saveSchedule","draft":{"name":"qishu-snap_test.timer"},"version":"stale","confirmed":true}`, 400, "confirmation_required")
-	for _, action := range []string{"inspectScrub", "previewScrub", "startScrub", "scheduleScrub"} {
-		call("tasks/editor", `{"action":"`+action+`","pool":"tank"}`, 400, "confirmation_required")
-	}
-	call("tasks/editor", `{"action":"scheduleScrub","pool":"tank","allowWake":true,"confirmed":true}`, 400, "confirmation_required")
-	call("tasks/editor", `{"action":"startScrub","pool":"tank","allowWake":true,"confirmed":false}`, 400, "invalid_request")
+	call("tasks/editor", `{"action":"scheduleScrub","pool":"tank","confirmed":true}`, 400, "confirmation_required")
+	call("tasks/editor", `{"action":"startScrub","pool":"tank","confirmed":false}`, 400, "invalid_request")
 	call("audit", "", 200, `"actor":"guest","action":"dataset_edit","target":"tank/docs","result":"denied"`)
 	call("tasks/editor", `{"action":"save","confirmed":true,"draft":{"name":"qishu-demo.timer","user":"root"}}`, 400, "confirmation_required")
 	call("tasks/editor", `{"action":"save","authorizedTarget":"qishu-demo.timer"}`, 400, "invalid_request")

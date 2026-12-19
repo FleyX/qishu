@@ -17,7 +17,6 @@ func searchFrame(t *testing.T, m *Manager, f Frame) Frame {
 	f.Query.Action = "search"
 	f.Query.Identity = r.Identity
 	f.Query.Filter = &SearchFilter{}
-	f.Query.Confirmed = true
 	return f
 }
 
@@ -70,10 +69,10 @@ func TestFileSearch(t *testing.T) {
 	f.Query.Filter = &SearchFilter{Kind: "file"}
 	run("deep/Note.txt")
 	bad := f
-	bad.Query.Confirmed = false
+	bad.Query.Confirmed = true
 	old := m.open
 	m.open = func(ctx context.Context, q Request) (int, node, string) {
-		t.Fatal("unconfirmed access")
+		t.Fatal("unexpected confirmation")
 		return old(ctx, q)
 	}
 	if m.Apply(t.Context(), bad).Code != "invalid" {

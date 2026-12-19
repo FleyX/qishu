@@ -90,8 +90,9 @@ it("keeps disk relationships separate from admin identity and drops stale result
     expect(page.text()).not.toContain("No supported");
     expect(page.text()).toContain("incomplete");
     await reload(snapshot([disk]));
-    fetch.mockResolvedValueOnce(snapshot([disk]));
+    const beforeDisconnect = fetch.mock.calls.length;
     await page.setProps({ admin: false });
+    expect(fetch.mock.calls).toHaveLength(beforeDisconnect);
     await flushPromises();
     expect(page.text()).not.toContain("admin-digest");
     await reload(
@@ -170,33 +171,16 @@ it("cancels without executing and submits only the selected one-time ticket", as
         .trigger("click");
       await flushPromises();
     };
-    for (const ticket of ["first", "second"]) {
-      fetch
-        .mockResolvedValueOnce(Response.json({ data: { csrf: "csrf" } }))
-        .mockResolvedValueOnce(
-          Response.json({ data: { code: "ready", ticket } }),
-        );
-      await button("diskCheck");
-      expect(page.text()).toContain(
-        i18n.global.t("diskImpact", { name: "sda" }),
-      );
-      if (ticket === "first") {
-        await button("cancel");
-        expect(fetch).toHaveBeenCalledTimes(3);
-      }
-    }
     fetch
       .mockResolvedValueOnce(Response.json({ data: { csrf: "csrf" } }))
       .mockResolvedValueOnce(
         Response.json({ data: { code: "changed", ticket: "" } }),
       )
       .mockResolvedValueOnce(snapshot([row]));
-    await button("diskAllow");
-    expect(JSON.parse(fetch.mock.calls[6]![1].body)).toEqual({
+    await button("diskCheck");
+    expect(JSON.parse(fetch.mock.calls[2]![1].body)).toEqual({
       name: "sda",
       fingerprint: disk.fingerprint,
-      confirmed: true,
-      ticket: "second",
     });
     expect(page.text()).toContain(i18n.global.t("check_changed"));
     expect(page.text()).toContain("0%");
@@ -233,8 +217,9 @@ it("cancels without executing and submits only the selected one-time ticket", as
       expect(page.text()).toContain(i18n.global.t("check_unknown"));
       expect(fetch).toHaveBeenCalledTimes(count + 3);
     }
-    fetch.mockResolvedValueOnce(snapshot([row]));
+    const beforeDisconnect = fetch.mock.calls.length;
     await page.setProps({ admin: false });
+    expect(fetch.mock.calls).toHaveLength(beforeDisconnect);
     await flushPromises();
     expect(page.text()).not.toContain(i18n.global.t("diskCheck"));
     expect(page.text()).not.toContain(i18n.global.t("diskLong"));

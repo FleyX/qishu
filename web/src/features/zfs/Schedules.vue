@@ -24,6 +24,7 @@ const { data, error, isFetching, refetch } = useQuery({
   queryKey: ["snapshotSchedules"],
   gcTime: 0,
   retry: false,
+  networkMode: "always",
   enabled: computed(() => props.admin),
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
@@ -161,7 +162,7 @@ async function submit(
       body.schedule.poolId = s?.poolId;
       body.password = password.value;
       body.confirmName = confirmName.value;
-    } else if (s?.ticket) body.allowWake = true;
+    }
   }
   cancel();
   const current = generation;
@@ -192,7 +193,8 @@ async function submit(
         end: out.schedule.end,
       };
     } else {
-      if (!out.schedule.ticket) throw new Error();
+      if (!out.schedule.ticket || !out.schedule.items?.length)
+        throw new Error();
       pending.value = out;
     }
   } catch (e) {
@@ -387,16 +389,7 @@ async function submit(
           >{{ t("cancel") }}</ElButton
         >
       </div>
-      <div v-else-if="!pending.schedule?.items">
-        <p role="alert">
-          {{ t("snapshotWarning", { pool: form.dataset.split("/")[0] }) }}
-        </p>
-        <ElButton @click="submit('previewSchedule')">{{
-          t("scrubAllow")
-        }}</ElButton>
-        <ElButton @click="dismiss">{{ t("cancel") }}</ElButton>
-      </div>
-      <div v-else>
+      <div v-else-if="pending.schedule?.items">
         <p>
           {{ pending.zone }} · {{ pending.draft.calendar }} ·
           {{ pending.times.join(" · ") }}

@@ -9,16 +9,12 @@ import (
 
 func TestTransferModes(t *testing.T) {
 	for mode, want := range map[string]string{"upgrade": "upgrade demo", "normal": "import -N -d /dev/example 7", "readonly": "import -N -d /dev/example -o cachefile=none -o readonly=on 7", "temporary": "import -N -d /dev/example -o cachefile=none 7", "export": "export demo", "destroy": "destroy demo"} {
-		q := Transfer{Name: "demo", ID: "7", Mode: mode, AllowWake: true}
+		q := Transfer{Name: "demo", ID: "7", Mode: mode}
 		if !q.Valid() || strings.Join(q.args([]string{"/dev/example"}), " ") != want {
 			t.Fatal(mode)
 		}
-		q.AllowWake = false
-		if q.Valid() {
-			t.Fatal("wake")
-		}
 	}
-	for _, q := range []Transfer{{Mode: "scan"}, {Mode: "scan", Confirmed: true, AllowWake: true}, {Mode: "force", Name: "demo", ID: "7", AllowWake: true}, {Mode: "normal", Name: "-f", ID: "7", AllowWake: true}} {
+	for _, q := range []Transfer{{Mode: "scan", Confirmed: true}, {Mode: "force", Name: "demo", ID: "7"}, {Mode: "normal", Name: "-f", ID: "7"}} {
 		if q.Valid() {
 			t.Fatal(q)
 		}

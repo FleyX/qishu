@@ -12,7 +12,7 @@ import (
 
 func (s *Service) DiskCheck(ctx context.Context, token string, q disks.Check) (out disks.Result, err error) {
 	e := event{"?", "diskPreview", "-"}
-	if q.Confirmed {
+	if q.Confirmed || q.Test == "" {
 		e.action = "diskCheck"
 		switch q.Test {
 		case "short":
@@ -40,7 +40,7 @@ func (s *Service) DiskCheck(ctx context.Context, token string, q disks.Check) (o
 	if !native {
 		return disks.Result{Code: "unavailable"}, nil
 	}
-	if q.Confirmed {
+	if q.Confirmed || q.Test == "" {
 		if err = s.record(ctx, schema.New(s.db), e, "pending"); err != nil {
 			return out, err
 		}
@@ -50,7 +50,7 @@ func (s *Service) DiskCheck(ctx context.Context, token string, q disks.Check) (o
 	}
 	started := s.now().UnixMilli()
 	out = helper.Disk(ctx, q, fmt.Sprintf("%x", sha256.Sum256([]byte("disk:"+token))))
-	if q.Confirmed {
+	if q.Confirmed || q.Test == "" {
 		result := "failed"
 		switch out.Code {
 		case "ok", "started":

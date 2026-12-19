@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
-import { ElButton, ElDialog, ElDrawer } from "element-plus";
+import { ElButton, ElDrawer } from "element-plus";
 import "element-plus/theme-chalk/el-dialog.css";
 import "element-plus/theme-chalk/el-drawer.css";
 import ResourceList, {
@@ -19,7 +19,7 @@ import {
 } from "./snapshotCriteria";
 import { useI18n } from "vue-i18n";
 import { request } from "../../api";
-import { message, write } from "../auth/session";
+import { message } from "../auth/session";
 import type { paths } from "../../openapi";
 import RestoreSnapshot from "./RestoreSnapshot.vue";
 const restore = ref<InstanceType<typeof RestoreSnapshot>>();
@@ -28,7 +28,6 @@ import { useCapacity } from "./capacity";
 type Route = paths["/api/zfs/snapshots"];
 type Inventory =
   Route["get"]["responses"][200]["content"]["application/json"]["data"];
-type Wake = Route["post"]["requestBody"]["content"]["application/json"];
 const props = defineProps<{ admin: boolean }>();
 const route = useRoute();
 const { t, locale } = useI18n();
@@ -52,12 +51,6 @@ watch(
     criteria.value = readCriteria(query);
   },
 );
-const pending = ref<Wake>();
-const busy = ref(false),
-  failure = ref("");
-const extra = ref<Inventory["items"]>([]);
-const wakeFailures = ref<string[]>([]);
-const consumed = ref<string[]>([]);
 function checked(v: Inventory) {
   if (
     !["mock", "native"].includes(v.mode) ||
@@ -70,9 +63,11 @@ function checked(v: Inventory) {
   return v;
 }
 const { data, error, isFetching, refetch } = useQuery({
-  queryKey: ["zfs/snapshots", () => props.admin],
+  // 会话身份变更时由 App 重建页面。事件流短暂断开只撤下管理权限，不应重新读盘。
+  queryKey: ["zfs/snapshots"],
   gcTime: 0,
   retry: false,
+  networkMode: "always",
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
   queryFn: async ({ signal }) =>
@@ -81,7 +76,7 @@ const { data, error, isFetching, refetch } = useQuery({
 type Snapshot = Inventory["items"][number];
 const detail = ref<Snapshot>();
 const rows = computed(() =>
-  [...(data.value?.items ?? []), ...extra.value].sort(
+  [...(data.value?.items ?? [])].sort(
     (a, b) => b.createdAt - a.createdAt || a.name.localeCompare(b.name),
   ),
 );
@@ -135,7 +130,6 @@ const sorts = computed(() => [
 const canReview = computed(
   () =>
     props.admin &&
-    !busy.value &&
     !isFetching.value &&
     (error.value
       ? !["unauthorized", "forbidden"].includes(message(error.value))
@@ -146,7 +140,6 @@ const writable = computed(
     props.admin &&
     data.value?.mode === "native" &&
     data.value.available &&
-    !busy.value &&
     !error.value &&
     !isFetching.value,
 );
@@ -163,60 +156,23 @@ function selectDelete(recursive = false) {
   const [first, ...additional] = selected.value;
   if (first) restore.value?.open("delete", first, additional, recursive);
 }
-const skipped = computed(
-  () =>
-    data.value?.skipped.filter((p) => !consumed.value.includes(p.pool)) ?? [],
-);
+const skipped = computed(() => data.value?.skipped ?? []);
 const failed = computed(() => data.value?.failed ?? []);
-let generation = 0;
-watch([isFetching, () => props.admin], () => {
-  generation++;
-  pending.value = undefined;
-  failure.value = "";
-  extra.value = [];
-  consumed.value = [];
-  wakeFailures.value = [];
-});
-watch(dataset, () => {
-  pending.value = undefined;
-});
 function reason(e: unknown, fallback: string) {
   const key = message(e);
   return ["offline", "unauthorized", "forbidden", "not_found"].includes(key)
     ? key
     : fallback;
 }
-async function wake() {
-  const body = pending.value;
-  if (!props.admin || busy.value || !body) return;
-  const current = generation;
-  pending.value = undefined;
-  busy.value = true;
-  consumed.value.push(body.pool);
-  try {
-    const init = await write(body);
-    if (current !== generation) return;
-    const v = checked(await request<Inventory>("zfs/snapshots", init));
-    if (!v.available || v.failed.length) throw new Error();
-    if (current === generation) extra.value.push(...v.items);
-  } catch (e) {
-    if (current === generation) {
-      wakeFailures.value.push(body.pool);
-      failure.value = reason(e, "snapshotRetry");
-    }
-  } finally {
-    busy.value = false;
-  }
-}
 </script>
 <template>
-  <section :aria-busy="isFetching || busy">
-    <ElButton :disabled="busy" :loading="isFetching" @click="refetch()">{{
+  <section :aria-busy="isFetching">
+    <ElButton :loading="isFetching" @click="refetch()">{{
       t("refresh")
     }}</ElButton>
     <strong v-if="dataset && !rows.length"> {{ dataset }}</strong>
     <p>{{ label("hint") }} {{ label("reference") }}</p>
-    <p v-if="isFetching || busy" role="status">{{ t("fetching") }}</p>
+    <p v-if="isFetching" role="status">{{ t("fetching") }}</p>
     <p v-if="error" role="alert">{{ t(reason(error, "snapshotError")) }}</p>
     <template v-else-if="data && !isFetching">
       <p v-if="data.mode === 'mock'">{{ t("mock") }}</p>
@@ -224,29 +180,15 @@ async function wake() {
       <p v-if="failed.length" role="alert">
         {{ t("snapshotFailed", { names: failed.join(", ") }) }}
       </p>
-      <p v-if="failure" role="alert">
-        {{ wakeFailures.join(", ") }} · {{ t(failure) }}
-      </p>
       <p v-for="p in skipped" :key="p.pool">
         {{ t("dsSkipped", { names: p.pool }) }}
-        <ElButton
-          v-if="admin && p.ticket"
-          :disabled="busy"
-          @click="pending = { pool: p.pool, ticket: p.ticket, allowWake: true }"
-          >{{ t("snapshotWake", { pool: p.pool }) }}</ElButton
-        >
       </p>
       <ElButton v-if="dataset && !rows.length" @click="update({})">{{
         t("snapshotAll")
       }}</ElButton>
       <p
         v-if="
-          data.available &&
-          !busy &&
-          !failure &&
-          !rows.length &&
-          !skipped.length &&
-          !failed.length
+          data.available && !rows.length && !skipped.length && !failed.length
         "
       >
         {{ t("snapshotEmpty") }}
@@ -388,21 +330,6 @@ async function wake() {
         >
       </template>
     </ElDrawer>
-    <ElDialog
-      v-if="pending"
-      :model-value="true"
-      :title="t('snapshots')"
-      width="440px"
-      @close="pending = undefined"
-    >
-      {{ t("snapshotWarning", { pool: pending.pool }) }}
-      <template #footer
-        ><ElButton @click="pending = undefined">{{ t("cancel") }}</ElButton
-        ><ElButton type="primary" @click="wake">{{
-          t("snapshotWake", { pool: pending.pool })
-        }}</ElButton></template
-      >
-    </ElDialog>
   </section>
 </template>
 <style scoped>

@@ -65,8 +65,10 @@
 
 ## Phase 4 · 存储
 
+DISK-001 至 DISK-003、MON-004、ZFS-001 至 ZFS-009、PROT-001 至 PROT-007、FILE-001 和相关任务采用[主动读取与后台采集规则](backend.md#存储主动读取与后台采集)。合成回归覆盖转速未知、机械盘、局部失败、权限及空闲轮询。真实硬件与隔离部署待验。
+
 - [ ] DISK-001 P0 [物理磁盘、稳定标识、分区和挂载关系](backend.md#disk-001-物理磁盘清单)（[已验虚拟盘重启与身份缺失保护](vm-acceptance-disks.md)，待物理盘核对）
-- [ ] DISK-002 P0 [SMART 健康、温度及单次唤醒检测](backend.md#disk-002-与-mon-004-磁盘健康)，含[检测记录状态](ui-disks.md#disk-002-软件依赖与检测记录)、按需长短测与设备报告（[与 MON-004 联验](vm-acceptance-disks.md)，待硬件唤醒、报告及自检）
+- [ ] DISK-002 P0 [SMART 健康、温度及主动检测](backend.md#disk-002-与-mon-004-磁盘健康)，含[检测记录状态](ui-disks.md#disk-002-软件依赖与检测记录)、按需长短测与设备报告（[与 MON-004 联验](vm-acceptance-disks.md)，待硬件唤醒、报告及自检）
 - [x] DISK-003 P1 [EXT4、XFS 查看及基础挂载管理](backend.md#disk-003-文件系统挂载)（[已验 Web 挂卸、拒绝及重启生效与撤销](vm-acceptance-disks.md)，[最终角色与恢复复核](vm-acceptance-final.md)）
 - [ ] ZFS-001 P0 [池容量、健康、错误及 VDEV 拓扑](backend.md#zfs-001-已导入池)（[联合验收](vm-zfs-validation.md) 已验单盘池容量与拓扑，真实错误待验）
 - [ ] ZFS-002 P0 [数据集树、属性来源与继承](backend.md#zfs-002-数据集树)（[联合验收](vm-zfs-validation.md) 已验属性来源、继承及保守跳过，物理休眠待验）

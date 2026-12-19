@@ -10,7 +10,7 @@ func TestInitializationReauth(t *testing.T) {
 	s, _ := fixture(t)
 	token := signedIn(t, s, "test")
 	id := strings.Repeat("1", 64)
-	q := disks.Initialization{Name: "sda", Target: id, Ticket: id, Confirmed: true, AllowWake: true}
+	q := disks.Initialization{Name: "sda", Target: id, Ticket: id, Confirmed: true}
 	m := InitializationRequest{Change: q, Password: "synthetic", ConfirmName: "tank"}
 	for i, want := range []error{Confirmation, Denied, nil} {
 		if i == 1 {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json/v2"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,12 +34,10 @@ type SnapshotFrame struct {
 	Owner     string `json:"owner"`
 	Confirmed bool   `json:"confirmed"`
 	Review    bool   `json:"review"`
-	Wake      string `json:"wake,omitempty"`
 }
 type SnapshotResult struct {
 	SnapshotPlan
 	Code string `json:"code"`
-	Wake string `json:"wake,omitempty"`
 }
 
 var snapshotShort = regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_.:-]*$")
@@ -54,9 +51,6 @@ func (f SnapshotFrame) Valid() bool {
 		if part == "." || part == ".." || strings.TrimSpace(part) != part {
 			return false
 		}
-	}
-	if f.Wake != "" && (!version.MatchString(f.Wake) || f.Confirmed) {
-		return false
 	}
 	if !f.Review && !f.Confirmed {
 		return f.Version == "" && f.PoolID == "" && len(f.Items) == 0
@@ -202,22 +196,21 @@ func (g *SnapshotGrants) readScope(ctx context.Context, f SnapshotFrame, schedul
 	if err != nil {
 		return SnapshotResult{Code: "unavailable"}
 	}
-	safe := safePool(p, os.ReadFile)
 	var execute func([]string) error
 	if !schedule {
 		execute = func(args []string) error { _, err := invoke(ctx, zfsTool, args...); return err }
 	}
-	return g.run(f, p.guid, safe, func() (snapshotTree, error) {
+	return g.run(f, p.guid, func() (snapshotTree, error) {
 		raw, err := invoke(ctx, zfsTool, "list", "-Hpr", "-t", "filesystem,volume,snapshot", "-o", "name,type,guid,createtxg,creation,used,org.qishu:operation", pool)
 		after, e := snapshotPool(ctx, pool)
-		if err != nil || e != nil || after.guid != p.guid || safe && f.Wake == "" && !safePool(after, os.ReadFile) {
+		if err != nil || e != nil || after.guid != p.guid {
 			return snapshotTree{}, invalid
 		}
 		return parseSnapshotTree(p, string(raw))
 	}, execute)
 }
 
-func (g *SnapshotGrants) run(f SnapshotFrame, pool string, safe bool, read func() (snapshotTree, error), execute func([]string) error) SnapshotResult {
+func (g *SnapshotGrants) run(f SnapshotFrame, pool string, read func() (snapshotTree, error), execute func([]string) error) SnapshotResult {
 	fail := func(code string) SnapshotResult { return SnapshotResult{Code: code} }
 	if !f.Valid() {
 		return fail("invalid")
@@ -225,23 +218,8 @@ func (g *SnapshotGrants) run(f SnapshotFrame, pool string, safe bool, read func(
 	if f.Confirmed {
 		plan := f.SnapshotPlan
 		plan.Version = ""
-		if !g.consume(f.Version, fingerprint([]any{f.Owner, plan, safe})) {
+		if !g.consume(f.Version, fingerprint([]any{f.Owner, plan})) {
 			return fail("expired")
-		}
-	} else {
-		wake := f.Wake
-		f.Wake = ""
-		binding := fingerprint([]any{"wake", pool, f})
-		if wake != "" {
-			if !g.consume(wake, binding) {
-				return fail("expired")
-			}
-		} else if !safe {
-			key := g.issue(binding)
-			if key == "" {
-				return fail("unavailable")
-			}
-			return SnapshotResult{Code: "wake", Wake: key}
 		}
 	}
 	if f.PoolID != "" && pool != f.PoolID {
@@ -276,7 +254,7 @@ func (g *SnapshotGrants) run(f SnapshotFrame, pool string, safe bool, read func(
 		if e != nil || len(b) > 96<<10 {
 			return fail("limit")
 		}
-		plan.Version = g.issue(fingerprint([]any{f.Owner, plan, safe}))
+		plan.Version = g.issue(fingerprint([]any{f.Owner, plan}))
 		if plan.Version == "" {
 			return fail("unavailable")
 		}

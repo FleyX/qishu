@@ -7,7 +7,7 @@ export const diskMessages = {
     temp: "历史温度",
     hot: "历史 ≥ 50 °C",
     high: "温度偏高",
-    hint: "≥ 50 °C 仅为历史温度提示。运行时挂起不能确认休眠。浏览清单和详情不会发起唤醒检测。",
+    hint: "≥ 50 °C 仅为历史温度提示。运行时挂起不能确认休眠。",
     role: "用途未知 · 仅凭挂载编号无法区分系统盘和数据盘。",
     locate: "当前清单中未找到目标设备，请刷新后核对。",
     check: "主动检测",
@@ -27,7 +27,7 @@ export const diskMessages = {
     temp: "Past temp.",
     hot: "Past ≥ 50 °C",
     high: "High reading",
-    hint: "≥ 50 °C highlights historical readings only. Runtime suspension cannot confirm standby. Browsing this list or details does not request a wake check.",
+    hint: "≥ 50 °C highlights historical readings only. Runtime suspension cannot confirm standby.",
     role: "Role unknown · Mount IDs alone cannot distinguish system and data disks.",
     locate:
       "Device missing from this inventory. Refresh and verify the device.",

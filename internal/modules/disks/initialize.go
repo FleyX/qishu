@@ -18,7 +18,6 @@ import (
 type Initialization struct {
 	Name      string `json:"name"`
 	Target    string `json:"target"`
-	AllowWake bool   `json:"allowWake"`
 	Confirmed bool   `json:"confirmed"`
 	Ticket    string `json:"ticket"`
 }
@@ -31,7 +30,7 @@ type InitReport struct {
 var initDigest = regexp.MustCompile("^[0-9a-f]{64}$")
 
 func (q Initialization) Valid() bool {
-	return physical.MatchString(q.Name) && len(q.Name) <= 64 && initDigest.MatchString(q.Target) && q.AllowWake && (q.Confirmed && initDigest.MatchString(q.Ticket) || !q.Confirmed && q.Ticket == "")
+	return physical.MatchString(q.Name) && len(q.Name) <= 64 && initDigest.MatchString(q.Target) && (q.Confirmed && initDigest.MatchString(q.Ticket) || !q.Confirmed && q.Ticket == "")
 }
 
 type signature struct {

@@ -52,13 +52,11 @@ func TestSnapshotDelete(t *testing.T) {
 				}
 				return nil
 			}
-			call := func() RestoreResult { return g.restore(f, "10", false, read, run) }
-			f.Wake = call().Wake
+			call := func() RestoreResult { return g.restore(f, "10", read, run) }
 			p := call()
-			if p.Code != "preview" || call().Code != "expired" || len(p.Items) != 2 && mode != "single" {
+			if p.Code != "preview" || len(p.Items) != 2 && mode != "single" {
 				t.Fatal(p)
 			}
-			f.Wake = ""
 			f.RestorePlan = p.RestorePlan
 			f.Confirmed = true
 			if call().Code != "invalid" {
@@ -97,7 +95,6 @@ func TestSnapshotDelete(t *testing.T) {
 			f.ConfirmName = ""
 			f.Review = true
 			before := calls
-			f.Wake = call().Wake
 			r := call()
 			if r.Code != "unknown" || before != calls || mode == "replace" && r.Items[1].State != "replaced" || mode == "lost" && r.Items[1].State != "missing" {
 				t.Fatal(r)

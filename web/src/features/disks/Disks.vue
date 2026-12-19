@@ -25,8 +25,12 @@ const props = defineProps<{ admin: boolean }>();
 const route = useRoute();
 const { t, locale } = useI18n();
 const { data, error, isFetching, refetch } = useQuery({
-  queryKey: ["disks", computed(() => props.admin)],
+  // 会话身份变更时由 App 重建页面。事件流短暂断开只撤下管理权限，不应重新读盘。
+  queryKey: ["disks"],
   retry: false,
+  networkMode: "always",
+  refetchOnReconnect: false,
+  refetchOnWindowFocus: false,
   gcTime: 0,
   queryFn: async ({ signal }) => {
     const v = await request<Inventory>("disks", { signal });

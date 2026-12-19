@@ -40,7 +40,6 @@ it("requires a disk-specific confirmation and never retries a lost write", async
     expect(JSON.parse(fetch.mock.calls[3][1].body).change).toEqual({
       name: "sdb",
       target: "digest",
-      allowWake: true,
       confirmed: true,
       ticket: "test",
     });

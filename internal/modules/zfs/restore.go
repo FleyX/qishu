@@ -47,19 +47,17 @@ type RestoreFrame struct {
 	ConfirmName string `json:"confirmName"`
 	Confirmed   bool   `json:"confirmed"`
 	Review      bool   `json:"review"`
-	Wake        string `json:"wake"`
 }
 type RestoreResult struct {
 	RestorePlan
 	Code string `json:"code"`
-	Wake string `json:"wake,omitempty"`
 }
 
 func (f RestoreFrame) Valid() bool {
 	ds, snap, _ := strings.Cut(f.Source, "@")
 	src := SnapshotFrame{Owner: f.Owner, SnapshotPlan: SnapshotPlan{SnapshotSpec: SnapshotSpec{Dataset: ds, Name: snap}}}
 	pool, _, _ := strings.Cut(ds, "/")
-	if !src.Valid() || f.Wake != "" && (f.Confirmed || !version.MatchString(f.Wake)) {
+	if !src.Valid() {
 		return false
 	}
 	if f.Action != "delete" && (f.Recursive || len(f.Additional) != 0) {
@@ -158,7 +156,6 @@ func (g *SnapshotGrants) Restore(ctx context.Context, f RestoreFrame) RestoreRes
 	if err != nil {
 		return RestoreResult{Code: "unavailable"}
 	}
-	safe := safePool(p, os.ReadFile)
 	var dir *os.File
 	var protected map[string]string
 	defer func() {
@@ -167,14 +164,14 @@ func (g *SnapshotGrants) Restore(ctx context.Context, f RestoreFrame) RestoreRes
 		}
 	}()
 
-	return g.restore(f, p.guid, safe, func() (restoreView, error) {
+	return g.restore(f, p.guid, func() (restoreView, error) {
 		if dir == nil && f.Action != "clone" {
 			dir, err = replicaGuard(f.Confirmed)
 			if err != nil {
 				return restoreView{}, invalid
 			}
 		}
-		binding, id, e := guardedPool(ctx, pool, !safe)
+		binding, id, e := guardedPool(ctx, pool)
 		if e != nil || id != p.guid {
 			return restoreView{}, invalid
 		}
@@ -192,7 +189,7 @@ func (g *SnapshotGrants) Restore(ctx context.Context, f RestoreFrame) RestoreRes
 				return restoreView{}, invalid
 			}
 		}
-		again, _, e := guardedPool(ctx, pool, !safe)
+		again, _, e := guardedPool(ctx, pool)
 		if e != nil || again != binding {
 			return restoreView{}, invalid
 		}
@@ -293,32 +290,17 @@ func parseRestore(q RestoreSpec, pool, binding, raw, written string, ids map[str
 	return v, nil
 }
 
-func (g *SnapshotGrants) restore(f RestoreFrame, pool string, safe bool, read func() (restoreView, error), run func(...string) error) RestoreResult {
+func (g *SnapshotGrants) restore(f RestoreFrame, pool string, read func() (restoreView, error), run func(...string) error) RestoreResult {
 	fail := func(code string) RestoreResult { return RestoreResult{Code: code} }
 	if !f.Valid() {
 		return fail("invalid")
 	}
 	expected := f.RestorePlan
 	expected.Version = ""
-	bind := func(plan RestorePlan) string { return fingerprint([]any{"restore", f.Owner, plan, safe}) }
+	bind := func(plan RestorePlan) string { return fingerprint([]any{"restore", f.Owner, plan}) }
 	if f.Confirmed {
 		if !g.consume(f.Version, bind(expected)) {
 			return fail("expired")
-		}
-	} else {
-		key := f.Wake
-		f.Wake = ""
-		b := fingerprint([]any{"restoreWake", pool, f})
-		if key != "" {
-			if !g.consume(key, b) {
-				return fail("expired")
-			}
-		} else if !safe {
-			ticket := g.issue(b)
-			if ticket == "" {
-				return fail("unavailable")
-			}
-			return RestoreResult{Code: "wake", Wake: ticket}
 		}
 	}
 	if f.Pool != "" && pool != f.Pool {

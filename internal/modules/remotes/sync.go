@@ -56,7 +56,7 @@ func (q Request) Target() string {
 }
 
 func (q Request) validPlan() bool {
-	if !q.AllowWake || !digest.MatchString(q.Version) || q.Provider+q.User+q.Endpoint+q.Secret+q.Region+q.DriveID+q.DriveType != "" {
+	if !digest.MatchString(q.Version) || q.Provider+q.User+q.Endpoint+q.Secret+q.Region+q.DriveID+q.DriveType != "" {
 		return false
 	}
 	if !localDir.MatchString(q.Local) || !remoteDir.MatchString(q.Path) || filepath.Clean(q.Path) != q.Path {

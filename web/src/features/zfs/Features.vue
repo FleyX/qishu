@@ -29,7 +29,7 @@ onBeforeUnmount(() => {
 async function run(mode: "features" | "upgrade", confirmed = false) {
   if (busy.value) return;
   const previous = report.value;
-  const body: Body = { mode, name: props.name, allowWake: true };
+  const body: Body = { mode, name: props.name };
   if (mode === "upgrade") {
     if (!previous?.features?.eligible || !!previous.ticket !== confirmed)
       return;

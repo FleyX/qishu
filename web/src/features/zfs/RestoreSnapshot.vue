@@ -126,7 +126,6 @@ async function run() {
             ? { additional: additional.value, recursive: recursive.value }
             : {}),
         };
-  if (prior?.wake) body.wake = prior.wake;
   busy.value = true;
   failure.value = "";
   password.value = "";
@@ -154,8 +153,7 @@ async function run() {
           r.target !== target.value ||
           !r.receipt ||
           r.items?.[0]?.name !== source.value ||
-          (action.value === "delete" && !matchesDeletion(r)))) ||
-      (r.code === "wake" && !r.wake)
+          (action.value === "delete" && !matchesDeletion(r))))
     )
       throw new Error();
     if (
@@ -194,7 +192,7 @@ function close() {
   visible.value = false;
   password.value = "";
   result.value = undefined;
-  if (code === "preview" || code === "wake")
+  if (code === "preview")
     void send({ cancel: true }).catch(() => {
       if (active) emit("refresh");
     });
@@ -294,9 +292,7 @@ function status(code: string) {
       <ElButton
         v-if="
           !busy &&
-          ((!result && action !== 'review') ||
-            result?.code === 'preview' ||
-            result?.code === 'wake')
+          ((!result && action !== 'review') || result?.code === 'preview')
         "
         type="primary"
         :disabled="
@@ -306,9 +302,7 @@ function status(code: string) {
             (confirmName !== source || !password))
         "
         @click="run"
-        >{{
-          t(result?.wake ? "sc_allow" : result ? "rs_apply" : "zvol_preview")
-        }}</ElButton
+        >{{ t(result ? "rs_apply" : "zvol_preview") }}</ElButton
       >
     </template>
   </ElDialog>

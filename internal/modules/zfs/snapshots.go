@@ -19,9 +19,7 @@ type Snapshot struct {
 	identity   string
 }
 type SnapshotPool struct {
-	Pool   string `json:"pool"`
-	Ticket string `json:"ticket,omitempty"`
-	ID     string `json:"-"`
+	Pool string `json:"pool"`
 }
 type Snapshots struct {
 	Mode      string         `json:"mode"`
@@ -63,24 +61,24 @@ func (out Snapshots) Attribute(records map[string]string, owner func(string) (st
 	}
 }
 
-type SnapshotReader func(context.Context, SnapshotPool, func() error) (Snapshots, error)
+type SnapshotReader func(context.Context) (Snapshots, error)
 
-func NewSnapshots(pools Reader) SnapshotReader { return snapshotReader(pools, nil) }
+func NewSnapshots(pools Reader) SnapshotReader { return snapshotReader(pools, nil, true) }
 
 type PointIdentity struct {
 	PoolID, GUID, TXG string
 	Created           int64
 }
 
-func ProtectionPoints(ctx context.Context, pools Reader) (map[string]PointIdentity, Snapshots, error) {
+func ProtectionPoints(ctx context.Context, pools Reader, active bool) (map[string]PointIdentity, Snapshots, error) {
 	points := map[string]PointIdentity{}
-	inv, err := snapshotReader(pools, points)(ctx, SnapshotPool{}, nil)
+	inv, err := snapshotReader(pools, points, active)(ctx)
 	return points, inv, err
 }
 
-func snapshotReader(pools Reader, points map[string]PointIdentity) SnapshotReader {
+func snapshotReader(pools Reader, points map[string]PointIdentity, active bool) SnapshotReader {
 	gate := make(chan struct{}, 1)
-	return func(ctx context.Context, target SnapshotPool, authorize func() error) (Snapshots, error) {
+	return func(ctx context.Context) (Snapshots, error) {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		select {
@@ -104,14 +102,15 @@ func snapshotReader(pools Reader, points map[string]PointIdentity) SnapshotReade
 		// 上一个池的读取可能耗时，下一池的避唤醒判断使用最近一次核对的拓扑。
 		current := inv
 		safe := func(p Pool) bool {
-			for _, latest := range current.Items {
-				if latest.Name == p.Name && latest.guid == p.guid {
-					return safePool(latest, os.ReadFile)
+			if !current.Available && ctx.Err() == nil {
+				// 上一池身份复核失败时，下一池单独核实，不能沿用过期清单。
+				if latest, e := pools(ctx); e == nil {
+					current = latest
 				}
 			}
-			return false
+			return canReadSnapshots(current, p, active, os.ReadFile)
 		}
-		return readSnapshots(inv, target, authorize, safe, func(p Pool) (string, error) {
+		return readSnapshots(inv, active, safe, func(p Pool) (string, error) {
 			fields := "name,type,guid,createtxg,creation,used"
 			if points != nil {
 				fields += ",receive_resume_token,defer_destroy"
@@ -135,13 +134,21 @@ func snapshotReader(pools Reader, points map[string]PointIdentity) SnapshotReade
 	}
 }
 
-func readSnapshots(inv Inventory, target SnapshotPool, authorize func() error, safe func(Pool) bool, list func(Pool) (string, error)) (Snapshots, error) {
-	out := Snapshots{Mode: inv.Mode, Available: inv.Available, Items: []Snapshot{}, Skipped: []SnapshotPool{}, Failed: []string{}}
-	wake := target.Pool != ""
-	if !inv.Available || inv.Mode == "mock" {
-		if wake {
-			return out, invalid
+func canReadSnapshots(current Inventory, p Pool, active bool, read func(string) ([]byte, error)) bool {
+	if !current.Available {
+		return false
+	}
+	for _, latest := range current.Items {
+		if latest.Name == p.Name && latest.guid == p.guid {
+			return active || safePool(latest, read)
 		}
+	}
+	return false
+}
+
+func readSnapshots(inv Inventory, active bool, safe func(Pool) bool, list func(Pool) (string, error)) (Snapshots, error) {
+	out := Snapshots{Mode: inv.Mode, Available: inv.Available, Items: []Snapshot{}, Skipped: []SnapshotPool{}, Failed: []string{}}
+	if !inv.Available || inv.Mode == "mock" {
 		if inv.Available {
 			out.Items = append(out.Items, Snapshot{Name: "demo/data@sample", Dataset: "demo/data", CreatedAt: 1700000000000, Origin: "unknown"})
 		}
@@ -153,22 +160,16 @@ func readSnapshots(inv Inventory, target SnapshotPool, authorize func() error, s
 		counts[p.Name]++
 	}
 	for _, p := range inv.Items {
-		if wake && p.Name != target.Pool {
-			continue
-		}
 		if counts[p.Name] != 1 || !poolName.MatchString(p.Name) || !guid(p.guid) {
 			out.Failed = append(out.Failed, p.Name)
 			continue
 		}
-		if wake {
-			if p.guid != target.ID {
-				return out, invalid
+		if !safe(p) {
+			if active {
+				out.Failed = append(out.Failed, p.Name)
+				continue
 			}
-			if err := authorize(); err != nil {
-				return out, err
-			}
-		} else if !safe(p) {
-			out.Skipped = append(out.Skipped, SnapshotPool{Pool: p.Name, ID: p.guid})
+			out.Skipped = append(out.Skipped, SnapshotPool{Pool: p.Name})
 			continue
 		}
 		raw, err := list(p)
@@ -183,7 +184,7 @@ func readSnapshots(inv Inventory, target SnapshotPool, authorize func() error, s
 		}
 		out.Failed = append(out.Failed, p.Name)
 	}
-	if success == 0 && (wake || len(out.Failed) > 0) {
+	if success == 0 && len(out.Failed) > 0 {
 		out.Available = false
 	}
 	return out, nil

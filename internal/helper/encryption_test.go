@@ -8,7 +8,7 @@ import (
 
 func TestKeyTicket(t *testing.T) {
 	for _, change := range []string{"owner", "mode", "name", "none"} {
-		f := keyChangeFrame{Owner: "session", Change: zfs.KeyChange{Mode: "load", Name: "tank/vault", AllowWake: true}}
+		f := keyChangeFrame{Owner: "session", Change: zfs.KeyChange{Mode: "load", Name: "tank/vault"}}
 		calls := 0
 		run := func(ctx context.Context, q zfs.KeyChange) zfs.KeyReport {
 			if !q.Confirmed {

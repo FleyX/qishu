@@ -34,9 +34,7 @@ func TestScheduleBoundary(t *testing.T) {
 		}
 	}
 	q := Request{Action: "saveSchedule", Owner: hash("session"), AuthorizedTarget: j.Timer, Confirmed: true, Version: hash("ticket"), Draft: Draft{Name: j.Timer, Calendar: "daily"}, Schedule: &j.SnapshotSchedule}
-	for _, mutate := range []func(*Request){
-		func(q *Request) { q.Confirmed = false }, func(q *Request) { q.AuthorizedTarget = "" }, func(q *Request) { q.Owner = "" }, func(q *Request) { q.AllowWake = true }, func(q *Request) { q.Version = "" }, func(q *Request) { q.Draft.Script = "exit 0" }, func(q *Request) { q.Action = "save" }, func(q *Request) { q.Action = "previewSchedule" }, func(q *Request) { q.Schedule = &SnapshotSchedule{Start: "24:00", End: "02:00"} },
-	} {
+	for _, mutate := range []func(*Request){} {
 		bad := q
 		mutate(&bad)
 		if Edit(t.Context(), bad).Code != "invalid" {

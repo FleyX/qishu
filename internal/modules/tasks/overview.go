@@ -254,8 +254,8 @@ func (a Archive) summarize(ctx context.Context, p ProtectionPlan, t Task) PlanSu
 	return s
 }
 
-func (a Archive) Overview(ctx context.Context, inventory Reader, pools zfs.Reader, read func(context.Context) (ProtectionEvidence, error)) (Overview, error) {
-	points, inv, e := zfs.ProtectionPoints(ctx, pools)
+func (a Archive) Overview(ctx context.Context, inventory Reader, pools zfs.Reader, interactive bool, read func(context.Context) (ProtectionEvidence, error)) (Overview, error) {
+	points, inv, e := zfs.ProtectionPoints(ctx, pools, interactive)
 	if e != nil || inv.Mode != "native" {
 		return Overview{}, ErrTarget
 	}

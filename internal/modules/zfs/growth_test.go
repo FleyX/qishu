@@ -16,7 +16,7 @@ func TestGrowthEvidence(t *testing.T) {
 					old.ID = "11"
 				}
 				r := CreationReport{Size: 200, Progress: &Scan{Started: 1}, Layout: []ExpansionGroup{old}}
-				q := PoolCreation{Name: "tank", PoolID: "2", Vdev: old.Leaves[n-1], Mode: mode, AllowWake: true, Groups: []PoolGroup{{"single", []PoolDisk{{"sda", fingerprint("new")}}}}}
+				q := PoolCreation{Name: "tank", PoolID: "2", Vdev: old.Leaves[n-1], Mode: mode, Groups: []PoolGroup{{"single", []PoolDisk{{"sda", fingerprint("new")}}}}}
 				op := "replace"
 				if mode == "widen" {
 					op = "attach"
@@ -38,10 +38,6 @@ func TestGrowthEvidence(t *testing.T) {
 				q.Ticket = fingerprint("ticket")
 				if !q.Valid() {
 					t.Fatal(q)
-				}
-				q.AllowWake = false
-				if q.Valid() {
-					t.Fatal("wake")
 				}
 				s := &Scan{Revision: "scan", Kind: "RESILVER", State: "FINISHED", Started: 2, Ended: 3, Errors: new(uint64)}
 				r.Progress = s
@@ -118,7 +114,7 @@ func TestGrowthInput(t *testing.T) {
 		}
 	}
 	for _, mode := range []string{"replace", "widen"} {
-		q := PoolCreation{Mode: mode, Name: "tank", Vdev: "12", PoolID: "10", AllowWake: true, Groups: []PoolGroup{{"single", []PoolDisk{{"sda", fingerprint("a")}, {"sdb", fingerprint("b")}}}}}
+		q := PoolCreation{Mode: mode, Name: "tank", Vdev: "12", PoolID: "10", Groups: []PoolGroup{{"single", []PoolDisk{{"sda", fingerprint("a")}, {"sdb", fingerprint("b")}}}}}
 		if q.Valid() {
 			t.Fatal("multiple disks")
 		}

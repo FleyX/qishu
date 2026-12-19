@@ -16,10 +16,6 @@ func (expiredInitialization) Deadline() (time.Time, bool) { return time.Unix(1, 
 
 func TestInitializationBoundary(t *testing.T) {
 	q := Initialization{Name: "sda", Target: strings.Repeat("a", 64)}
-	if q.Valid() {
-		t.Fatal("wake")
-	}
-	q.AllowWake = true
 	if !q.Valid() {
 		t.Fatal(q)
 	}

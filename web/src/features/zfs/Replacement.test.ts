@@ -4,7 +4,7 @@ import { it, expect, vi } from "vitest";
 import { i18n } from "../../i18n";
 import Replacement from "./Replacement.vue";
 
-it("requires a wake decision and discards stale or cancelled replacement previews", async () => {
+it("requires an explicit action and discards stale or cancelled replacement previews", async () => {
   const pool = {
     name: "tank",
     state: "DEGRADED",
@@ -33,7 +33,6 @@ it("requires a wake decision and discards stale or cancelled replacement preview
         });
       const body = JSON.parse(init.body);
       actions.push(body.change.confirmed);
-      expect(body.change.allowWake).toBe(true);
       return Response.json({
         data: {
           code: "preview",

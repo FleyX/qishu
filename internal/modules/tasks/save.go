@@ -63,7 +63,7 @@ func edit(ctx context.Context, q Request, source editSource) Result {
 	if q.IsScrub() {
 		return scrub(ctx, q)
 	}
-	if q.Pool != "" || q.AllowWake {
+	if q.Pool != "" {
 		return Result{Code: "invalid"}
 	}
 	if q.Action == "import" || q.Action == "previewImport" {

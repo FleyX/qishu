@@ -804,7 +804,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 避唤醒的保护清单和历史证据 */
+                /** @description 主动读取的保护清单和历史证据 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -983,7 +983,6 @@ export interface paths {
                         password?: string;
                         name?: string;
                         id?: string;
-                        allowWake: boolean;
                         confirmed?: boolean;
                         ticket?: string;
                     };
@@ -1079,7 +1078,6 @@ export interface paths {
                             name: string;
                             /** @enum {string} */
                             mode: "status" | "create" | "load" | "unload" | "change";
-                            allowWake: boolean;
                             ticket?: string;
                             confirmed?: boolean;
                         };
@@ -1170,7 +1168,6 @@ export interface paths {
                                     target: string;
                                 }[];
                             }[];
-                            allowWake: boolean;
                             ticket?: string;
                             confirmed?: boolean;
                         };
@@ -1265,7 +1262,6 @@ export interface paths {
                         change: {
                             name: string;
                             target: string;
-                            allowWake: boolean;
                             ticket?: string;
                             confirmed?: boolean;
                         };
@@ -1338,7 +1334,6 @@ export interface paths {
                             position?: string;
                             revision?: string;
                             target?: string;
-                            allowWake?: boolean;
                             poolId?: string;
                             member?: string;
                             ticket?: string;
@@ -1520,7 +1515,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description 管理员列出连接、预览或单次确认。secret 为只写密码、密钥或授权 JSON。 */
+        /** @description 管理员列出连接、直接测试或预览和确认变更。secret 为只写密码、密钥或授权 JSON。 */
         post: {
             parameters: {
                 query?: never;
@@ -1558,7 +1553,6 @@ export interface paths {
                         version?: string;
                         ticket?: string;
                         confirmed?: boolean;
-                        allowWake?: boolean;
                     };
                 };
             };
@@ -1811,7 +1805,6 @@ export interface paths {
                         review?: boolean;
                         cancel?: boolean;
                         receipt?: string;
-                        wake?: string;
                     };
                 };
             };
@@ -1832,7 +1825,6 @@ export interface paths {
                                 target: string;
                                 written?: string;
                                 receipt?: string;
-                                wake?: string;
                                 items?: {
                                     name: string;
                                     id: string;
@@ -1897,7 +1889,6 @@ export interface paths {
                         confirmed?: boolean;
                         review?: boolean;
                         receipt?: string;
-                        wake?: string;
                     };
                 };
             };
@@ -1914,7 +1905,6 @@ export interface paths {
                                 name: string;
                                 dataset: string;
                                 receipt?: string;
-                                wake?: string;
                                 items?: {
                                     dataset: string;
                                     kind: string;
@@ -1963,7 +1953,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description 默认跳过可能唤醒的池，仅管理员可获得单次读取票据。创建时间为 Unix 毫秒，占用为字节。 */
+                /** @description 主动读取各池，failed 标识读取或身份核对失败。创建时间为 Unix 毫秒，占用为字节。 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1976,7 +1966,6 @@ export interface paths {
                                 available: boolean;
                                 skipped: {
                                     pool: string;
-                                    ticket?: string;
                                 }[];
                                 failed: string[];
                                 items: {
@@ -2010,70 +1999,7 @@ export interface paths {
             };
         };
         put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        pool: string;
-                        ticket: string;
-                        /** @enum {boolean} */
-                        allowWake: true;
-                    };
-                };
-            };
-            responses: {
-                /** @description 默认跳过可能唤醒的池，仅管理员可获得单次读取票据。创建时间为 Unix 毫秒，占用为字节。 */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            data: {
-                                /** @enum {string} */
-                                mode: "native" | "mock";
-                                available: boolean;
-                                skipped: {
-                                    pool: string;
-                                    ticket?: string;
-                                }[];
-                                failed: string[];
-                                items: {
-                                    name: string;
-                                    dataset: string;
-                                    createdAt: number;
-                                    used: number;
-                                    schedule?: string;
-                                    scheduleId?: string;
-                                    /** @enum {string} */
-                                    origin: "qishu" | "external" | "unknown";
-                                }[];
-                            };
-                        };
-                    };
-                };
-                /** @description 请求失败 */
-                default: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            error: {
-                                /** @enum {string} */
-                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
-                            };
-                        };
-                    };
-                };
-            };
-        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2108,6 +2034,8 @@ export interface paths {
                                 mode: "native" | "mock";
                                 available: boolean;
                                 partial: boolean;
+                                /** @description 读取或解析不完整的池名 */
+                                failed: string[];
                                 skipped: string[];
                                 items: {
                                     name: string;
@@ -2514,7 +2442,7 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description 预览或单次 SMART 检测，ok 表示已读取，健康结论见磁盘清单 */
+                /** @description 直接读取 SMART，短测和长测须预览和确认，ok 表示已读取，健康结论见磁盘清单 */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -3220,8 +3148,6 @@ export interface paths {
                             window: string;
                         };
                         pool?: string;
-                        /** @description 仅同意本次巡检、策略、演练或复制请求读取指定池，可能唤醒磁盘 */
-                        allowWake?: boolean;
                         version?: string;
                         confirmName?: string;
                         password?: string;

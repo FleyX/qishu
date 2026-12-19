@@ -44,11 +44,11 @@ func TestDirectoryFrame(t *testing.T) {
 	f.Request = &tasks.Request{}
 	check(false)
 	f.Request = nil
-	f.Directory.Query = directories.Request{Action: "search", Path: "/data", Revision: strings.Repeat("x", 26), Identity: f.Directory.Owner, Proof: f.Directory.Owner, Filter: &directories.SearchFilter{}, Confirmed: true}
+	f.Directory.Query = directories.Request{Action: "search", Path: "/data", Revision: strings.Repeat("x", 26), Identity: f.Directory.Owner, Proof: f.Directory.Owner, Filter: &directories.SearchFilter{}}
 	check(true)
-	f.Directory.Query.Confirmed = false
-	check(false)
 	f.Directory.Query.Confirmed = true
+	check(false)
+	f.Directory.Query.Confirmed = false
 	f.Deadline = now
 	check(false)
 	f.Deadline = now.Add(29 * time.Minute)

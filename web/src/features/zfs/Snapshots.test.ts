@@ -9,10 +9,9 @@ vi.mock("vue-router", () => ({
   useRoute: () => ({ query: {} }),
   useRouter: () => ({ replace: vi.fn() }),
 }));
-it("distinguishes incomplete reads and consumes wake permission only on confirmation", async () => {
+it("shows active results alongside failures without an extra request", async () => {
   const client = new QueryClient();
   const locale = i18n.global.locale.value;
-  const skipped = [{ pool: "cold", ticket: "one" }];
   const item = {
     name: "cold/data@sample",
     dataset: "cold/data",
@@ -33,7 +32,7 @@ it("distinguishes incomplete reads and consumes wake permission only on confirma
     });
   const fetch = vi
     .fn()
-    .mockResolvedValueOnce(response({ skipped, failed: ["bad"] }));
+    .mockResolvedValueOnce(response({ items: [item], failed: ["bad"] }));
   vi.stubGlobal("fetch", fetch);
   const page = mount(Snapshots, {
     props: { admin: false },
@@ -49,29 +48,7 @@ it("distinguishes incomplete reads and consumes wake permission only on confirma
     await flushPromises();
     expect(page.text()).toContain("bad");
     expect(page.text()).toContain("cold");
-    expect(page.findAll("button")).toHaveLength(1);
-    expect(page.text()).not.toContain(i18n.global.t("snapshotEmpty"));
-    fetch.mockResolvedValueOnce(response({ skipped }));
-    await page.setProps({ admin: true });
-    await flushPromises();
-    const open = async () => {
-      await page.findAll("button")[1]!.trigger("click");
-      await flushPromises();
-    };
-    await open();
-    await page.get(".el-dialog__footer button").trigger("click");
-    expect(fetch).toHaveBeenCalledTimes(2);
-    await open();
-    fetch
-      .mockResolvedValueOnce(Response.json({ data: { csrf: "token" } }))
-      .mockResolvedValueOnce(response({ items: [item] }));
-    await page.get(".el-dialog__footer .el-button--primary").trigger("click");
-    await flushPromises();
-    expect(JSON.parse(fetch.mock.calls[3]![1].body)).toEqual({
-      pool: "cold",
-      ticket: "one",
-      allowWake: true,
-    });
+    expect(fetch).toHaveBeenCalledTimes(1);
     await page.get(".detail").trigger("click");
     expect(page.find(".el-drawer").exists()).toBe(true);
     expect(page.text()).toContain("归属未知");
@@ -81,7 +58,7 @@ it("distinguishes incomplete reads and consumes wake permission only on confirma
     expect(page.text()).toContain("Unknown origin");
     await refresh(response({}));
     expect(page.text()).toContain("No snapshots");
-    expect(fetch.mock.calls[4]![1].body).toBeUndefined();
+    expect(fetch.mock.calls[1]![1].body).toBeUndefined();
     await refresh(response({ available: false }));
     expect(page.text()).toContain("Snapshots unavailable");
     await refresh(
@@ -104,7 +81,6 @@ it("allows only read-only recovery for admins after a failed inventory fetch", a
     Response.json({ error: { code: "unavailable" } }, { status: 503 });
   const fetch = vi
     .fn()
-    .mockResolvedValueOnce(failed())
     .mockResolvedValueOnce(failed())
     .mockResolvedValueOnce(Response.json({ data: { csrf: "token" } }))
     .mockResolvedValueOnce(
@@ -133,7 +109,7 @@ it("allows only read-only recovery for admins after a failed inventory fetch", a
       .find((b) => b.text() === i18n.global.t("sc_review"));
     await review!.trigger("click");
     await flushPromises();
-    expect(JSON.parse(fetch.mock.calls[3]![1].body)).toEqual({
+    expect(JSON.parse(fetch.mock.calls[2]![1].body)).toEqual({
       review: true,
       receipt: "sealed",
     });

@@ -48,7 +48,7 @@ func stablePath(d Disk) string {
 	return path
 }
 
-// 必须在用户允许唤醒后调用。只读独占打开，签名扫描固定在复核过的设备实例。
+// 仅在管理员主动核对时调用。只读独占打开，签名扫描固定在复核过的设备实例。
 func Blank(ctx context.Context, d Disk, path string) bool {
 	if path == "" || ReplacementPath(d) != path || ctx.Err() != nil || !unclaimed(d.Name) {
 		return false

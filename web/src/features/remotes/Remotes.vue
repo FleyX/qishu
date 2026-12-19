@@ -48,6 +48,8 @@ const { data, error, isFetching, refetch } = useQuery({
   queryKey: ["remotes", () => props.admin],
   enabled: computed(() => props.admin),
   retry: false,
+  networkMode: "always",
+  refetchOnReconnect: false,
   gcTime: 0,
   refetchOnWindowFocus: false,
   queryFn: async ({ signal }) => {
@@ -89,6 +91,7 @@ function open(
   item?: Item,
   provider: Query["provider"] = "s3",
 ) {
+  if (busy.value) return;
   unit.value = "";
   const name = draft.value?.name;
   close();
@@ -103,6 +106,7 @@ function open(
           : {}),
       }
     : { action, provider, name };
+  if (action === "test") void submit();
   if (action === "transfer")
     Object.assign(draft.value, { mode: "copy", direction: "upload" });
   if (draft.value.provider === "onedrive") draft.value.driveType = "personal";
@@ -113,12 +117,10 @@ async function submit() {
   const ticket = preview.value?.ticket;
   const q: Query = {
     ...current,
-    ...(current.action === "transfer" ? { allowWake: true } : {}),
     ...(ticket
       ? {
           ticket,
           confirmed: true,
-          allowWake: current.action === "test" || current.action === "transfer",
         }
       : {}),
   };
@@ -129,7 +131,7 @@ async function submit() {
     if (current !== draft.value || !props.admin) return;
     const r = await request<Result>("remotes", init);
     if (current !== draft.value) return;
-    if (!ticket) {
+    if (!ticket && current.action !== "test") {
       if (
         r.code !== "preview" ||
         (current.action === "transfer" && !r.changes) ||
@@ -153,11 +155,14 @@ async function submit() {
               ? "remoteRemoved"
               : "remoteSaved";
       close();
-      void refetch();
+      if (current.action !== "test") void refetch();
     }
   } catch (e) {
     if (current !== draft.value) return;
-    if (ticket) {
+    if (current.action === "test") {
+      close();
+      notice.value = failure(e);
+    } else if (ticket) {
       close();
       notice.value =
         e instanceof ApiError &&
@@ -189,7 +194,10 @@ async function submit() {
 </script>
 <template>
   <p v-if="!admin" role="alert">{{ t("adminOnly") }}</p>
-  <section v-else>
+  <section v-else :aria-busy="busy">
+    <p v-if="busy && draft?.action === 'test'" role="status">
+      {{ t("fetching") }}
+    </p>
     <ElButton
       :disabled="isFetching"
       @click="
@@ -269,7 +277,7 @@ async function submit() {
       </table></ResourceList
     >
     <ElDialog
-      v-if="draft"
+      v-if="draft && draft.action !== 'test'"
       :model-value="true"
       :title="t('remote_' + draft.action)"
       width="680px"
@@ -345,7 +353,6 @@ async function submit() {
             >{{ t("cloud_" + field, { name: draft.name })
             }}<ElInput v-model="draft[field]" :disabled="busy"
           /></label>
-          <p>{{ t("cloudWake") }}</p>
         </template>
       </template>
       <template v-else-if="preview">
@@ -361,11 +368,9 @@ async function submit() {
             t(
               blocked
                 ? "remoteBlocked"
-                : draft.action === "test"
-                  ? "remoteWake"
-                  : draft.action === "unlink"
-                    ? "remoteUnlinkHint"
-                    : "remoteSaveHint",
+                : draft.action === "unlink"
+                  ? "remoteUnlinkHint"
+                  : "remoteSaveHint",
             )
           }}
         </p>

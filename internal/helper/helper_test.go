@@ -226,7 +226,7 @@ func TestVolumeFrame(t *testing.T) {
 	// 六类操作的全部 64 种组合都由同一互斥判断处理。
 	deletion := `"delete":{"name":"tank/docs","owner":"` + strings.Repeat("c", 64) + `"}`
 	id := strings.Repeat("a", 64)
-	replacement := `"replacement":{"owner":"` + id + `","change":{"pool":"tank","position":"data.0.0","allowWake":true,"target":"` + id + `","revision":"` + id + `"}}`
+	replacement := `"replacement":{"owner":"` + id + `","change":{"pool":"tank","position":"data.0.0","target":"` + id + `","revision":"` + id + `"}}`
 	actions := []string{replacement, fields, dataset, deletion, `"mount":{"action":"list"}`, `"request":{}`}
 	for mask := 0; mask < 1<<len(actions); mask++ {
 		var chosen []string
@@ -302,12 +302,12 @@ func TestScheduleFrame(t *testing.T) {
 
 func TestReplicationFrame(t *testing.T) {
 	now := time.Now().UTC()
-	frame := `{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `","request":{"action":"previewReplication","owner":"` + strings.Repeat("a", 64) + `","allowWake":true,"replication":{"source":"tank","target":"backup/copy"}}}`
+	frame := `{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `","request":{"action":"previewReplication","owner":"` + strings.Repeat("a", 64) + `","replication":{"source":"tank","target":"backup/copy"}}}`
 	if _, ok := decodeEditor([]byte(frame), now); !ok {
 		t.Fatal("valid preview")
 	}
 	for _, bad := range []string{
-		strings.Replace(frame, "true", "false", 1),
+		strings.Replace(frame, `"owner":`, `"allowWake":true,"owner":`, 1),
 		strings.Replace(frame, "backup/copy", "tank/copy", 1),
 		strings.Replace(frame, "previewReplication", "runReplication", 1),
 		strings.Replace(frame, `"replication":`, `"schedule":{},"replication":`, 1),
@@ -341,11 +341,11 @@ func TestRestoreFrame(t *testing.T) {
 
 func TestDrillFrame(t *testing.T) {
 	now := time.Now().UTC()
-	frame := `{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `","request":{"action":"previewDrill","owner":"` + strings.Repeat("a", 64) + `","allowWake":true,"replication":{"direction":"drill","source":"vault","target":"vault@s"}}}`
+	frame := `{"deadline":"` + now.Add(time.Second).Format(time.RFC3339Nano) + `","request":{"action":"previewDrill","owner":"` + strings.Repeat("a", 64) + `","replication":{"direction":"drill","source":"vault","target":"vault@s"}}}`
 	if _, ok := decodeEditor([]byte(frame), now); !ok {
 		t.Fatal("preview")
 	}
-	for _, bad := range []string{strings.Replace(frame, "true", "false", 1), strings.Replace(frame, "vault@s", "other@s", 1), strings.Replace(frame, "previewDrill", "runDrill", 1), strings.Replace(frame, "previewDrill", "previewReplication", 1)} {
+	for _, bad := range []string{strings.Replace(frame, `"owner":`, `"allowWake":true,"owner":`, 1), strings.Replace(frame, "vault@s", "other@s", 1), strings.Replace(frame, "previewDrill", "runDrill", 1), strings.Replace(frame, "previewDrill", "previewReplication", 1)} {
 		if _, ok := decodeEditor([]byte(bad), now); ok {
 			t.Fatal("unsafe drill")
 		}

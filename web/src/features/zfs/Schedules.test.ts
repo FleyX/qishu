@@ -5,7 +5,7 @@ import { it, expect, vi } from "vitest";
 import { i18n } from "../../i18n";
 import Schedules from "./Schedules.vue";
 
-it("requires fresh wake and root consent and keeps scope bound to the preview", async () => {
+it("requires root consent and keeps scope bound to the preview", async () => {
   const calls: Record<string, unknown>[] = [];
   const name = "qishu-snap_demo.timer";
   let listed = false;
@@ -52,9 +52,7 @@ it("requires fresh wake and root consent and keeps scope bound to the preview", 
       return Response.json({
         data: {
           draft: b.draft,
-          schedule: b.allowWake
-            ? { ...scope, ticket: "bound" }
-            : { ...b.schedule, ticket: "wake" },
+          schedule: { ...scope, ticket: "bound" },
           times: ["03:00"],
         },
       });
@@ -89,8 +87,6 @@ it("requires fresh wake and root consent and keeps scope bound to the preview", 
     await click("cancel");
     await click("previewSchedule");
     expect(calls[1].allowWake).toBeUndefined();
-    await click("scrubAllow");
-    expect(calls[2]).toMatchObject({ allowWake: true, version: "wake" });
     expect(w.text()).toContain("tank/child");
     expect(w.text()).toContain("03:00");
     expect(w.text()).toContain("tank@older");
@@ -99,7 +95,7 @@ it("requires fresh wake and root consent and keeps scope bound to the preview", 
     await w.get('input[autocomplete="off"]:not(fieldset input)').setValue(name);
     await w.get('input[type="password"]').setValue("synthetic");
     await click("saveSchedule");
-    expect(calls[3]).toMatchObject({
+    expect(calls[2]).toMatchObject({
       version: "bound",
       confirmed: true,
       confirmName: name,
@@ -109,10 +105,10 @@ it("requires fresh wake and root consent and keeps scope bound to the preview", 
         items: [{ dataset: "tank/child", id: "2" }],
       },
     });
-    expect(calls[3].allowWake).toBeUndefined();
+    expect(calls[2].allowWake).toBeUndefined();
     await click(name);
     await click("previewSchedule");
-    expect(calls[5]).toMatchObject({
+    expect(calls[4]).toMatchObject({
       draft: { name, revision: "current", calendar: "daily" },
     });
     await w.setProps({ admin: false });
@@ -140,7 +136,8 @@ it("keeps read errors distinct from empty, retries and discards a preview on Esc
       Response.json({
         data: {
           draft: { name: "qishu-snap_demo.timer" },
-          schedule: { ticket: "one" },
+          times: ["03:00"],
+          schedule: { ticket: "one", items: [{ dataset: "tank", id: "2" }] },
         },
       }),
     )
@@ -176,7 +173,7 @@ it("keeps read errors distinct from empty, retries and discards a preview on Esc
       .find((b) => b.text() === "Preview snapshot schedule")!
       .trigger("click");
     await flushPromises();
-    expect(w.get('[role="alert"]').text()).toContain("tank");
+    expect(w.text()).toContain("tank · 2");
     await w.findAll("button").at(-1)!.trigger("keydown", { key: "Escape" });
     await flushPromises();
     expect(w.find('[role="alert"]').exists()).toBe(false);

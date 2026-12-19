@@ -85,7 +85,6 @@ async function act(action: "open" | "preview" | "confirm" | "status") {
             position: position.value,
             revision: props.pool.scan?.revision,
             target: target.value,
-            allowWake: true,
             confirmed,
             ...(confirmed
               ? {

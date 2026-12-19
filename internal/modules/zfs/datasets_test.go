@@ -122,3 +122,46 @@ func TestDatasetPoolRequiresCompleteBranches(t *testing.T) {
 		}
 	}
 }
+
+func TestActiveStorageReads(t *testing.T) {
+	pools := []Pool{}
+	for i, name := range []string{"hdd", "broken", "unknown"} {
+		pools = append(pools, Pool{Name: name, guid: []string{"1", "2", "3"}[i], Nodes: []Node{{Position: "data.0", Kind: "root"}, {Position: "data.0.0", Kind: "disk", Disk: name}}})
+	}
+	var data Datasets
+	data.readPools(t.Context(), pools, false, func(p Pool) ([]byte, error) {
+		if p.Name == "broken" {
+			return nil, invalid
+		}
+		return []byte(strings.ReplaceAll(`{"datasets":{"tank":{"name":"tank","type":"FILESYSTEM","properties":{}}}}`, "tank", p.Name)), nil
+	})
+	if !data.Partial || len(data.Skipped) != 0 || len(data.Items) != 2 || data.Items[0].Name != "hdd" || data.Items[1].Name != "unknown" {
+		t.Fatal(data)
+	}
+	inv := Inventory{Mode: "native", Available: true, Items: pools}
+	for _, active := range []bool{true, false} {
+		calls := 0
+		replaced := pools[0]
+		replaced.guid = "42"
+		if canReadSnapshots(inv, replaced, active, nil) {
+			t.Fatal("replaced pool")
+		}
+		result, err := readSnapshots(inv, active, func(p Pool) bool {
+			return canReadSnapshots(inv, p, active, func(path string) ([]byte, error) {
+				if strings.Contains(path, "hdd") {
+					return []byte("1\n"), nil
+				}
+				return nil, invalid
+			})
+		}, func(p Pool) (string, error) {
+			calls++
+			if p.Name == "broken" {
+				return "", invalid
+			}
+			return strings.ReplaceAll(snapshotRows, "tank", p.Name), nil
+		})
+		if err != nil || active && (calls != 3 || len(result.Items) != 4 || len(result.Failed) != 1 || result.Failed[0] != "broken") || !active && (calls != 0 || len(result.Skipped) != 3) {
+			t.Fatal(active, calls, result, err)
+		}
+	}
+}

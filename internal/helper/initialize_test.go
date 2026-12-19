@@ -11,7 +11,7 @@ import (
 
 func TestInitializationTicket(t *testing.T) {
 	ctx := t.Context()
-	q := disks.Initialization{Name: "sda", Target: strings.Repeat("a", 64), AllowWake: true}
+	q := disks.Initialization{Name: "sda", Target: strings.Repeat("a", 64)}
 	f := initializationFrame{strings.Repeat("c", 64), q}
 	writes := 0
 	run := func(ctx context.Context, q disks.Initialization) disks.InitReport {
@@ -51,7 +51,7 @@ func TestInitializationTicket(t *testing.T) {
 
 func TestInitializationExpiresDuringReview(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := initializationFrame{Owner: strings.Repeat("c", 64), Change: disks.Initialization{Name: "sda", Target: strings.Repeat("a", 64), AllowWake: true}}
+		f := initializationFrame{Owner: strings.Repeat("c", 64), Change: disks.Initialization{Name: "sda", Target: strings.Repeat("a", 64)}}
 		ctx := context.Background()
 		f.Change.Ticket = f.apply(ctx, func(context.Context, disks.Initialization) disks.InitReport {
 			return disks.InitReport{Code: "preview", Ticket: "version"}

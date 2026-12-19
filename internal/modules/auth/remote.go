@@ -61,7 +61,7 @@ func (s *Service) Remote(ctx context.Context, token, source, password, confirm s
 	if !native {
 		return remotes.Result{Code: "unavailable"}, nil
 	}
-	if q.Confirmed {
+	if q.Confirmed || q.Action == "test" {
 		if err = s.record(ctx, db, e, "pending"); err != nil {
 			return out, err
 		}
@@ -70,7 +70,7 @@ func (s *Service) Remote(ctx context.Context, token, source, password, confirm s
 		return out, err
 	}
 	out = helper.Remote(ctx, q, fmt.Sprintf("%x", sha256.Sum256([]byte("remote:"+token))))
-	if q.Confirmed {
+	if q.Confirmed || q.Action == "test" {
 		result := "failed"
 		if out.Code == "ok" {
 			result = "success"

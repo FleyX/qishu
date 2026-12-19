@@ -17,14 +17,12 @@ type SnapshotChange struct {
 	Receipt   string `json:"receipt"`
 	Confirmed bool   `json:"confirmed"`
 	Review    bool   `json:"review"`
-	Wake      string `json:"wake"`
 }
 type SnapshotReport struct {
 	Name    string               `json:"name"`
 	Dataset string               `json:"dataset"`
 	Code    string               `json:"code"`
 	Receipt string               `json:"receipt,omitempty"`
-	Wake    string               `json:"wake,omitempty"`
 	Items   []zfs.SnapshotTarget `json:"items,omitempty"`
 }
 type snapshotAction struct {
@@ -56,7 +54,7 @@ func (s *Service) snapshotAction(token, key string, issue bool) bool {
 }
 
 func (m SnapshotChange) frame(box cipher.AEAD, token string) (zfs.SnapshotFrame, error) {
-	f := zfs.SnapshotFrame{Owner: digest("snapshot:" + token), Confirmed: m.Confirmed, Review: m.Review, Wake: m.Wake}
+	f := zfs.SnapshotFrame{Owner: digest("snapshot:" + token), Confirmed: m.Confirmed, Review: m.Review}
 	if m.Receipt != "" {
 		if m.SnapshotSpec != (zfs.SnapshotSpec{}) || m.Review == m.Confirmed {
 			return f, Invalid
@@ -96,7 +94,7 @@ func (s *Service) CreateSnapshot(ctx context.Context, token string, m SnapshotCh
 		return out, err
 	}
 	e.target = f.Dataset + "@" + f.Name
-	key := m.Wake
+	key := ""
 	if f.Confirmed {
 		e.action = "createSnapshot"
 		key = m.Receipt
@@ -129,7 +127,7 @@ func (s *Service) CreateSnapshot(ctx context.Context, token string, m SnapshotCh
 		}
 		r = helper.CreateSnapshot(call, f)
 	}
-	out = SnapshotReport{Name: f.Name, Dataset: f.Dataset, Code: r.Code, Items: r.Items, Wake: r.Wake}
+	out = SnapshotReport{Name: f.Name, Dataset: f.Dataset, Code: r.Code, Items: r.Items}
 	if r.Code == "preview" {
 		b, e := json.Marshal(r.SnapshotPlan)
 		if e != nil {
@@ -137,10 +135,8 @@ func (s *Service) CreateSnapshot(ctx context.Context, token string, m SnapshotCh
 		}
 		out.Receipt = base64.RawURLEncoding.EncodeToString(box.Seal(nil, nil, b, []byte("snapshot-v1")))
 		s.snapshotAction(token, out.Receipt, true)
-	} else if r.Code == "wake" {
-		s.snapshotAction(token, r.Wake, true)
 	}
-	if (f.Review || f.Confirmed) && len(out.Items) == 0 && r.Code != "wake" {
+	if (f.Review || f.Confirmed) && len(out.Items) == 0 {
 		out.Items = f.Items
 		for i := range out.Items {
 			out.Items[i].State = "unknown"
@@ -154,8 +150,6 @@ func (s *Service) CreateSnapshot(ctx context.Context, token string, m SnapshotCh
 	}
 	result := "failed"
 	switch out.Code {
-	case "wake":
-		result = "snapshotWakeRequired"
 	case "ok", "preview", "reviewed":
 		result = "success"
 	case "unknown":

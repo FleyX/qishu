@@ -12,7 +12,7 @@ func TestPoolCreationReauth(t *testing.T) {
 	s, _ := fixture(t)
 	token := signedIn(t, s, "test")
 	id := strings.Repeat("1", 64)
-	q := zfs.PoolCreation{Name: "tank", Groups: []zfs.PoolGroup{{Kind: "single", Members: []zfs.PoolDisk{{Name: "sda", Target: id}}}}, Ticket: id, Confirmed: true, AllowWake: true}
+	q := zfs.PoolCreation{Name: "tank", Groups: []zfs.PoolGroup{{Kind: "single", Members: []zfs.PoolDisk{{Name: "sda", Target: id}}}}, Ticket: id, Confirmed: true}
 	m := PoolCreationRequest{Change: q, Password: "synthetic", ConfirmName: "sda"}
 	for i, want := range []error{Confirmation, Denied, nil} {
 		if i == 1 {
@@ -85,7 +85,7 @@ func TestExpansionConfirmation(t *testing.T) {
 	ctx := t.Context()
 	id := strings.Repeat("1", 64)
 	check := id + ".0.100." + id
-	q := zfs.PoolCreation{Mode: "convert", Name: "tank", PoolID: "12", Vdev: "20", Check: check, AllowWake: true, Confirmed: true, Ticket: id, Groups: []zfs.PoolGroup{{Kind: "single", Members: []zfs.PoolDisk{{Name: "sda", Target: id}}}}}
+	q := zfs.PoolCreation{Mode: "convert", Name: "tank", PoolID: "12", Vdev: "20", Check: check, Confirmed: true, Ticket: id, Groups: []zfs.PoolGroup{{Kind: "single", Members: []zfs.PoolDisk{{Name: "sda", Target: id}}}}}
 	for _, tc := range []struct {
 		name, password string
 		want           error

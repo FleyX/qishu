@@ -77,7 +77,6 @@ async function act(confirmed: boolean) {
     name: name.value,
     groups: draft.value,
     compatibility: compatibility.value,
-    allowWake: true,
   };
   const body: Body = {
     change: { ...change, confirmed, ticket: report.value?.ticket },

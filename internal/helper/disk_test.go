@@ -13,7 +13,7 @@ import (
 
 func TestDiskFrame(t *testing.T) {
 	now := time.Now()
-	f := diskFrame{Check: disks.Check{Name: "sda", Fingerprint: strings.Repeat("a", 64), Confirmed: true, Ticket: "forged"}, Owner: strings.Repeat("b", 64), Deadline: now.Add(taskTimeout)}
+	f := diskFrame{Check: disks.Check{Name: "sda", Test: "short", Fingerprint: strings.Repeat("a", 64), Confirmed: true, Ticket: "forged"}, Owner: strings.Repeat("b", 64), Deadline: now.Add(taskTimeout)}
 	encode := func() string {
 		b, err := json.Marshal(f)
 		if err != nil {

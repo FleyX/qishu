@@ -8,7 +8,7 @@ import (
 
 func TestReplicationBoundary(t *testing.T) {
 	p := Replication{Source: "tank/data", Target: "backup/copy", Window: "22:00-06:00"}
-	q := Request{Owner: hash("owner"), Replication: &p, Action: "scheduleReplication", Confirmed: true, AllowWake: true, AuthorizedTarget: p.Target, Draft: Draft{Calendar: "daily", Revision: "ticket"}}
+	q := Request{Owner: hash("owner"), Replication: &p, Action: "scheduleReplication", Confirmed: true, AuthorizedTarget: p.Target, Draft: Draft{Calendar: "daily", Revision: "ticket"}}
 	if !q.ValidReplica() {
 		t.Fatal("schedule rejected")
 	}
@@ -21,7 +21,6 @@ func TestReplicationBoundary(t *testing.T) {
 	}
 	for _, edit := range []func(*Request){
 		func(r *Request) { r.Draft.Script = "true" },
-		func(r *Request) { r.AllowWake = false },
 		func(r *Request) { r.Confirmed = false },
 		func(r *Request) { r.AuthorizedTarget = "backup/other" },
 		func(r *Request) { r.Owner = "" },

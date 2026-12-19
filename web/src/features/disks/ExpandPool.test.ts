@@ -88,7 +88,6 @@ it.each(["add", "convert", "extend", "replace", "widen"])(
       expect(calls[1].change).toMatchObject({
         mode,
         poolID: "12",
-        allowWake: true,
       });
       if (mode === "replace" || mode === "widen") {
         expect(calls[1].change).toMatchObject({
@@ -127,7 +126,6 @@ it.each(["add", "convert", "extend", "replace", "widen"])(
           groups: [],
           mode: "check",
           poolID: "12",
-          allowWake: true,
           check: "proof",
         },
         password: "",

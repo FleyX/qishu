@@ -8,7 +8,14 @@ import Datasets from "./Datasets.vue";
 it("shows datasets and distinguishes unavailable, empty and failed reads", async () => {
   const snapshot = (available: boolean, items: unknown[] = []) =>
     Response.json({
-      data: { mode: "native", available, items, partial: false, skipped: [] },
+      data: {
+        mode: "native",
+        available,
+        items,
+        partial: false,
+        skipped: [],
+        failed: [],
+      },
     });
   const fetch = vi.fn().mockResolvedValueOnce(
     snapshot(true, [
@@ -62,16 +69,33 @@ it("shows datasets and distinguishes unavailable, empty and failed reads", async
     expect(page.text()).toContain("1 KiB");
     expect(page.text()).toContain("/private");
     expect(page.text()).toContain("继承自 tank");
-    fetch.mockResolvedValueOnce(
-      snapshot(true, [{ name: "tank/data", kind: "volume", properties: [] }]),
-    );
     await page.setProps({ admin: false });
     await flushPromises();
     expect(page.text()).not.toContain("/private");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await page.get("input[type=search]").setValue("");
+    await page.get("select").setValue("");
+    await refresh(
+      snapshot(true, [{ name: "tank/data", kind: "volume", properties: [] }]),
+    );
     document.documentElement.classList.add("dark");
     i18n.global.locale.value = "en";
     await flushPromises();
     expect(page.text()).toContain("ZVOL");
+    await refresh(
+      Response.json({
+        data: {
+          mode: "native",
+          available: true,
+          items: [{ name: "tank/data", kind: "volume", properties: [] }],
+          partial: true,
+          failed: ["cold"],
+          skipped: [],
+        },
+      }),
+    );
+    expect(page.text()).toContain("tank/data");
+    expect(page.get('[role="alert"]').text()).toContain("cold");
     await refresh(
       Response.json({ error: { code: "forbidden" } }, { status: 403 }),
     );

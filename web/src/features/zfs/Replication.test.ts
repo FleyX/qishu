@@ -5,7 +5,7 @@ import { it, expect, vi } from "vitest";
 import { i18n } from "../../i18n";
 import Replication from "./Replication.vue";
 
-it("requires explicit wake, clears confirmation on cancel and denies readers", async () => {
+it("requires an explicit action, clears confirmation on cancel and denies readers", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const locale = i18n.global.locale.value;
@@ -44,7 +44,6 @@ it("requires explicit wake, clears confirmation on cancel and denies readers", a
     expect(body()).toMatchObject({
       action: "previewReplication",
       confirmed: false,
-      allowWake: true,
     });
     expect(page.text()).toContain("123");
     await click(0);

@@ -21,7 +21,6 @@ type TaskChange struct {
 	Credential  *tasks.Credential       `json:"credential"`
 	Schedule    *tasks.SnapshotSchedule `json:"schedule"`
 	Replication *tasks.Replication      `json:"replication"`
-	AllowWake   bool                    `json:"allowWake"`
 	Pool        string                  `json:"pool"`
 	Action      string                  `json:"action"`
 	Draft       tasks.Draft             `json:"draft"`
@@ -32,7 +31,7 @@ type TaskChange struct {
 }
 
 func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskChange) (out tasks.Result, err error) {
-	q := tasks.Request{Credential: m.Credential, Schedule: m.Schedule, Replication: m.Replication, AllowWake: m.AllowWake, Pool: m.Pool, Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
+	q := tasks.Request{Credential: m.Credential, Schedule: m.Schedule, Replication: m.Replication, Pool: m.Pool, Action: m.Action, Draft: m.Draft, Version: m.Version, Confirmed: m.Confirmed}
 	e := event{"?", "taskEditor", "-"}
 	change := q.Action == "saveSchedule" || q.ReplicaChange() || q.ScrubChange() || q.Action == "save" || q.Action == "import" || q.ControlChange()
 	if q.IsReplica() {
@@ -69,7 +68,7 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 	} else if q.Action == "cancelDrill" {
 		e.action = q.Action
 	} else if q.IsReplica() {
-		if q.Schedule != nil || q.Replication == nil || !q.Replication.Valid() || !q.AllowWake {
+		if q.Schedule != nil || q.Replication == nil || !q.Replication.Valid() {
 			return out, Invalid
 		}
 		e.target = q.Replication.Target
@@ -95,12 +94,9 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 	}
 	if q.IsSchedule() {
 		q.Owner = digest("schedule:" + token)
-		if !s.snapshotAction("schedule:"+token, q.Version, false) || (q.Action == "saveSchedule" || q.AllowWake) && q.Version == "" {
+		if !s.snapshotAction("schedule:"+token, q.Version, false) || q.Action == "saveSchedule" && q.Version == "" {
 			return out, Confirmation
 		}
-	}
-	if q.IsScrub() && !q.AllowWake {
-		return out, Confirmation
 	}
 	if change {
 		if e.target == "-" || !q.Confirmed {

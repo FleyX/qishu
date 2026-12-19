@@ -17,7 +17,7 @@ export const messages = {
       "SMB 使用本地账户和组，NFS 按客户端 UID/GID 判断身份，root_squash 将 root 映射为匿名身份。编号不一致、创建掩码或底层权限可能阻止另一方读写，同号身份也可能获得意外访问。移除一种协议会保留另一协议、目录权限和文件。请另行核对外部配置。",
     shadow: "SMB 共享历史版本",
     shadowNote:
-      "仅支持 ZFS 数据集根。预览会读取快照，可能唤醒磁盘。授权用户可按快照当时的文件权限访问旧内容。请从客户端复制到新文件，并核对副本和原文件。",
+      "仅支持 ZFS 数据集根。预览会读取快照。授权用户可按快照当时的文件权限访问旧内容。请从客户端复制到新文件，并核对副本和原文件。",
     shadowFormat:
       "名称格式（detect 自动识别，utc 或 auto- 加 16 位小写十六进制代次）",
     shadow_ready:
@@ -118,7 +118,7 @@ export const messages = {
       "SMB uses local users and groups. NFS uses client UID/GID values and root_squash maps root to an anonymous identity. Mismatched IDs, creation masks or filesystem permissions may block access. Matching IDs can grant unintended access. Removing one protocol keeps the other, directory permissions and files. Check external rules separately.",
     shadow: "SMB previous versions",
     shadowNote:
-      "ZFS dataset roots only. Preview reads snapshots and may wake disks. Authorized users may access older data under historical file permissions. Copy to a new file from the client and verify both files.",
+      "ZFS dataset roots only. Preview reads snapshots. Authorized users may access older data under historical file permissions. Copy to a new file from the client and verify both files.",
     shadowFormat:
       "Naming format (detect, utc or auto- and 16 lowercase hexadecimal generation digits)",
     shadow_ready:

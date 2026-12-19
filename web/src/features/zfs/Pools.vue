@@ -24,6 +24,9 @@ const { t } = useI18n();
 const { data, error, isFetching, refetch } = useQuery({
   queryKey: ["zfs/pools"],
   retry: false,
+  networkMode: "always",
+  refetchOnReconnect: false,
+  refetchOnWindowFocus: false,
   gcTime: 0,
   queryFn: async ({ signal }) => {
     const v = await request<Inventory>("zfs/pools", { signal });

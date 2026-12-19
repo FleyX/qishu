@@ -19,6 +19,7 @@ const { data, isFetching, error, refetch } = useQuery({
   enabled: expanded,
   gcTime: 0,
   retry: false,
+  networkMode: "always",
   refetchOnReconnect: false,
   refetchOnWindowFocus: false,
   queryFn: ({ signal }) => request<Overview>("protection", { signal }),

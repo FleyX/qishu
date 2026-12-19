@@ -19,7 +19,6 @@ type RestoreChange struct {
 	Confirmed   bool   `json:"confirmed"`
 	Review      bool   `json:"review"`
 	Receipt     string `json:"receipt"`
-	Wake        string `json:"wake"`
 	Cancel      bool   `json:"cancel"`
 }
 type RestoreReport struct {
@@ -28,7 +27,6 @@ type RestoreReport struct {
 	Items   []zfs.RestoreImpact `json:"items,omitempty"`
 	Written string              `json:"written,omitempty"`
 	Receipt string              `json:"receipt,omitempty"`
-	Wake    string              `json:"wake,omitempty"`
 }
 
 func (s *Service) Restore(ctx context.Context, token, source string, m RestoreChange) (out RestoreReport, err error) {
@@ -49,7 +47,7 @@ func (s *Service) Restore(ctx context.Context, token, source string, m RestoreCh
 	}
 	box := reviewCipher(a, token)
 	aad := []byte("restore-v1")
-	f := zfs.RestoreFrame{Owner: digest("restore:" + token), Confirmed: m.Confirmed, Review: m.Review, ConfirmName: m.ConfirmName, Wake: m.Wake}
+	f := zfs.RestoreFrame{Owner: digest("restore:" + token), Confirmed: m.Confirmed, Review: m.Review, ConfirmName: m.ConfirmName}
 	f.RestoreSpec = m.RestoreSpec
 	if m.Cancel {
 		return out, Invalid
@@ -89,7 +87,7 @@ func (s *Service) Restore(ctx context.Context, token, source string, m RestoreCh
 			e.target += ", " + strings.Join(f.Additional, ", ")
 		}
 	}
-	key := m.Wake
+	key := ""
 	if f.Confirmed {
 		e.action = f.Action + "Snapshot"
 		key = m.Receipt
@@ -132,7 +130,7 @@ func (s *Service) Restore(ctx context.Context, token, source string, m RestoreCh
 		}
 		r = helper.Restore(call, f)
 	}
-	out = RestoreReport{RestoreSpec: f.RestoreSpec, Code: r.Code, Items: r.Items, Written: r.Written, Wake: r.Wake}
+	out = RestoreReport{RestoreSpec: f.RestoreSpec, Code: r.Code, Items: r.Items, Written: r.Written}
 	if r.Code == "preview" {
 		b, err := json.Marshal(r.RestorePlan)
 		if err != nil {
@@ -140,8 +138,6 @@ func (s *Service) Restore(ctx context.Context, token, source string, m RestoreCh
 		}
 		out.Receipt = base64.RawURLEncoding.EncodeToString(box.Seal(nil, nil, b, aad))
 		s.snapshotAction(token, out.Receipt, true)
-	} else if r.Code == "wake" {
-		s.snapshotAction(token, r.Wake, true)
 	}
 	result := "failed"
 	switch r.Code {
@@ -149,8 +145,6 @@ func (s *Service) Restore(ctx context.Context, token, source string, m RestoreCh
 		result = "success"
 	case "unknown":
 		result = "unknown"
-	case "wake":
-		result = "snapshotWakeRequired"
 	}
 	if err = s.record(work, db, e, result); err != nil {
 		return RestoreReport{}, err

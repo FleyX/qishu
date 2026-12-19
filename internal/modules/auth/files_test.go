@@ -186,7 +186,7 @@ func TestSearchRevocationStopsWork(t *testing.T) {
 				t.Fatal(roots, err)
 			}
 			revision := roots.Roots[0].Revision
-			search := directories.Request{Action: "search", Path: q.Path, Identity: proof, Revision: revision, Filter: &directories.SearchFilter{}, Confirmed: true}
+			search := directories.Request{Action: "search", Path: q.Path, Identity: proof, Revision: revision, Filter: &directories.SearchFilter{}}
 			if reason == "destination" {
 				q.Path = "/data/second"
 				if _, err := call(q); err != nil {

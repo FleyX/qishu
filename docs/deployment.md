@@ -1,5 +1,7 @@
 # Debian 13 手动部署与撤回
 
+主动读取可能唤醒磁盘。同步升级 Web 和 Helper，刷新旧页面。SMART 检测仍需 smartmontools，ZFS 查询需 zfsutils-linux，连接测试和传输需 rclone，挂载和签名检查需 util-linux。缺失时检查环境诊断和各页依赖提示，禁止将历史数据当作实时读数。本次不增加运行依赖。
+
 本节手动操作仅用于隔离测试机。生产入口见[手动部署生产实例](#手动部署生产实例)。保留本机控制台，使用合成账户。构建机执行 `make setup && make check && go test -tags embedded ./...`，将同架构的 bin/qishu 和 deploy/systemd 下两个单元通过可信通道送入虚拟机，传输前后比对 SHA-256。下列命令从该目录执行，维护操作使用虚拟机 root，面板命令降为专用账户。
 
 ## 首次安装

@@ -73,6 +73,8 @@ function checkAccess(e: unknown) {
 }
 const { data, error, refetch, isFetching } = useQuery({
   queryKey: key,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
   gcTime: 0,
   retry: false,
   networkMode: "always",
@@ -294,7 +296,7 @@ async function save() {
           /></template>
           <template #storage>
             <Summary
-              v-if="!disconnected"
+              :disconnected="disconnected"
               data-widget="disks"
               class="q-panel"
               id="disks"
@@ -313,14 +315,18 @@ async function save() {
         <Navigation v-else-if="row.id === 'favorites'" favorites />
         <p
           v-else-if="
-            disconnected &&
-            ['arc', 'operations', 'inbox', 'disks', 'services'].includes(row.id)
+            disconnected && ['operations', 'inbox', 'services'].includes(row.id)
           "
           role="alert"
         >
           {{ t(labels[row.id]) }} · {{ t("streamLost") }}
         </p>
-        <Summary v-else :id="row.id" :title="labels[row.id]" />
+        <Summary
+          v-else
+          :disconnected="disconnected"
+          :id="row.id"
+          :title="labels[row.id]"
+        />
       </div>
     </div>
   </template>

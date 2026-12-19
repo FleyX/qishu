@@ -9,7 +9,7 @@ import (
 
 func TestReplacementTicket(t *testing.T) {
 	ctx := t.Context()
-	q := zfs.Replacement{Pool: "tank", Position: "data.0.0", Target: strings.Repeat("a", 64), Revision: strings.Repeat("b", 64), AllowWake: true}
+	q := zfs.Replacement{Pool: "tank", Position: "data.0.0", Target: strings.Repeat("a", 64), Revision: strings.Repeat("b", 64)}
 	f := replacementFrame{strings.Repeat("c", 64), q}
 	writes := 0
 	run := func(_ context.Context, q zfs.Replacement) zfs.ReplacementReport {

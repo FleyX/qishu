@@ -30,7 +30,6 @@ type Request struct {
 	Version          string `json:"version"`
 	Ticket           string `json:"ticket"`
 	Confirmed        bool   `json:"confirmed"`
-	AllowWake        bool   `json:"allowWake"`
 }
 
 var namePattern = regexp.MustCompile(`^[A-Za-z][a-zA-Z0-9_-]{1,63}$`)
@@ -53,7 +52,7 @@ func (q Request) Valid() bool {
 	if q.Action == "transfer" {
 		return q.validPlan()
 	}
-	if q.Plan != (Plan{}) || q.AuthorizedTarget != "" || q.AllowWake != (q.Action == "test" && q.Confirmed) {
+	if q.Plan != (Plan{}) || q.AuthorizedTarget != "" || q.Action == "test" && q.Confirmed {
 		return false
 	}
 	if q.Action == "create" {
