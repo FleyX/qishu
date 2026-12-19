@@ -120,10 +120,10 @@ async function act(confirmed: boolean) {
       emit("refresh");
   }
 }
+defineExpose({ busy });
 </script>
 <template>
-  <details :aria-busy="busy">
-    <summary>{{ t("createPool") }}</summary>
+  <section :aria-busy="busy">
     <ol class="stages" v-if="!busy">
       <li
         v-for="(step, index) in ['choose', 'confirm']"
@@ -179,7 +179,9 @@ async function act(confirmed: boolean) {
       >
     </template>
     <p v-else-if="!disks.length">{{ t("poolNoDisks") }}</p>
-    <template v-else>
+    <template
+      v-else-if="notice !== 'pool_complete' && notice !== 'pool_unknown'"
+    >
       <label
         >{{ t("poolNewName") }}<ElInput v-model="name" maxlength="63"
       /></label>
@@ -238,18 +240,10 @@ async function act(confirmed: boolean) {
       }}</ElButton>
     </template>
     <p v-if="notice" role="alert">{{ t(notice) }}</p>
-  </details>
+  </section>
 </template>
 <style scoped lang="scss">
 @use "./poolStages";
-summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-details {
-  margin-block: 1rem;
-  overflow-wrap: anywhere;
-}
 fieldset,
 label {
   display: block;

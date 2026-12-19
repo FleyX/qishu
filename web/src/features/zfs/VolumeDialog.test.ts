@@ -27,7 +27,7 @@ it("previews without writing, discards stale confirmation and preserves the draf
     }),
   );
   const page = mount(VolumeDialog, {
-    props: { name: "tank", grow: false },
+    props: { name: "", grow: false, parents: ["tank"] },
     global: {
       plugins: [i18n],
       stubs: {
@@ -37,6 +37,7 @@ it("previews without writing, discards stale confirmation and preserves the draf
   });
   try {
     const fields = page.findAll("input");
+    await page.get("select").setValue("tank");
     await fields[0].setValue("test");
     await fields[1].setValue("8");
     await page.get(".el-button--primary").trigger("click");

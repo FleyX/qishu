@@ -34,9 +34,9 @@ it.each([
     const page = mount(Encryption, { global: { plugins: [i18n] } });
     try {
       expect(fetch).not.toHaveBeenCalled();
-      await page.get("summary").trigger("click");
+
       await page.get("input").setValue("tank/vault");
-      await page.findAll("button")[1].trigger("click");
+      await page.get("button").trigger("click");
       await flushPromises();
       expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
         change: { mode: "create", name: "tank/vault" },
@@ -89,10 +89,12 @@ it("reads status on demand in both locales and themes and handles revoked access
       Response.json({ error: { code: "forbidden" } }, { status: 403 }),
     );
   vi.stubGlobal("fetch", fetch);
-  const page = mount(Encryption, { global: { plugins: [i18n] } });
+  const page = mount(Encryption, {
+    props: { target: "tank/key" },
+    global: { plugins: [i18n] },
+  });
   try {
-    expect(page.get("button").element.disabled).toBe(true);
-    await page.get("input").setValue("tank/key");
+    expect(page.get("input").element.disabled).toBe(true);
     await page.get("button").trigger("click");
     await flushPromises();
     for (const dark of [true, false])

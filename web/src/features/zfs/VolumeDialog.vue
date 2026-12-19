@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { onBeforeUnmount, computed, ref } from "vue";
 import { ElButton, ElDialog, ElInput } from "element-plus";
 import "element-plus/theme-chalk/el-dialog.css";
 import "element-plus/theme-chalk/el-input.css";
@@ -11,18 +11,27 @@ type Endpoint = paths["/api/zfs/volumes"]["post"];
 type Query = Endpoint["requestBody"]["content"]["application/json"];
 type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
 const { t } = useI18n();
-const props = defineProps<{ name: string; grow: boolean }>();
+const controller = new AbortController();
+const { signal } = controller;
+onBeforeUnmount(() => controller.abort());
+const props = defineProps<{
+  name: string;
+  grow: boolean;
+  parents: string[];
+}>();
 const emit = defineEmits<{ close: []; refresh: [] }>();
+const parent = ref(props.name);
 const leaf = ref(""),
   size = ref(""),
   busy = ref(false),
   notice = ref(""),
   preview = ref<Result>();
 const target = computed(() =>
-  props.grow ? props.name : props.name + "/" + leaf.value,
+  props.grow ? props.name : parent.value + "/" + leaf.value,
 );
 const valid = computed(
   () =>
+    !!parent.value &&
     (props.grow || /^[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(leaf.value)) &&
     target.value.length < 256 &&
     /^[1-9]\d*$/.test(size.value) &&
@@ -43,7 +52,10 @@ async function submit() {
   busy.value = true;
   notice.value = "";
   try {
-    const result = await request<Result>("zfs/volumes", await write(q));
+    const result = await request<Result>("zfs/volumes", {
+      ...(await write(q, signal)),
+      signal,
+    });
     if (
       result.code !== "ok" ||
       result.target !== String(BigInt(q.mib) * 1048576n) ||
@@ -80,6 +92,21 @@ async function submit() {
   >
     <p style="overflow-wrap: anywhere">{{ target }}</p>
     <template v-if="!preview">
+      <label v-if="!grow"
+        >{{ t("dsParent")
+        }}<select
+          style="
+            max-width: 100%;
+            color: var(--el-text-color-primary);
+            background: var(--el-bg-color);
+          "
+          v-model="parent"
+          :disabled="busy || done"
+        >
+          <option disabled value="">—</option>
+          <option v-for="p in parents" :key="p">{{ p }}</option>
+        </select></label
+      >
       <label v-if="!grow"
         >{{ t("zvol_name") }}<ElInput v-model="leaf" :disabled="busy || done"
       /></label>

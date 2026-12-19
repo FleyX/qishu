@@ -44,6 +44,8 @@ it("keeps disk relationships separate from admin identity and drops stale result
     expect(page.text()).toContain(i18n.global.t("fetching"));
     await flushPromises();
     expect(page.get(".disks tbody tr").text()).toContain("1 TiB");
+    expect(page.text()).not.toContain(i18n.global.t("createPool"));
+    expect(page.text()).not.toContain(i18n.global.t("expandPool"));
     await page.get("[data-search-target]").trigger("click");
     await flushPromises();
     expect(

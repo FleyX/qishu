@@ -115,3 +115,76 @@ it("shows datasets and distinguishes unavailable, empty and failed reads", async
     i18n.global.locale.value = locale;
   }
 });
+
+it("discards key material between targets and on loss of access", async () => {
+  const response = (data: object) => Response.json({ data });
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      response({
+        mode: "native",
+        available: true,
+        partial: false,
+        skipped: [],
+        failed: [],
+        items: ["tank/a", "tank/b"].map((name) => ({
+          name,
+          kind: "filesystem",
+          properties: [],
+        })),
+      }),
+    )
+    .mockResolvedValueOnce(response({ csrf: "test" }))
+    .mockResolvedValueOnce(
+      response({
+        code: "preview",
+        ticket: "once",
+        state: "available",
+        poolId: "1",
+      }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  const client = new QueryClient();
+  const page = mount(Datasets, {
+    props: { admin: true },
+    global: {
+      plugins: [i18n, [VueQueryPlugin, { queryClient: client }]],
+      stubs: { ElDrawer: { template: "<aside><slot/></aside>" } },
+    },
+  });
+  try {
+    await flushPromises();
+    expect(page.find("aside").exists()).toBe(false);
+    for (const name of ["tank/a", "tank/b"]) {
+      const row = page.get('[data-search-target="' + name + '"]');
+      await row.get("summary").trigger("click");
+      await row.trigger("toggle");
+      expect(row.find("input,form").exists()).toBe(false);
+      await row
+        .findAll("button")
+        .find((b) => b.text() === i18n.global.t("key_title"))!
+        .trigger("click");
+      const input = page.get("aside").get("input");
+      expect(input.element.value).toBe(name);
+      expect(input.element.disabled).toBe(true);
+      expect(page.find("input[type=password]").exists()).toBe(false);
+      if (name === "tank/a") {
+        await page
+          .findAll("aside button")
+          .find((b) => b.text() === i18n.global.t("key_change"))!
+          .trigger("click");
+        await flushPromises();
+        await page.get("input[type=password]").setValue("synthetic");
+        await page.findAll("aside button").at(-1)!.trigger("click");
+        expect(page.find("aside").exists()).toBe(false);
+      }
+    }
+    await page.setProps({ admin: false });
+    expect(page.find("aside").exists()).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});

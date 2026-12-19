@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { onBeforeUnmount, computed, ref, watch } from "vue";
 import { ElButton, ElInput } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { request, ApiError } from "../../api";
@@ -10,7 +10,15 @@ type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type Scan = NonNullable<
   paths["/api/zfs/pools"]["get"]["responses"][200]["content"]["application/json"]["data"]["items"][number]["scan"]
 >;
-const props = defineProps<{ pool: string; scan: Scan; admin?: boolean }>();
+const controller = new AbortController();
+const { signal } = controller;
+onBeforeUnmount(() => controller.abort());
+const props = defineProps<{
+  pool: string;
+  scan: Scan;
+  admin?: boolean;
+  summaryOnly?: boolean;
+}>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t, locale } = useI18n();
 const busy = ref(false),
@@ -70,7 +78,10 @@ async function submit(
   };
   cancel();
   try {
-    const out = await request<Result>("tasks/editor", await write(body));
+    const out = await request<Result>("tasks/editor", {
+      ...(await write(body, signal)),
+      signal,
+    });
     if (confirmed) {
       notice.value = action === "startScrub" ? "scrubAccepted" : "scrubSaved";
       plan.value = undefined;
@@ -104,6 +115,7 @@ async function submit(
     busy.value = false;
   }
 }
+defineExpose({ busy });
 </script>
 <template>
   <div class="scrub" :aria-busy="busy">
@@ -207,7 +219,9 @@ async function submit(
       </div>
       <p v-if="busy" role="status">{{ t("fetching") }}</p>
     </template>
-    <p v-else>{{ t(admin ? "scrubReadonly" : "adminOnly") }}</p>
+    <p v-else-if="!summaryOnly">
+      {{ t(admin ? "scrubReadonly" : "adminOnly") }}
+    </p>
     <p v-if="notice" role="alert">{{ pool }} · {{ t(notice) }}</p>
   </div>
 </template>

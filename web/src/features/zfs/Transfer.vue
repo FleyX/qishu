@@ -9,6 +9,7 @@ type Endpoint = paths["/api/zfs/transfer"]["post"];
 type Body = Endpoint["requestBody"]["content"]["application/json"];
 type Report = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type Pool = NonNullable<Report["pools"]>[number];
+const props = defineProps<{ target?: string }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n();
 const password = ref(""),
@@ -92,6 +93,16 @@ async function run(body: Body) {
     )
       throw new Error();
     pools.value = r.pools ?? [];
+    if (r.code === "scanned") {
+      pools.value = pools.value.filter((p) =>
+        props.target ? p.active && p.name === props.target : !p.active,
+      );
+      if (props.target && pools.value.length !== 1) {
+        pools.value = [];
+        notice.value = "transfer_changed";
+        return;
+      }
+    }
     if (r.code === "preview") {
       if (
         !r.ticket ||
@@ -151,10 +162,10 @@ async function run(body: Body) {
       emit("refresh");
   }
 }
+defineExpose({ busy });
 </script>
 <template>
-  <details :aria-busy="busy">
-    <summary>{{ t("transferPool") }}</summary>
+  <section :aria-busy="busy">
     <p>{{ t("transferRisk") }}</p>
     <ElButton :disabled="busy" @click="run({ mode: 'scan' })">{{
       t("transferScan")
@@ -239,5 +250,5 @@ async function run(body: Body) {
         >
       </template>
     </section>
-  </details>
+  </section>
 </template>

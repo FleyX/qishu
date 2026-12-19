@@ -38,12 +38,11 @@ it("binds confirmation to the preview and never retries stale changes", async ()
   vi.stubGlobal("fetch", fetch);
   const client = new QueryClient();
   const page = mount(Properties, {
-    props: { name: "tank/a" },
+    props: { parents: [], name: "tank/a" },
     global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
   });
   try {
     for (const cancel of [true, false]) {
-      await page.findAll("button")[1]!.trigger("click");
       await page.get('select[aria-label="sync"]').setValue("disabled");
       await page.get("form").trigger("submit");
       await flushPromises();

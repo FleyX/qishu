@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import "element-plus/theme-chalk/el-input.css";
-import { computed, ref, watch } from "vue";
+import { poolDisks } from "../disks/poolDisks";
+import { onBeforeUnmount, computed, ref, watch } from "vue";
 import { ElButton, ElInput } from "element-plus";
 import { useI18n } from "vue-i18n";
 import { request, ApiError } from "../../api";
@@ -13,6 +14,9 @@ type Disks =
   paths["/api/disks"]["get"]["responses"][200]["content"]["application/json"]["data"];
 type Pool =
   paths["/api/zfs/pools"]["get"]["responses"][200]["content"]["application/json"]["data"]["items"][number];
+const controller = new AbortController();
+const { signal } = controller;
+onBeforeUnmount(() => controller.abort());
 const props = defineProps<{ pool: Pool }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t } = useI18n(),
@@ -31,15 +35,7 @@ const prompt = computed(() =>
 const original = computed(() =>
   props.pool.nodes.find((node) => node.position === position.value),
 );
-const candidates = computed(() =>
-  disks.value?.items.filter(
-    (d) =>
-      d.identity === "known" &&
-      d.state === "online" &&
-      d.nodes.length === 1 &&
-      d.fingerprint,
-  ),
-);
+const candidates = computed(() => poolDisks(disks.value?.items ?? []));
 let generation = 0;
 function cancel() {
   generation++;
@@ -68,8 +64,16 @@ async function act(action: "open" | "preview" | "confirm" | "status") {
   const confirmed = action === "confirm";
   try {
     if (action === "open") {
-      const list = await request<Disks>("disks");
+      const list = await request<Disks>("disks", { signal });
       if (id === generation) {
+        if (
+          list.mode !== "native" ||
+          list.partial !== false ||
+          !Array.isArray(list.items)
+        ) {
+          notice.value = "diskPartial";
+          return;
+        }
         disks.value = list;
         report.value = undefined;
       }
@@ -97,7 +101,10 @@ async function act(action: "open" | "preview" | "confirm" | "status") {
           password: password.value,
           confirmName: name.value,
         };
-    const result = await request<Report>("zfs/replace", await write(body));
+    const result = await request<Report>("zfs/replace", {
+      ...(await write(body, signal)),
+      signal,
+    });
     if (id !== generation) return;
     cancel();
     report.value = result;
@@ -116,6 +123,7 @@ async function act(action: "open" | "preview" | "confirm" | "status") {
     if (confirmed || action === "status") emit("refresh");
   }
 }
+defineExpose({ busy });
 </script>
 <template>
   <section :aria-busy="busy">

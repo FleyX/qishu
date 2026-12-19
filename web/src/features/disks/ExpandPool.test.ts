@@ -54,6 +54,7 @@ it.each(["add", "convert", "extend", "replace", "widen"])(
     function open() {
       return mount(ExpandPool, {
         props: {
+          name: "tank",
           items: [
             {
               name: "sda",
@@ -74,7 +75,7 @@ it.each(["add", "convert", "extend", "replace", "widen"])(
       await flushPromises();
     }
     try {
-      await page.get("input").setValue("tank");
+      expect(page.find("input").exists()).toBe(false);
       await click();
       const selects = page.findAllComponents(ElSelect);
       if (mode !== "add")
@@ -117,7 +118,7 @@ it.each(["add", "convert", "extend", "replace", "widen"])(
       });
       page.unmount();
       page = open();
-      await page.get("input").setValue("tank");
+      expect(page.find("input").exists()).toBe(false);
       await click();
       await click();
       expect(calls[4]).toEqual({

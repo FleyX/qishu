@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import ExpandPool from "./ExpandPool.vue";
-import CreatePool from "./CreatePool.vue";
 import Initialize from "./Initialize.vue";
 import Check from "./Check.vue";
 import { useSnapshot } from "../environment/dependencies";
@@ -479,18 +477,6 @@ function capacity(n?: number) {
         </div>
       </ElDrawer>
       <Mounts v-if="manageable" :readonly="data.partial" />
-      <CreatePool
-        v-if="manageable && !data.partial"
-        :items="data.items"
-        :capacity="capacity"
-        @refresh="refetch()"
-      />
-      <ExpandPool
-        v-if="manageable && !data.partial"
-        :items="data.items"
-        :capacity="capacity"
-        @refresh="refetch()"
-      />
     </template>
   </section>
 </template>

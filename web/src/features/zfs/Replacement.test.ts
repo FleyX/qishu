@@ -20,12 +20,14 @@ it("requires an explicit action and discards stale or cancelled replacement prev
       if (path === "/api/disks")
         return Response.json({
           data: {
+            mode: "native",
+            partial: false,
             items: [
               {
                 identity: "known",
                 state: "online",
                 name: "sdc",
-                nodes: [{}],
+                nodes: [{ kind: "disk", mounts: [], targets: [] }],
                 fingerprint: "stable",
               },
             ],

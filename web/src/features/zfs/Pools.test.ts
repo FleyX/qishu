@@ -142,3 +142,60 @@ it("loads monitoring only on demand and removes evidence on loss of admin access
     vi.unstubAllGlobals();
   }
 });
+
+it("opens creation from an empty inventory and refuses occupied or unverified disks", async () => {
+  const response = (data: object) => Response.json({ data });
+  const disk = {
+    name: "sda",
+    identity: "known",
+    state: "online",
+    fingerprint: "a".repeat(64),
+    nodes: [{ kind: "disk", mounts: [1], targets: [] }],
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      response({ mode: "native", available: true, items: [] }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  const client = new QueryClient();
+  const page = mount(Pools, {
+    props: { admin: true },
+    global: {
+      plugins: [i18n, [VueQueryPlugin, { queryClient: client }]],
+      stubs: { ElDrawer: { template: "<aside><slot/></aside>" } },
+    },
+  });
+  try {
+    await flushPromises();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(page.find("aside").exists()).toBe(false);
+    for (const partial of [true, false]) {
+      fetch.mockResolvedValueOnce(
+        response({ mode: "native", partial, items: [disk] }),
+      );
+      await page
+        .findAll("button")
+        .find((b) => b.text() === i18n.global.t("createPool"))!
+        .trigger("click");
+      await flushPromises();
+      expect(page.get("aside").text()).toContain(
+        i18n.global.t(partial ? "diskPartial" : "poolNoDisks"),
+      );
+      expect(page.find("aside input").exists()).toBe(false);
+      if (partial) await page.get("aside button").trigger("click");
+    }
+    await page.setProps({ admin: false });
+    expect(page.find("aside").exists()).toBe(false);
+    expect(page.text()).not.toContain(i18n.global.t("createPool"));
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/api/zfs/pools",
+      "/api/disks",
+      "/api/disks",
+    ]);
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});

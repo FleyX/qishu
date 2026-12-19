@@ -11,7 +11,8 @@ type Report = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type Mode = Body["change"]["mode"];
 const { t } = useI18n();
 const emit = defineEmits<{ refresh: [] }>();
-const name = ref(""),
+const props = defineProps<{ target?: string }>();
+const name = ref(props.target ?? ""),
   password = ref(""),
   confirmName = ref(""),
   passphrase = ref(""),
@@ -34,7 +35,9 @@ onBeforeUnmount(() => {
   controller.abort();
   clear();
 });
-const actions = ["status", "create", "load", "unload", "change"] as const;
+const actions = props.target
+  ? (["status", "load", "unload", "change"] as const)
+  : (["create"] as const);
 async function run(mode: Mode) {
   if (busy.value || !name.value) return;
   const expected = preview.value;
@@ -122,17 +125,17 @@ async function run(mode: Mode) {
     busy.value = false;
   }
 }
+defineExpose({ busy });
 </script>
 <template>
-  <details
-    :aria-busy="busy"
-    @toggle="!($event.target as HTMLDetailsElement).open && !busy && clear()"
-  >
-    <summary>{{ t("key_title") }}</summary>
+  <section :aria-busy="busy">
     <p>{{ t("key_risk") }}</p>
     <label
       >{{ t("key_target")
-      }}<ElInput v-model="name" :disabled="busy || !!preview" @input="clear"
+      }}<ElInput
+        v-model="name"
+        :disabled="!!target || busy || !!preview"
+        @input="clear"
     /></label>
     <p v-if="busy" role="status">{{ t("fetching") }}</p>
     <p v-if="notice" role="alert">{{ t(notice) }}</p>
@@ -194,12 +197,9 @@ async function run(mode: Mode) {
         >{{ t("confirm") }}</ElButton
       >
     </template>
-  </details>
+  </section>
 </template>
 <style scoped>
-summary {
-  cursor: pointer;
-}
 label {
   display: block;
   max-width: 32rem;

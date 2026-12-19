@@ -9,6 +9,7 @@ import type { paths } from "../../openapi";
 type Endpoint = paths["/api/zfs/transfer"]["post"];
 type Body = Endpoint["requestBody"]["content"]["application/json"];
 type Report = Endpoint["responses"][200]["content"]["application/json"]["data"];
+const emit = defineEmits<{ refresh: [] }>();
 const props = defineProps<{ name: string }>();
 const { t } = useI18n();
 const controller = new AbortController();
@@ -109,7 +110,10 @@ async function run(mode: "features" | "upgrade", confirmed = false) {
     )
       throw new Error();
     report.value = r;
-    if (confirmed) notice.value = "transfer_complete";
+    if (confirmed) {
+      notice.value = "transfer_complete";
+      emit("refresh");
+    }
   } catch (e) {
     notice.value =
       confirmed &&
@@ -125,6 +129,7 @@ async function run(mode: "features" | "upgrade", confirmed = false) {
     busy.value = false;
   }
 }
+defineExpose({ busy });
 </script>
 <template>
   <section :aria-busy="busy">

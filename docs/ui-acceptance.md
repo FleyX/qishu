@@ -13,8 +13,8 @@
 | home | [概览 /](ui-overview.md) | 双 | 异常先于趋势，显示实际时间与范围，旧布局保留 |
 | links | /navigation | 双 | 分组检索手动链接，收藏按本人及访问模式显示 |
 | disks | [物理磁盘 /disks](ui-disks.md) | 双 | 按温度排序、详情抽屉、Esc 返回。管理员初始化目标不符禁用，断线显示未知 |
-| pools | [池 /zfs/pools](ui-zfs.md) | 双 | 成员筛选、展开拓扑。建池与扩容向导仍在磁盘页 |
-| datasets | /zfs/datasets | 双 | 按压缩筛选、展开属性、复制长名称，挂载点仅管理可见 |
+| pools | [池 /zfs/pools](ui-zfs.md) | 双 | 成员筛选、展开拓扑。工具栏建池，目标池行打开扩容抽屉 |
+| datasets | /zfs/datasets | 双 | 按压缩筛选、展开属性、复制长名称，挂载点仅管理可见。创建及密钥操作见[专项复核](ui-zfs.md) |
 | protection | [保护 /protection](ui-protection.md) | 双 | 数据集与计划关联，任务成功不证明副本可恢复 |
 | snapshots | /zfs/snapshots | 双 | 组合筛选、分页、详情、清除跨页选择，跳过的池另列 |
 | filtered | /zfs/snapshots?dataset=tank/photos | 双 | 旧链接回填数据集，刷新与后退保留日期和页码 |

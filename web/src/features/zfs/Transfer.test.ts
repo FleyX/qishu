@@ -18,7 +18,9 @@ it("only scans on demand and consumes the selected mode once on disconnect", asy
     .mockResolvedValueOnce(csrf())
     .mockRejectedValueOnce(new Error());
   vi.stubGlobal("fetch", fetch);
-  const page = mount(Transfer, { global: { plugins: [i18n] } });
+  const page = mount(Transfer, {
+    global: { plugins: [i18n] },
+  });
   try {
     expect(fetch).not.toHaveBeenCalled();
     for (const i of [0, 3, 2]) {
@@ -67,12 +69,15 @@ it("shows conflicts without offering a blocked operation", async () => {
         Response.json({ data: { code: "scanned", pools } }),
       ),
   );
-  const page = mount(Transfer, { global: { plugins: [i18n] } });
+  const page = mount(Transfer, {
+    props: { target: "demo" },
+    global: { plugins: [i18n] },
+  });
   try {
     await page.get("button").trigger("click");
     await flushPromises();
     expect(page.text()).toContain("挂载点冲突");
-    expect(page.text()).toContain("任务或服务依赖");
+    expect(page.text()).not.toContain("other");
     expect(page.findAll("button")).toHaveLength(1);
   } finally {
     page.unmount();
@@ -115,7 +120,10 @@ it("requires the complete pool inventory and exact name before destruction", asy
     });
   });
   vi.stubGlobal("fetch", fetch);
-  const page = mount(Transfer, { global: { plugins: [i18n] } });
+  const page = mount(Transfer, {
+    props: { target: "demo" },
+    global: { plugins: [i18n] },
+  });
   try {
     async function click(i: number) {
       await page.findAll("button")[i].trigger("click");

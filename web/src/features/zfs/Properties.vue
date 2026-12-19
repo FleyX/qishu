@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick } from "vue";
+import { onBeforeUnmount, computed, ref, nextTick } from "vue";
 import { ElButton, ElInput } from "element-plus";
 import "element-plus/theme-chalk/el-input.css";
 import { useI18n } from "vue-i18n";
@@ -11,10 +11,15 @@ type Endpoint = paths["/api/zfs/properties"]["post"];
 type Change = Endpoint["requestBody"]["content"]["application/json"];
 type Report = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type Impact = NonNullable<Report["changes"]>[number];
-const props = defineProps<{ name: string }>();
+const controller = new AbortController();
+const { signal } = controller;
+onBeforeUnmount(() => controller.abort());
+const props = defineProps<{ name?: string; parents: string[] }>();
 const { t, te } = useI18n();
 const client = useQueryClient();
-const action = ref<Change["action"]>(),
+const action = props.name ? "edit" : "create",
+  parent = ref(""),
+  target = computed(() => props.name || parent.value),
   child = ref(""),
   values = ref<Record<string, string>>({});
 const busy = ref(false),
@@ -42,31 +47,30 @@ const choices: Record<string, string[]> = {
   readonly: ["on", "off"],
   sync: ["standard", "always", "disabled"],
 };
-function start(a?: Change["action"]) {
-  action.value = a;
+function reset() {
   child.value = "";
   values.value = Object.fromEntries(Object.keys(choices).map((k) => [k, ""]));
   notice.value = "";
   report.value = undefined;
   pending.value = undefined;
 }
+reset();
+defineExpose({ busy });
 function preview() {
-  if (!action.value) return;
+  if (!target.value) return;
   const edits = Object.fromEntries(
     Object.entries(values.value).filter(([, v]) => v),
   );
-  const name =
-    props.name + (action.value === "create" ? "/" + child.value : "");
+  const name = target.value + (action === "create" ? "/" + child.value : "");
   if (
-    (action.value === "create" &&
-      (!child.value || child.value.includes("/"))) ||
-    (action.value === "edit" && !Object.keys(edits).length) ||
+    (action === "create" && (!child.value || child.value.includes("/"))) ||
+    (action === "edit" && !Object.keys(edits).length) ||
     (Object.values(edits).includes("inherit") && Object.keys(edits).length > 1)
   ) {
     notice.value = "dsInput";
     return;
   }
-  void run({ name, action: action.value, values: edits });
+  void run({ name, action, values: edits });
 }
 async function run(q: Change) {
   if (busy.value) return;
@@ -75,7 +79,10 @@ async function run(q: Change) {
   notice.value = "";
   report.value = undefined;
   try {
-    const r = await request<Report>("zfs/properties", await write(q));
+    const r = await request<Report>("zfs/properties", {
+      ...(await write(q, signal)),
+      signal,
+    });
     if (
       !q.confirmed &&
       r.code === "preview" &&
@@ -101,7 +108,7 @@ async function run(q: Change) {
           : message(e);
   } finally {
     busy.value = false;
-    if (q.confirmed)
+    if (q.confirmed && !signal.aborted)
       void client.invalidateQueries({ queryKey: ["zfs/datasets"] });
     await nextTick();
     heading.value?.focus();
@@ -113,72 +120,71 @@ function describe(p: Impact["after"]) {
 </script>
 <template>
   <div class="editor" :aria-busy="busy">
-    <template v-if="!action">
-      <ElButton @click="start('create')">{{ t("dataset_create") }}</ElButton>
-      <ElButton v-if="name.includes('/')" @click="start('edit')">{{
-        t("dataset_edit")
-      }}</ElButton>
-    </template>
-    <template v-else>
-      <h4 ref="heading" tabindex="-1">
-        {{ t("dataset_" + action) }} · {{ name
-        }}{{ action === "create" ? "/" + child : "" }}
-      </h4>
-      <p v-if="notice" role="status">{{ t(notice) }}</p>
-      <form v-if="!report" @submit.prevent="preview">
-        <p>{{ t("dsInput") }}</p>
-        <fieldset :disabled="busy">
-          <label v-if="action === 'create'"
-            >{{ t("dsChild")
-            }}<ElInput v-model="child" :aria-label="t('dsChild')"
-          /></label>
-          <label v-for="(options, k) in choices" :key="k"
-            >{{ k }}
-            <select v-if="options.length" v-model="values[k]" :aria-label="k">
-              <option value="">{{ t("dsKeep") }}</option>
-              <option v-if="action === 'edit'" value="inherit">
-                {{ t("dsInherit") }}
-              </option>
-              <option v-for="o in options" :key="o" :value="o">{{ o }}</option>
-            </select>
-            <ElInput
-              v-else
-              v-model="values[k]"
-              :aria-label="k"
-              :placeholder="k === 'mountpoint' ? t('dsPath') : t('dsAmount')"
-            />
-          </label>
-        </fieldset>
-        <ElButton type="primary" native-type="submit" :loading="busy">{{
-          t("dsPreview")
-        }}</ElButton>
-      </form>
-      <template v-else>
-        <p v-if="report.risk" role="alert">{{ t("dsRisk") }}</p>
-        <p>{{ t("dsMount") }}</p>
-        <ul>
-          <li v-for="i in report.changes" :key="i.name + '@' + i.after.name">
-            <strong>{{ i.name }} · {{ i.after.name }}</strong>
-            {{ i.before ? describe(i.before) : "—" }} → {{ describe(i.after) }}
-            <span v-if="!pending">
-              · {{ t("dsActual") }}
-              {{ i.actual ? describe(i.actual) : t("unknown") }} ·
-              {{ t(i.matched ? "dsMatch" : "dsVerify") }}</span
-            >
-          </li>
-        </ul>
-        <ElButton
-          v-if="pending"
-          type="primary"
-          :disabled="busy"
-          @click="run(pending)"
-          >{{ t("confirm") }}</ElButton
+    <h4 ref="heading" tabindex="-1">
+      {{ t("dataset_" + action) }} · {{ target
+      }}{{ action === "create" ? "/" + child : "" }}
+    </h4>
+    <p v-if="notice" role="status">{{ t(notice) }}</p>
+    <form v-if="!report" @submit.prevent="preview">
+      <p>{{ t("dsInput") }}</p>
+      <fieldset :disabled="busy">
+        <label v-if="!name"
+          >{{ t("dsParent")
+          }}<select v-model="parent" required>
+            <option disabled value="">—</option>
+            <option v-for="p in parents" :key="p">{{ p }}</option>
+          </select></label
         >
-      </template>
-      <ElButton :disabled="busy" @click="start()">{{
-        t(report && !pending ? "dsClose" : "cancel")
+        <label v-if="action === 'create'"
+          >{{ t("dsChild")
+          }}<ElInput v-model="child" :aria-label="t('dsChild')"
+        /></label>
+        <label v-for="(options, k) in choices" :key="k"
+          >{{ k }}
+          <select v-if="options.length" v-model="values[k]" :aria-label="k">
+            <option value="">{{ t("dsKeep") }}</option>
+            <option v-if="action === 'edit'" value="inherit">
+              {{ t("dsInherit") }}
+            </option>
+            <option v-for="o in options" :key="o" :value="o">{{ o }}</option>
+          </select>
+          <ElInput
+            v-else
+            v-model="values[k]"
+            :aria-label="k"
+            :placeholder="k === 'mountpoint' ? t('dsPath') : t('dsAmount')"
+          />
+        </label>
+      </fieldset>
+      <ElButton type="primary" native-type="submit" :loading="busy">{{
+        t("dsPreview")
       }}</ElButton>
+    </form>
+    <template v-else>
+      <p v-if="report.risk" role="alert">{{ t("dsRisk") }}</p>
+      <p>{{ t("dsMount") }}</p>
+      <ul>
+        <li v-for="i in report.changes" :key="i.name + '@' + i.after.name">
+          <strong>{{ i.name }} · {{ i.after.name }}</strong>
+          {{ i.before ? describe(i.before) : "—" }} → {{ describe(i.after) }}
+          <span v-if="!pending">
+            · {{ t("dsActual") }}
+            {{ i.actual ? describe(i.actual) : t("unknown") }} ·
+            {{ t(i.matched ? "dsMatch" : "dsVerify") }}</span
+          >
+        </li>
+      </ul>
+      <ElButton
+        v-if="pending"
+        type="primary"
+        :disabled="busy"
+        @click="run(pending)"
+        >{{ t("confirm") }}</ElButton
+      >
     </template>
+    <ElButton v-if="pending" :disabled="busy" @click="reset">{{
+      t("cancel")
+    }}</ElButton>
   </div>
 </template>
 <style scoped>

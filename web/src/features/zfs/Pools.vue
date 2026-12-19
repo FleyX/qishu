@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import EditSurface from "../../components/EditSurface.vue";
+import PoolMembers from "./PoolMembers.vue";
+import { computed, ref, watch } from "vue";
 import Features from "./Features.vue";
 import Transfer from "./Transfer.vue";
 import Monitoring from "./Monitoring.vue";
 import Scrub from "./Scrub.vue";
 import Replacement from "./Replacement.vue";
-defineProps<{ admin?: boolean }>();
+const props = defineProps<{ admin?: boolean }>();
 
 import { ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
@@ -50,6 +52,21 @@ const failure = computed(() => {
   return "poolError";
 });
 
+const manageable = computed(
+  () =>
+    props.admin &&
+    !error.value &&
+    data.value?.mode === "native" &&
+    data.value.available,
+);
+const operation = ref<{ action: string; name?: string }>();
+const editor = ref<{ busy: boolean }>();
+watch(manageable, (allowed) => {
+  if (!allowed) operation.value = undefined;
+});
+const current = computed(() =>
+  data.value?.items.find((p) => p.name === operation.value?.name),
+);
 function unallocated(p: Row) {
   if (
     p.capacity !== undefined &&
@@ -94,6 +111,16 @@ const filters = computed(() => [
       <ElButton :loading="isFetching" @click="refetch()">{{
         t("refresh")
       }}</ElButton>
+      <template v-if="manageable">
+        <ElButton
+          type="primary"
+          @click="operation = { action: 'createPool' }"
+          >{{ t("createPool") }}</ElButton
+        >
+        <ElButton @click="operation = { action: 'importPool' }">{{
+          t("importPool")
+        }}</ElButton>
+      </template>
       <span v-if="isFetching" role="status">{{ t("fetching") }}</span>
       <span v-else>{{ t("poolHint") }}</span>
     </div>
@@ -219,33 +246,96 @@ const filters = computed(() => [
               </table>
             </div>
             <Scrub
+              :summary-only="!!admin && !!pool.scan?.revision"
               v-if="pool.scan"
               :scan="pool.scan"
               :pool="pool.name"
-              :admin="admin"
-              @refresh="refetch()"
             />
-            <Features
-              v-if="admin && data.mode === 'native'"
-              :name="pool.name"
-            />
-            <Replacement
-              v-if="admin && data.mode === 'native'"
-              :pool="pool"
-              @refresh="refetch()"
-            />
-          </details></div
-      ></ResourceList>
+            <div v-if="manageable" class="tools">
+              <ElButton
+                v-for="action in [
+                  'expandPool',
+                  'replaceDisk',
+                  ...(pool.scan?.revision ? ['scrubTitle'] : []),
+                  'upgradePool',
+                  'transferPool',
+                ]"
+                :key="action"
+                @click="operation = { action, name: pool.name }"
+                >{{ t(action) }}</ElButton
+              >
+            </div>
+          </details>
+        </div></ResourceList
+      >
     </template>
     <Monitoring v-if="admin" />
-    <Transfer
-      v-if="admin && !error && data?.mode === 'native'"
-      @refresh="refetch()"
-    />
+    <EditSurface
+      v-if="manageable && operation"
+      drawer
+      :title="
+        t(operation.action) + (operation.name ? ' · ' + operation.name : '')
+      "
+      :busy="editor?.busy"
+      @cancel="operation = undefined"
+    >
+      <PoolMembers
+        v-if="
+          operation.action === 'createPool' || operation.action === 'expandPool'
+        "
+        ref="editor"
+        :name="operation.name"
+        @refresh="refetch()"
+      />
+      <Transfer
+        v-else-if="
+          operation.action === 'importPool' ||
+          operation.action === 'transferPool'
+        "
+        ref="editor"
+        :target="operation.name"
+        @refresh="refetch()"
+      />
+      <template v-else-if="current">
+        <Features
+          v-if="operation.action === 'upgradePool'"
+          ref="editor"
+          :name="current.name"
+          @refresh="refetch()"
+        />
+        <Replacement
+          v-else-if="operation.action === 'replaceDisk'"
+          ref="editor"
+          :pool="current"
+          @refresh="refetch()"
+        />
+        <Scrub
+          v-else-if="current.scan"
+          ref="editor"
+          :scan="current.scan"
+          :pool="current.name"
+          admin
+          @refresh="refetch()"
+        />
+      </template>
+      <p v-else role="alert">{{ t("transfer_changed") }}</p>
+      <ElButton
+        class="close"
+        :disabled="editor?.busy"
+        @click="operation = undefined"
+        >{{ t("dsClose") }}</ElButton
+      >
+    </EditSurface>
   </section>
 </template>
 <style scoped lang="scss">
 @use "./storage";
+.tools {
+  flex-wrap: wrap;
+}
+.close {
+  margin-top: 16px;
+}
 .inventory {
   --layout: 1.1fr 1fr 1.4fr 1fr 1.3fr;
 }

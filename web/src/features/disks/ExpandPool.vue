@@ -17,14 +17,14 @@ type Group = Body["change"]["groups"][number];
 type Disk =
   paths["/api/disks"]["get"]["responses"][200]["content"]["application/json"]["data"]["items"][number];
 const props = defineProps<{
+  name: string;
   items: Disk[];
   capacity: (n?: number) => string;
 }>();
 const emit = defineEmits<{ refresh: [] }>();
 const { t: label } = useI18n({ messages: storageMessages });
 const { t, te } = useI18n();
-const name = ref(""),
-  password = ref(""),
+const password = ref(""),
   confirmName = ref(""),
   notice = ref(""),
   busy = ref(false);
@@ -89,7 +89,7 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
   const change: Body["change"] = confirmed
     ? { ...preview.value!, confirmed, check: old?.check, ticket: old?.ticket }
     : {
-        name: name.value,
+        name: props.name,
         mode: action === "preview" ? mode.value : action,
         groups: action === "preview" ? [draft.value] : [],
         poolID: action === "inspect" ? undefined : old?.poolID,
@@ -171,10 +171,10 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
       emit("refresh");
   }
 }
+defineExpose({ busy });
 </script>
 <template>
-  <details :aria-busy="busy">
-    <summary>{{ t("expandPool") }}</summary>
+  <section :aria-busy="busy">
     <ol
       class="stages"
       v-if="!busy && (!report || report.code === 'inspected' || preview)"
@@ -195,9 +195,6 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
     <p v-if="notice" role="alert">{{ t(notice) }}</p>
     <p v-if="busy" role="status">{{ t("fetching") }}</p>
     <template v-else-if="!report">
-      <label
-        >{{ t("poolName") }}<ElInput v-model="name" maxlength="63"
-      /></label>
       <ElButton type="primary" :disabled="!name" @click="run('inspect')">{{
         t("expandRead")
       }}</ElButton>
@@ -359,18 +356,10 @@ async function run(action: "inspect" | "preview" | "confirm" | "check") {
       </template>
       <ElButton @click="reset">{{ t("cancel") }}</ElButton>
     </template>
-  </details>
+  </section>
 </template>
 <style scoped lang="scss">
 @use "./poolStages";
-details {
-  margin-block: 1rem;
-  overflow-wrap: anywhere;
-}
-summary {
-  cursor: pointer;
-  font-weight: 600;
-}
 label,
 .el-select {
   display: block;

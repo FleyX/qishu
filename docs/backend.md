@@ -931,7 +931,7 @@ POST /api/directories 增加 copy 和 relocate，分别复制和核验后逐项�
 
 ## ZFS-008 创建存储池
 
-管理员在物理磁盘页通过 `POST /api/zfs/create` 提交 change。name 为池名，groups 按顺序列出 kind 和 members，各成员只收整盘 name 和 target 指纹，合计最多 32 块，名称和指纹均不得重复。单盘 single 仅限一块，stripe 至少两块。mirror 至少两块，raidz1、raidz2、raidz3 分别至少两、三、四块。镜像或 RAIDZ 可重复添加同类型同宽度数据组。数据组之后可各附一组 log、cache、spare，日志盘独立使用，不做镜像。最终布局还需通过本机 OpenZFS 非强制检查。
+管理员在存储池页通过 `POST /api/zfs/create` 提交 change。name 为池名，groups 按顺序列出 kind 和 members，各成员只收整盘 name 和 target 指纹，合计最多 32 块，名称和指纹均不得重复。单盘 single 仅限一块，stripe 至少两块。mirror 至少两块，raidz1、raidz2、raidz3 分别至少两、三、四块。镜像或 RAIDZ 可重复添加同类型同宽度数据组。数据组之后可各附一组 log、cache、spare，日志盘独立使用，不做镜像。最终布局还需通过本机 OpenZFS 非强制检查。
 
 预览在只读检查后调用 zpool create -n，返回 preview、一次性 ticket、预计字节数 capacity 和每组容错盘数 tolerance。以组内最小盘乘以有效数据盘数再相加，镜像只计一份，RAIDZ 扣校验，辅助设备不计，条带按最小盘保守估计。分区、元数据、对齐及预留另占空间。单盘或条带无冗余。
 
@@ -994,7 +994,7 @@ create、load、unload、change 首次请求仅预览。确认时原样带回 ch
 
 ## ZFS-009 数据 VDEV 扩容
 
-物理磁盘页复用 `POST /api/zfs/create`、设备执行槽和建池原连接核准。省略 mode 仍为建池。所有模式均须管理员。inspect 只按 name 查询，groups 为空，返回 poolID、layout（组类型、GUID、成员稳定名称与叶 GUID）、size（根 total_space 字节数）、progress 和最近一次核准阶段留存的 check。check 模式只接受原池名、poolID、核对依据及空组，拒绝确认、票据和密码。按名重新读取后仍须匹配 GUID。只读查询也会产生审计。
+存储池页从目标池发起扩容，复用 `POST /api/zfs/create`、设备执行槽和建池原连接核准。省略 mode 仍为建池。所有模式均须管理员。inspect 只按 name 查询，groups 为空，返回 poolID、layout（组类型、GUID、成员稳定名称与叶 GUID）、size（根 total_space 字节数）、progress 和最近一次核准阶段留存的 check。check 模式只接受原池名、poolID、核对依据及空组，拒绝确认、票据和密码。按名重新读取后仍须匹配 GUID。只读查询也会产生审计。
 
 写入每次只处理一组，复用建池 members 中的整盘名和指纹。仅允许常规数据组、整盘、在线可写池、无活动扫描，按导出规则检查挂载、任务、服务和共享。含辅助设备、卷、挂载中数据集或无法排除占用时拒绝。限制同建池，池名最多 63 字节，新盘最多 32 块。预览返回原拓扑、目标组操作后的容错数 tolerance、预计新增可用字节 capacity（镜像附加时省略，增量为零）、核对依据和两分钟单次票据。确认须原样带回变更、ticket、check、confirmed、完整池名 confirmName 和当前管理员 password。
 

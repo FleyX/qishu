@@ -8,6 +8,7 @@ import { request, ApiError } from "../../api";
 import type { paths } from "../../openapi";
 type Inventory =
   paths["/api/zfs/datasets"]["get"]["responses"][200]["content"]["application/json"]["data"];
+import EditSurface from "../../components/EditSurface.vue";
 import Encryption from "./Encryption.vue";
 import DeleteDataset from "./DeleteDataset.vue";
 import VolumeDialog from "./VolumeDialog.vue";
@@ -21,7 +22,17 @@ const { t: label } = useI18n({ messages: storageMessages });
 const { t } = useI18n();
 const props = defineProps<{ admin: boolean }>();
 const deletion = ref<InstanceType<typeof DeleteDataset>>();
-const selected = ref<{ name: string; grow: boolean }>();
+const selected = ref<{
+  action:
+    | "dataset_create"
+    | "dataset_edit"
+    | "key_title"
+    | "encryptedDataset"
+    | "zvol_create"
+    | "zvol_grow";
+  name?: string;
+}>();
+const editor = ref<{ busy: boolean }>();
 watch(
   () => props.admin,
   () => {
@@ -70,6 +81,22 @@ const { data, error, isFetching, refetch } = useQuery({
     return v;
   },
 });
+const manageable = computed(
+  () =>
+    props.admin &&
+    !error.value &&
+    data.value?.mode === "native" &&
+    data.value.available,
+);
+const parents = computed(
+  () =>
+    data.value?.items
+      .filter((d) => d.kind === "filesystem")
+      .map((d) => d.name) ?? [],
+);
+watch(manageable, (allowed) => {
+  if (!allowed) selected.value = undefined;
+});
 const failure = computed(() => {
   const e = error.value;
   if (e instanceof ApiError) {
@@ -115,6 +142,20 @@ async function copy(name: string) {
       <ElButton :loading="isFetching" @click="refetch()">{{
         t("refresh")
       }}</ElButton>
+      <template v-if="manageable">
+        <ElButton
+          v-for="action in [
+            'dataset_create',
+            'zvol_create',
+            'encryptedDataset',
+          ] as const"
+          :type="action === 'dataset_create' ? 'primary' : 'default'"
+          :key="action"
+          :disabled="!parents.length"
+          @click="selected = { action }"
+          >{{ t(action) }}</ElButton
+        >
+      </template>
       <span v-if="isFetching" role="status">{{ t("fetching") }}</span>
       <span v-else>{{ t("dsHint") }}</span>
     </div>
@@ -194,24 +235,22 @@ async function copy(name: string) {
                 "
                 >{{ t("snapshots") }}</ElButton
               >
-              <Properties
-                v-if="
-                  props.admin &&
-                  data.mode === 'native' &&
-                  d.kind === 'filesystem' &&
-                  expanded.has(d.name)
-                "
-                :name="d.name"
-              />
-              <ElButton
-                v-if="
-                  props.admin && data.mode === 'native' && expanded.has(d.name)
-                "
-                @click="selected = { name: d.name, grow: d.kind === 'volume' }"
-                >{{
-                  t(d.kind === "volume" ? "zvol_grow" : "zvol_create")
-                }}</ElButton
-              >
+              <template v-if="manageable && expanded.has(d.name)">
+                <ElButton
+                  v-if="d.kind === 'filesystem' && d.name.includes('/')"
+                  @click="selected = { action: 'dataset_edit', name: d.name }"
+                  >{{ t("dataset_edit") }}</ElButton
+                >
+                <ElButton
+                  v-if="d.kind === 'volume'"
+                  @click="selected = { action: 'zvol_grow', name: d.name }"
+                  >{{ t("zvol_grow") }}</ElButton
+                >
+                <ElButton
+                  @click="selected = { action: 'key_title', name: d.name }"
+                  >{{ t("key_title") }}</ElButton
+                >
+              </template>
               <ElButton
                 v-if="
                   admin &&
@@ -250,17 +289,53 @@ async function copy(name: string) {
         </div></ResourceList
       >
     </template>
-    <VolumeDialog
-      v-if="selected && props.admin"
-      v-bind="selected"
-      @close="selected = undefined"
-      @refresh="refetch()"
-    />
-    <Encryption v-if="admin && data?.mode === 'native'" @refresh="refetch()" />
+    <template v-if="selected && manageable">
+      <VolumeDialog
+        v-if="
+          selected.action === 'zvol_grow' || selected.action === 'zvol_create'
+        "
+        :name="selected.name ?? ''"
+        :parents="parents"
+        :grow="selected.action === 'zvol_grow'"
+        @close="selected = undefined"
+        @refresh="refetch()"
+      />
+      <EditSurface
+        v-else
+        drawer
+        :busy="editor?.busy"
+        :title="
+          t(selected.action) + (selected.name ? ' · ' + selected.name : '')
+        "
+        @cancel="selected = undefined"
+      >
+        <Properties
+          v-if="
+            selected.action === 'dataset_edit' ||
+            selected.action === 'dataset_create'
+          "
+          ref="editor"
+          :name="selected.name"
+          :parents="parents"
+        />
+        <Encryption
+          v-else
+          ref="editor"
+          :target="selected.name"
+          @refresh="refetch()"
+        />
+        <ElButton :disabled="editor?.busy" @click="selected = undefined">{{
+          t("dsClose")
+        }}</ElButton>
+      </EditSurface>
+    </template>
   </section>
 </template>
 <style scoped lang="scss">
 @use "./storage";
+.tools {
+  flex-wrap: wrap;
+}
 .inventory {
   --layout: 2.3fr 1fr 1.6fr repeat(3, 1fr);
 }
@@ -273,10 +348,6 @@ async function copy(name: string) {
 }
 .actions :deep(.el-button) {
   margin-inline-start: 0;
-}
-.actions :deep(.editor) {
-  padding: 0;
-  max-width: 100%;
 }
 table {
   table-layout: fixed;
