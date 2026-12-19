@@ -46,6 +46,8 @@ type Request struct {
 	Confirmed        bool              `json:"confirmed"`
 }
 type Result struct {
+	ReplicaTasks    []ReplicaTask     `json:"replicaTasks,omitempty"`
+	ReplicaPartial  bool              `json:"replicaPartial,omitempty"`
 	Drill           *DrillEvidence    `json:"drill,omitempty"`
 	CredentialState string            `json:"credentialState,omitempty"`
 	Authorization   string            `json:"authorization,omitempty"`

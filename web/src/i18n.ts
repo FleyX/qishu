@@ -931,10 +931,11 @@ export const i18n = createI18n({
       cancelDrill: "撤销演练授权",
       runDrill: "提交恢复演练",
       scheduleDrill: "创建恢复演练计划",
+      listReplication: "查看复制计划",
       previewReplication: "预览复制",
       reviewReplication: "核对副本",
       runReplication: "提交复制",
-      scheduleReplication: "创建复制计划",
+      scheduleReplication: "保存复制计划",
       replication: "复制任务",
       repDirection: "发送端 → 接收端",
       repLocal: "本机 → 本机",
@@ -980,7 +981,7 @@ export const i18n = createI18n({
       keyState_incomplete: "密钥不完整，请在系统侧核对",
       repPeer: "系统 SSH 连接名",
       repSSH:
-        "填写连接名和远端数据集后，可在下方管理专用密钥。两端池名须不同。连接失败时检查主机身份、授权及数据集权限。",
+        "请通过工具栏管理专用密钥。两端池名须不同。连接失败时检查主机身份、授权及数据集权限。",
       drill: "恢复演练",
       drillHelp:
         "输入本机文件系统快照或接收副本的完整名称。计划固定核验此恢复点。原快照与临时克隆均隔离只读，最多扫描 4096 项、下探 8 层，比较最多 8 个非空且不超过 16 MiB 的普通文件的 SHA-256。未覆盖其余内容、子数据集、权限和应用一致性。",
@@ -1003,6 +1004,13 @@ export const i18n = createI18n({
       drillConfirm: "再次输入完整恢复点名",
       drillConflict: "恢复点、身份或授权无法核实，请重新预览。",
       drillBusy: "正在核对演练请求…",
+      repTasks: "复制任务",
+      repCreate: "创建复制任务",
+      repEdit: "编辑计划",
+      repFixed: "复制基线绑定两端、方向、连接和递归范围。更换范围请新建任务。",
+      repEditCalendar: "systemd 日历（必填）",
+      repUpdate: "保存 root 计划并授权窗口内唤醒",
+      repUpdated: "复制计划已更新。",
       repHelp:
         "复制源端最新快照，递归时要求同一时点。首次需指定另一池下尚不存在的目标，父级须存在。",
       rep_source: "源数据集",
@@ -2952,10 +2960,11 @@ export const i18n = createI18n({
       cancelDrill: "Cancel drill authorization",
       runDrill: "Submit recovery drill",
       scheduleDrill: "Schedule recovery drill",
+      listReplication: "List replication schedules",
       previewReplication: "Preview replication",
       reviewReplication: "Inspect replica",
       runReplication: "Submit replication",
-      scheduleReplication: "Schedule replication",
+      scheduleReplication: "Save replication schedule",
       replication: "Replication tasks",
       repDirection: "Sender → receiver",
       repLocal: "Local → local",
@@ -3005,7 +3014,7 @@ export const i18n = createI18n({
       keyState_incomplete: "Incomplete key files. Inspect on the host.",
       repPeer: "System SSH connection name",
       repSSH:
-        "Enter a connection name and remote dataset to manage dedicated keys below. Use distinct pool names. On failure check host identity, authorization and dataset permissions.",
+        "Manage dedicated keys from the toolbar. Use distinct pool names. On failure check host identity, authorization and dataset permissions.",
       drill: "Recovery drill",
       drillHelp:
         "Enter a local filesystem snapshot or received copy. The schedule pins this point. Isolated read-only mounts compare SHA-256 on up to 8 nonempty regular files ≤16 MiB across 4,096 entries and 8 directory levels. Other content, child datasets, permissions and application consistency are excluded.",
@@ -3030,6 +3039,14 @@ export const i18n = createI18n({
       drillConflict:
         "Point, identity or authorization unverified. Preview again.",
       drillBusy: "Checking drill request…",
+      repTasks: "Replication tasks",
+      repCreate: "Create replication task",
+      repEdit: "Edit schedule",
+      repFixed:
+        "The baseline binds both datasets, direction, connection and recursion. Create a new task to change scope.",
+      repEditCalendar: "systemd calendar (required)",
+      repUpdate: "Save root schedule and allow wake within window",
+      repUpdated: "Replication schedule updated.",
       repHelp:
         "Copy the latest snapshot, requiring one consistent point for the whole tree. Choose a new destination under an existing parent in another pool.",
       rep_source: "Source dataset",

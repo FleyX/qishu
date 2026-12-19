@@ -10,6 +10,7 @@ type Result = Endpoint["responses"][200]["content"]["application/json"]["data"];
 type Credential = NonNullable<
   Endpoint["requestBody"]["content"]["application/json"]["credential"]
 >;
+const emit = defineEmits<{ denied: [] }>();
 const props = defineProps<{
   name: string;
   direction: string;
@@ -88,6 +89,7 @@ async function submit() {
       if (state.value === "incomplete") notice.value = "keyState_incomplete";
     }
   } catch (e) {
+    if (e instanceof ApiError && [401, 403].includes(e.status)) emit("denied");
     if (
       e instanceof ApiError &&
       (e.code === "editor_unknown" || (revision && !e.status))
@@ -114,8 +116,7 @@ async function submit() {
 }
 </script>
 <template>
-  <details>
-    <summary>{{ t("keyManage") }}</summary>
+  <section class="credential">
     <label
       >{{ t("keyAction") }}
       <select v-model="operation" :disabled="busy || !!ticket">
@@ -176,17 +177,14 @@ async function submit() {
         readonly
         :model-value="authorization"
     /></label>
-  </details>
+  </section>
 </template>
 <style scoped>
-details {
+.credential {
   margin: 1rem 0;
   overflow-wrap: anywhere;
 }
-summary {
-  cursor: pointer;
-  margin-bottom: 1rem;
-}
+
 .fields {
   display: grid;
   grid-template-columns: 1fr 1fr;

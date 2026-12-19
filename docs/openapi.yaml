@@ -1877,7 +1877,7 @@ paths:
               type: object
               required: [action, draft, confirmed]
               properties:
-                action: { type: string, enum: [open, preview, compare, save, previewImport, import, inspect, enable, disable, run, stop, delete, inspectScrub, previewScrub, startScrub, scheduleScrub, openSchedule, previewSchedule, saveSchedule, previewReplication, reviewReplication, runReplication, scheduleReplication, previewDrill, reviewDrill, runDrill, scheduleDrill, cancelDrill, previewCredential, applyCredential] }
+                action: { type: string, enum: [open, preview, compare, save, previewImport, import, inspect, enable, disable, run, stop, delete, inspectScrub, previewScrub, startScrub, scheduleScrub, openSchedule, previewSchedule, saveSchedule, listReplication, previewReplication, reviewReplication, runReplication, scheduleReplication, previewDrill, reviewDrill, runDrill, scheduleDrill, cancelDrill, previewCredential, applyCredential] }
                 credential:
                   type: object
                   required: [operation, name]
@@ -1984,6 +1984,23 @@ paths:
                       replicaFailure: { type: integer, format: int64, description: 同名目标最近可见的手动复制失败时间（Unix 毫秒） }
                       credentialState: { type: string, enum: [absent, incomplete, candidate, active, rotating] }
                       authorization: { type: string, description: 仅含受限公钥授权行 }
+                      replicaPartial: { type: boolean }
+                      replicaTasks:
+                        type: array
+                        items:
+                          type: object
+                          required: [timer, version, calendar, success, source, target, recursive, window]
+                          properties:
+                            timer: { type: string }
+                            version: { type: string }
+                            calendar: { type: string }
+                            success: { type: string }
+                            direction: { type: string, enum: [push, pull] }
+                            peer: { type: string }
+                            source: { type: string }
+                            target: { type: string }
+                            recursive: { type: boolean }
+                            window: { type: string }
                       replicaBlocked: { type: boolean }
                       schedule: *snapshotSchedule
                       drill:

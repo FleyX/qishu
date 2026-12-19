@@ -23,7 +23,6 @@ it("requires an explicit action and distinguishes inspection, cancellation and s
     await flushPromises();
   };
   try {
-    page.get("details").element.setAttribute("open", "");
     await page.get("input").setValue("vault/data@s");
     expect(fetch).not.toHaveBeenCalled();
     const plan = {

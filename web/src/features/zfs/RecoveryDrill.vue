@@ -15,7 +15,8 @@ const result = ref<Result>(),
   notice = ref(""),
   password = ref(""),
   confirmName = ref("");
-const panel = ref<HTMLDetailsElement>();
+defineExpose({ isBusy: () => busy.value });
+const emit = defineEmits<{ denied: [] }>();
 let active = true;
 let cancelRequest: RequestInit | undefined;
 const cancelBody = { action: "cancelDrill", draft: {}, confirmed: false };
@@ -81,6 +82,11 @@ async function submit(kind: "preview" | "review" | "confirm" | "cancel") {
     if (confirmed) notice.value = calendar ? "repSaved" : "repQueued";
     else if (kind !== "cancel") result.value = out;
   } catch (e) {
+    if (
+      e instanceof ApiError &&
+      (e.status === 403 || e.code === "unauthorized")
+    )
+      emit("denied");
     notice.value =
       e instanceof ApiError && e.code === "editor_conflict"
         ? "drillConflict"
@@ -89,8 +95,7 @@ async function submit(kind: "preview" | "review" | "confirm" | "cancel") {
           : message(e);
   } finally {
     busy.value = false;
-    if ((!active || !panel.value?.open) && result.value?.draft.revision)
-      void submit("cancel");
+    if (!active && result.value?.draft.revision) void submit("cancel");
   }
 }
 onBeforeUnmount(() => {
@@ -100,15 +105,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <details
-    ref="panel"
-    @toggle="
-      !($event.target as HTMLDetailsElement).open &&
-      result?.draft.revision &&
-      submit('cancel')
-    "
-  >
-    <summary>{{ t("drill") }}</summary>
+  <section>
     <p>{{ t("drillHelp") }}</p>
     <div class="fields">
       <label
@@ -177,17 +174,13 @@ onBeforeUnmount(() => {
         t("repPreview")
       }}</ElButton>
     </template>
-  </details>
+  </section>
 </template>
 <style scoped>
-details {
+section {
   padding: 1rem 0;
   border-bottom: 1px solid var(--el-border-color);
   overflow-wrap: anywhere;
-}
-summary {
-  cursor: pointer;
-  font-weight: 600;
 }
 .fields {
   display: grid;

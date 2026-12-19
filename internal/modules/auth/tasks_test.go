@@ -88,6 +88,12 @@ func TestReplicationAuthorization(t *testing.T) {
 			t.Fatalf("want %v got %v", want, err)
 		}
 	}
+	preview := m
+	m = TaskChange{Action: "listReplication"}
+	check(signedIn(t, s, "other"), Forbidden)
+	m.Password = "synthetic"
+	check(admin, Invalid)
+	m = preview
 	check(signedIn(t, s, "other"), Forbidden)
 	m.Schedule = &tasks.SnapshotSchedule{}
 	check(admin, Invalid)

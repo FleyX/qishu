@@ -329,7 +329,7 @@ func (e endpoint) serveEditor(c *net.UnixConn, body []byte, poolConfirm bool) {
 		result = runDevice(ctx, diskSlot, func() zfs.DeleteResult { return deleteGrants.Run(ctx, *frame.Delete) }, zfs.DeleteResult{Code: "unavailable"}, zfs.DeleteResult{Code: "unknown"})
 	} else if frame.Mount != nil {
 		result = runMount(ctx, diskSlot, func() disks.MountResult { return disks.Mount(ctx, *frame.Mount, true) })
-	} else if frame.Request.IsReplica() || frame.Request.IsSchedule() && frame.Request.Action != "openSchedule" {
+	} else if frame.Request.IsReplica() && frame.Request.Action != "listReplication" || frame.Request.IsSchedule() && frame.Request.Action != "openSchedule" {
 		// 预览和保存读取数据集。同步持有设备槽直到任务发布或恢复结束。
 		select {
 		case diskSlot <- struct{}{}:

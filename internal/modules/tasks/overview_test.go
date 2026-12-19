@@ -197,7 +197,24 @@ func TestProtectionDraftFiles(t *testing.T) {
 		if !ok || p.Kind != mode || reason != "" {
 			t.Fatal(mode, p, reason)
 		}
+		_, task, anchor, found := readReplica(d.Name, read)
+		if r.Direction == "drill" {
+			if found {
+				t.Fatal("drill listed as replication")
+			}
+		} else {
+			if !found || anchor != config.Anchor || !task.matches(r, task.Version) || task.Version == "" || task.Timer != d.Name || task.Calendar != d.Calendar {
+				t.Fatal("missing replica configuration")
+			}
+			raw, _ := json.Marshal(task)
+			if strings.Contains(string(raw), anchor) || strings.Contains(string(raw), "script") {
+				t.Fatal("private plan data")
+			}
+		}
 		files[d.path()] += "changed"
+		if _, _, _, found := readReplica(d.Name, read); found {
+			t.Fatal("unverified replica script")
+		}
 		if _, reason := loadDraft(d.Name, map[string]string{"root": "0:0"}, false, read); reason != "script_changed" {
 			t.Fatal(reason)
 		}

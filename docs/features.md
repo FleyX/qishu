@@ -84,11 +84,11 @@ DISK-001 至 DISK-003、ZFS-001 至 ZFS-009 的[池与数据集操作入口](ui-
 
 - [ ] PROT-001 P0 [快照列表与详情](backend.md#prot-001-快照列表与详情)、[手动创建与递归范围预览](backend.md#prot-001-手动快照创建)（[快照页合成复核](ui-protection.md#快照与策略)已通过，[隔离来宾](vm-snapshots-validation.md)已验手动及递归创建，卷和物理唤醒待验）
 - [ ] PROT-002 P0 [定时快照](backend.md#prot-002-定时快照)、[保留策略与清理预览](backend.md#prot-002-保留与自动清理)（[快照页合成复核](ui-protection.md#快照与策略)已通过，[隔离来宾](vm-snapshots-validation.md)已验独立调度和原生清理，重启及跨周期保留待验）
-- [ ] PROT-003 P0 [本地跨池全量及增量复制与结果验证](backend.md#prot-003-本地跨池复制)（[隔离双池](vm-acceptance-replication.md)已验递归、增量续传与独立执行，[来宾重启后增量已验](vm-regression.md)，物理休眠待验）
-- [ ] PROT-004 P1 [SSH 推拉复制、凭据保护及中断处理](backend.md#prot-004-ssh-远程复制)（[SSH 回环](vm-acceptance-replication.md)已验双向复制、增量续传、轮换与撤权，隔离双机及物理休眠待验）
+- [ ] PROT-003 P0 [本地跨池全量及增量复制与结果验证](backend.md#prot-003-本地跨池复制)（[列表与调度编辑](ui-protection.md#复制任务弹窗)已做合成验证，实机编辑待验，[隔离双池](vm-acceptance-replication.md)已验递归、增量续传与独立执行，[来宾重启后增量已验](vm-regression.md)，物理休眠待验）
+- [ ] PROT-004 P1 [SSH 推拉复制、凭据保护及中断处理](backend.md#prot-004-ssh-远程复制)（[独立凭据入口](ui-protection.md#复制任务弹窗)已做合成验证，[SSH 回环](vm-acceptance-replication.md)已验双向复制、增量续传、轮换与撤权，隔离双机及物理休眠待验）
 - [ ] PROT-005 P1 [快照克隆与回滚影响分析](backend.md#prot-005-快照克隆与回滚)和[快照删除](backend.md#prot-005-快照删除)（[快照页合成复核](ui-protection.md#快照与策略)已通过，[隔离来宾](vm-snapshots-validation.md)已验克隆、回滚、批量与递归删除及部分失败，卷恢复和物理休眠待验）
 - [ ] PROT-006 P1 Rclone 云同步、方向与删除风险提示（[远端连接与待验项](backend.md#prot-006-远端连接)，[双向传输与隔离验证](backend.md#prot-006-云同步任务)，[WebDAV 与 SFTP 回环验收](vm-rclone-validation.md)及[断连后重新预览与比对](vm-regression.md#第二轮深度验收)已通过，第三方云、成功依赖、失败告警与卸载保留待验）
-- [ ] PROT-007 P0 [保护总览、最近成功、恢复点](backend.md#prot-007-保护总览)、[保护目标与超期告警](backend.md#prot-007-保护目标与超期告警)、失败告警及[恢复演练](backend.md#prot-007-恢复演练)（[隔离双池](vm-acceptance-recovery.md)已验保护目标、独立演练、空样本和证据中断，超期与恢复通知、失败告警和样本不匹配仅合成验证，来宾重启及物理休眠待验）
+- [ ] PROT-007 P0 [保护总览、最近成功、恢复点](backend.md#prot-007-保护总览)、[保护目标与超期告警](backend.md#prot-007-保护目标与超期告警)、失败告警及[恢复演练](backend.md#prot-007-恢复演练)（[独立演练入口](ui-protection.md#复制任务弹窗)已做合成验证，[隔离双池](vm-acceptance-recovery.md)已验保护目标、独立演练、空样本和证据中断，超期与恢复通知、失败告警和样本不匹配仅合成验证，来宾重启及物理休眠待验）
 
 ## Phase 6 · 用户与共享
 

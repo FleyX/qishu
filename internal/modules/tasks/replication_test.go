@@ -143,3 +143,39 @@ func TestReplicaPolicy(t *testing.T) {
 		t.Fatal("dedicated editor blocked")
 	}
 }
+
+func TestReplicaListAndEditBoundary(t *testing.T) {
+	q := Request{Owner: hash("session"), Action: "listReplication"}
+	if !q.IsReplica() || !q.ValidReplica() || q.ReplicaChange() {
+		t.Fatal("list boundary")
+	}
+	q.Version = hash("version")
+	if q.ValidReplica() {
+		t.Fatal("list accepts version")
+	}
+	p := Replication{Source: "remote/a", Target: "local/b", Peer: "vault", Direction: "pull"}
+	task := ReplicaTask{Replication: p, Version: q.Version}
+	q.Action = "previewReplication"
+	q.Replication = &p
+	if q.ValidReplica() {
+		t.Fatal("manual edit")
+	}
+	q.Draft.Calendar = "daily"
+	p.Window = "01:00-04:00"
+	if !q.ValidReplica() || !task.matches(p, q.Version) || task.matches(p, hash("changed")) {
+		t.Fatal("edit binding")
+	}
+	for _, change := range []func(*Replication){
+		func(p *Replication) { p.Source = "remote/b" },
+		func(p *Replication) { p.Target = "local/a" },
+		func(p *Replication) { p.Recursive = true },
+		func(p *Replication) { p.Direction = "push" },
+		func(p *Replication) { p.Peer = "other" },
+	} {
+		next := p
+		change(&next)
+		if task.matches(next, q.Version) {
+			t.Fatal("scope changed")
+		}
+	}
+}

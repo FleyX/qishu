@@ -483,7 +483,11 @@ previewSchedule 接受 draft.name（qishu-snap_ 加 1–35 位小写字母、数
 
 管理员在复制任务页通过 POST /api/tasks/editor 提交 replication（source、target、recursive、window）。只读核对 reviewReplication 和预览 previewReplication 直接读取，前者不签发确认。空清单表示新目标的源端尚无快照。错误、无法读取和状态冲突不会返回空清单。预览按源端最新快照列出同一创建事务的目标项，当前限制 128 项，遇到递归范围漂移、同名替换、目标独有后代或快照分歧停止。仅支持未加密数据集。每项包含快照 GUID、基线和 full、incremental、resume 或 verified 模式。verified 只表示恢复点身份已核实。
 
-runReplication 由 systemd-run 创建一次性服务。响应成功仅表示已提交，必须重新只读核对。scheduleReplication 以 draft.calendar 和可选 draft.success 生成独立的 root 计划，任务中心管理启停、查看历史和成功依赖，失败沿用任务告警规则。复制计划仅支持新建，同名保存会冲突。普通编辑和历史恢复保护专用脚本，面板暂不能清空复制计划自身的下游。停用下游计时器仍可被成功触发，有关联时禁止删除。计划执行时使用同一范围的最新快照，存在待复制项时优先完成该批次。window 为空表示不限时，HH:MM-HH:MM 使用主机本地时间，含开始、不含结束，支持跨午夜。窗口外不发起新的磁盘操作，已经开始的原生流可能跨越结束时间。执行依赖 Debian 13 的 Python 3、systemd 和 OpenZFS。快照由外部或独立策略提供。
+管理员通过同一接口提交 listReplication 和空 draft，按系统单元列出本地与 SSH 复制计划。replicaTasks 返回 timer、version、calendar、success、source、target、recursive、window 及可选 direction、peer。读取失败或超出响应预算时以 replicaPartial 标明不完整，目录不可读返回不可用。此查询不运行复制脚本。运行记录单独从保护总览读取。
+
+从列表编辑时，reviewReplication、previewReplication 和 scheduleReplication 传同一顶层 version，确认仍传 draft.revision 单次票据、完整目标名和管理员密码。只允许更改日历、窗口与成功依赖，保留原执行器和启停状态。任务运行中、外部修改、依赖冲突、身份或范围变化时拒绝保存。未传 version 仍走原新建或手动执行路径。
+
+runReplication 由 systemd-run 创建一次性服务。响应成功仅表示已提交，必须重新只读核对。scheduleReplication 以 draft.calendar 和可选 draft.success 生成独立的 root 计划，任务中心管理启停、查看历史和成功依赖，失败沿用任务告警规则。新建时同名保存会冲突。普通编辑和历史恢复保护专用脚本，复制页可编辑或清空成功依赖。停用下游计时器仍可被成功触发，有关联时禁止删除。计划执行时使用同一范围的最新快照，存在待复制项时优先完成该批次。window 为空表示不限时，HH:MM-HH:MM 使用主机本地时间，含开始、不含结束，支持跨午夜。窗口外不发起新的磁盘操作，已经开始的原生流可能跨越结束时间。执行依赖 Debian 13 的 Python 3、systemd 和 OpenZFS。快照由外部或独立策略提供。
 
 手动单元回收后，Helper 按固定帧 `task replica-failures` 查询系统日志中最近 3999 条 PID 1 单元失败事件，仅接收符合手动复制服务名、执行 ID 和时间戳约束的结束证据。归档在启动和每五分钟采集，timer 为空，沿用任务失败告警、保留期和执行去重。只读核对独立显示同名目标最近可见的手动失败时间 replicaFailure（Unix 毫秒），该历史可能属于旧目标。日志缺失、轮转或超出查询上限时无法推断成功。当前范围无法核实时返回 replicaBlocked，审计记为未知，不签发确认。返修版已合成验证 PID 1 事件筛选、失败入库和站内告警去重、窗口检查、无令牌失败恢复、权限和只读展示，[隔离双池联验](vm-acceptance-replication.md)另核实真实手动单元中断、失败时间、增量续传及独立调度。手动失败的实际站内投递待验。
 

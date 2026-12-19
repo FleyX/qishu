@@ -59,28 +59,8 @@ func protectionPlan(d Draft, cloud func(Draft) bool) (ProtectionPlan, bool) {
 		p.Kind = "cloud"
 		return p, true
 	}
-	first, rest, _ := strings.Cut(d.Script, "\n")
-	mode, ok := strings.CutPrefix(first, replicaMarker)
+	c, direction, ok := parseReplica(d)
 	if !ok {
-		return p, false
-	}
-	const prefix = "exec /usr/bin/python3 -I - run "
-	key, _, _ := strings.Cut(strings.TrimPrefix(rest, prefix), " ")
-	raw, e := base64.StdEncoding.DecodeString(key)
-	var c replicaConfig
-	if e != nil || json.Unmarshal(raw, &c) != nil || !c.Valid() || !scheduleID.MatchString(c.Anchor) || c.Revision != "" {
-		return p, false
-	}
-	unit, body := c.unitTemplate()
-	direction := c.Direction
-	if direction == "" {
-		direction = "local"
-	}
-	script, ok := strings.CutPrefix(rest, prefix+c.encoded()+" <<'PY'\n")
-	runner, closed := strings.CutSuffix(script, "PY\n")
-	// 已安装的旧复制任务仍可读取计划，但没有按原生身份记录的成功时间。
-	legacy := direction != "drill" && hash(runner) == "6bc544d52500da859694ae671b9503f61f566f64ad59e3c57534f362193e19e9"
-	if d.Name != unit+".timer" || mode != direction || !ok || !closed || runner != body && !legacy {
 		return p, false
 	}
 	p.Kind = direction
@@ -92,6 +72,37 @@ func protectionPlan(d Draft, cloud func(Draft) bool) (ProtectionPlan, bool) {
 		p.Target = c.Source
 	}
 	return p, true
+}
+
+func parseReplica(d Draft) (replicaConfig, string, bool) {
+	if d.User != "root" || d.Calendar == "" || d.Reference != "" || d.Source != "" {
+		return replicaConfig{}, "", false
+	}
+	first, rest, _ := strings.Cut(d.Script, "\n")
+	mode, ok := strings.CutPrefix(first, replicaMarker)
+	if !ok {
+		return replicaConfig{}, "", false
+	}
+	const prefix = "exec /usr/bin/python3 -I - run "
+	key, _, _ := strings.Cut(strings.TrimPrefix(rest, prefix), " ")
+	raw, e := base64.StdEncoding.DecodeString(key)
+	var c replicaConfig
+	if e != nil || json.Unmarshal(raw, &c) != nil || !c.Valid() || !scheduleID.MatchString(c.Anchor) || c.Revision != "" {
+		return replicaConfig{}, "", false
+	}
+	unit, body := c.unitTemplate()
+	direction := c.Direction
+	if direction == "" {
+		direction = "local"
+	}
+	script, ok := strings.CutPrefix(rest, prefix+c.encoded()+" <<'PY'\n")
+	runner, closed := strings.CutSuffix(script, "PY\n")
+	// 已安装的旧复制任务仍可读取计划，但没有按原生身份记录的成功时间。
+	legacy := direction != "drill" && hash(runner) == "6bc544d52500da859694ae671b9503f61f566f64ad59e3c57534f362193e19e9"
+	if d.Name != unit+".timer" || mode != direction || !ok || !closed || runner != body && !legacy {
+		return replicaConfig{}, "", false
+	}
+	return c, direction, true
 }
 
 func ProtectionPlans(ctx context.Context, cloud func(Draft) bool) ProtectionEvidence {

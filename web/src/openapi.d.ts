@@ -3124,7 +3124,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule" | "previewReplication" | "reviewReplication" | "runReplication" | "scheduleReplication" | "previewDrill" | "reviewDrill" | "runDrill" | "scheduleDrill" | "cancelDrill" | "previewCredential" | "applyCredential";
+                        action: "open" | "preview" | "compare" | "save" | "previewImport" | "import" | "inspect" | "enable" | "disable" | "run" | "stop" | "delete" | "inspectScrub" | "previewScrub" | "startScrub" | "scheduleScrub" | "openSchedule" | "previewSchedule" | "saveSchedule" | "listReplication" | "previewReplication" | "reviewReplication" | "runReplication" | "scheduleReplication" | "previewDrill" | "reviewDrill" | "runDrill" | "scheduleDrill" | "cancelDrill" | "previewCredential" | "applyCredential";
                         credential?: {
                             /** @enum {string} */
                             operation: "create" | "public" | "activate" | "test" | "rotate" | "unlink";
@@ -3222,6 +3222,20 @@ export interface paths {
                                 credentialState?: "absent" | "incomplete" | "candidate" | "active" | "rotating";
                                 /** @description 仅含受限公钥授权行 */
                                 authorization?: string;
+                                replicaPartial?: boolean;
+                                replicaTasks?: {
+                                    timer: string;
+                                    version: string;
+                                    calendar: string;
+                                    success: string;
+                                    /** @enum {string} */
+                                    direction?: "push" | "pull";
+                                    peer?: string;
+                                    source: string;
+                                    target: string;
+                                    recursive: boolean;
+                                    window: string;
+                                }[];
                                 replicaBlocked?: boolean;
                                 schedule?: {
                                     dataset: string;

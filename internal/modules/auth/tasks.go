@@ -65,6 +65,11 @@ func (s *Service) TaskEditor(ctx context.Context, token, source string, m TaskCh
 		}
 		e.target = q.Credential.Name
 		e.action = q.Action + "_" + q.Credential.Operation
+	} else if q.Action == "listReplication" {
+		if m.Password != "" || m.ConfirmName != "" || !q.ValidReplica() {
+			return out, Invalid
+		}
+		e.action = q.Action
 	} else if q.Action == "cancelDrill" {
 		e.action = q.Action
 	} else if q.IsReplica() {

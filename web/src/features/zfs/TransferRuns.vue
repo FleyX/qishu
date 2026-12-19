@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
@@ -10,10 +10,11 @@ import type { paths } from "../../openapi";
 import { protectionMessages } from "./protectionMessages";
 type Overview =
   paths["/api/protection"]["get"]["responses"][200]["content"]["application/json"]["data"];
-const props = defineProps<{ cloud?: boolean }>();
+const props = defineProps<{ cloud?: boolean; initialOpen?: boolean }>();
 const { t, locale } = useI18n();
 const { t: label } = useI18n({ messages: protectionMessages });
-const expanded = ref(false);
+const emit = defineEmits<{ denied: [] }>();
+const expanded = ref(!!props.initialOpen);
 const { data, isFetching, error, refetch } = useQuery({
   queryKey: ["protection"],
   enabled: expanded,
@@ -23,6 +24,9 @@ const { data, isFetching, error, refetch } = useQuery({
   refetchOnReconnect: false,
   refetchOnWindowFocus: false,
   queryFn: ({ signal }) => request<Overview>("protection", { signal }),
+});
+watch(error, (e) => {
+  if (e instanceof ApiError && [401, 403].includes(e.status)) emit("denied");
 });
 const rows = computed(() =>
   props.cloud
@@ -44,7 +48,10 @@ function result(value: string) {
 }
 </script>
 <template>
-  <details @toggle="expanded = ($event.target as HTMLDetailsElement).open">
+  <details
+    :open="expanded"
+    @toggle="expanded = ($event.target as HTMLDetailsElement).open"
+  >
     <summary>{{ label("transfer") }}</summary>
     <template v-if="expanded">
       <ElButton :loading="isFetching" @click="refetch()">{{

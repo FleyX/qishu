@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -94,17 +95,17 @@ func (q Request) ReplicaChange() bool {
 }
 
 func (q Request) IsReplica() bool {
-	return q.Action == "previewDrill" || q.Action == "reviewDrill" || q.Action == "cancelDrill" || q.Replication != nil || q.ReplicaChange() || q.Action == "previewReplication" || q.Action == "reviewReplication"
+	return q.Action == "listReplication" || q.Action == "previewDrill" || q.Action == "reviewDrill" || q.Action == "cancelDrill" || q.Replication != nil || q.ReplicaChange() || q.Action == "previewReplication" || q.Action == "reviewReplication"
 }
 
 const replicaMarker = "# qishu-replica "
 
 func (q Request) ValidReplica() bool {
 	d, p := q.Draft, q.Replication
-	if q.Action == "cancelDrill" {
+	if q.Action == "cancelDrill" || q.Action == "listReplication" {
 		return len(q.Owner) == 64 && p == nil && d == (Draft{}) && !q.Confirmed && q.Schedule == nil && q.Credential == nil && q.Pool == "" && q.Version == "" && q.AuthorizedTarget == ""
 	}
-	if q.Credential != nil || q.Schedule != nil || p == nil || !p.Valid() || (p.Direction == "drill") != strings.HasSuffix(q.Action, "Drill") || q.Pool != "" || q.Version != "" || len(q.Owner) != 64 ||
+	if q.Credential != nil || q.Schedule != nil || p == nil || !p.Valid() || (p.Direction == "drill") != strings.HasSuffix(q.Action, "Drill") || q.Pool != "" || q.Version != "" && (p.Direction == "drill" || d.Calendar == "" || !scheduleID.MatchString(q.Version)) || len(q.Owner) != 64 ||
 		d != (Draft{Calendar: d.Calendar, Revision: d.Revision, Success: d.Success}) ||
 		!d.validPolicy() || d.Calendar == "" && (p.Window != "" || d.Success != "") {
 		return false
@@ -174,13 +175,35 @@ func replicate(ctx context.Context, q Request) Result {
 		takeReplica(q.Owner)
 		return Result{Code: "ok"}
 	}
+	if q.Action == "listReplication" {
+		return listReplication(ctx)
+	}
 	p, d := *q.Replication, q.Draft
 	spec := (replicaConfig{Replication: p}).encoded() + "|" + d.Calendar + "|" + d.Success
+	name, body := p.unitTemplate()
 	grant := takeReplica(q.Owner)
-	if q.ReplicaChange() && (grant.ticket != d.Revision || grant.spec != spec) {
+	var anchor string
+	if q.Version != "" {
+		old, task, savedAnchor, ok := readReplica(name+".timer", readFile)
+		if !ok || !task.matches(p, q.Version) {
+			return Result{Code: "conflict"}
+		}
+		control, _ := inspect(ctx, old)
+		if control == nil || control.Running || len(control.Dependencies) > 0 {
+			return Result{Code: "conflict"}
+		}
+		old.Revision = editRevision(old, !control.Enabled)
+		spec += "|" + old.Revision
+		old.Calendar, old.Success = d.Calendar, d.Success
+		// 编辑调度不升级已核实的旧版执行器。
+		_, runner, _ := strings.Cut(old.Script, " <<'PY'\n")
+		body = strings.TrimSuffix(runner, "PY\n")
+		d = old
+		anchor = savedAnchor
+	}
+	if q.ReplicaChange() && (grant.ticket != q.Draft.Revision || grant.spec != spec) {
 		return Result{Code: "conflict"}
 	}
-	name, body := p.unitTemplate()
 	review := q.Action == "reviewReplication" || q.Action == "reviewDrill"
 	r := Result{Code: "ok"}
 	if q.Action == "reviewReplication" {
@@ -203,6 +226,7 @@ func replicate(ctx context.Context, q Request) Result {
 	// 手动预览单次授权，时间窗口只限制独立调度。
 	config := replicaConfig{Replication: p}
 	config.Window = ""
+	config.Anchor = anchor
 	operation := "preview"
 	if q.Action == "reviewDrill" {
 		operation = "review"
@@ -221,6 +245,9 @@ func replicate(ctx context.Context, q Request) Result {
 	if q.Action == "reviewDrill" {
 		r.Drill = plan.Drill
 		r.ReplicaBlocked = len(plan.Items) == 0
+	}
+	if anchor != "" && plan.Anchor != anchor {
+		return Result{Code: "conflict"}
 	}
 	if len(plan.Items) == 0 {
 		if q.ReplicaChange() {
@@ -246,7 +273,9 @@ func replicate(ctx context.Context, q Request) Result {
 		config.Revision = ""
 		d.Name = name + ".timer"
 		d.User = "root"
-		d.Revision = ""
+		if q.Version == "" {
+			d.Revision = ""
+		}
 		mode := "local"
 		if p.Peer != "" || p.Direction == "drill" {
 			mode = p.Direction
@@ -262,4 +291,60 @@ func replicate(ctx context.Context, q Request) Result {
 		return Result{Code: "unknown"}
 	}
 	return Result{Code: "ok"}
+}
+
+type ReplicaTask struct {
+	Replication
+	Timer    string `json:"timer"`
+	Calendar string `json:"calendar"`
+	Success  string `json:"success"`
+	Version  string `json:"version"`
+}
+
+func (task ReplicaTask) matches(next Replication, version string) bool {
+	next.Window = task.Window
+	return task.Version == version && task.Replication == next
+}
+
+func readReplica(name string, read func(string) (string, bool)) (Draft, ReplicaTask, string, bool) {
+	d, reason := loadDraft(name, map[string]string{"root": "0:0"}, false, read)
+	c, _, ok := parseReplica(d)
+	if reason != "" || !ok || c.Direction == "drill" {
+		return Draft{}, ReplicaTask{}, "", false
+	}
+	d.Revision = revision(d, "0:0", scriptIdentity(d))
+	return d, ReplicaTask{c.Replication, name, d.Calendar, d.Success, d.Revision}, c.Anchor, true
+}
+
+func listReplication(ctx context.Context) Result {
+	entries, err := os.ReadDir(units)
+	if err != nil {
+		return Result{Code: "unavailable"}
+	}
+	r := Result{Code: "ok"}
+	// 给 Helper 的 256 KiB 响应帧预留信封和其他字段。
+	remaining := 240 << 10
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(name, "qishu-replica_") || !ValidName.MatchString(name) {
+			continue
+		}
+		if ctx.Err() != nil {
+			r.ReplicaPartial = true
+			break
+		}
+		_, task, _, ok := readReplica(name, readFile)
+		if !ok {
+			r.ReplicaPartial = true
+			continue
+		}
+		encoded, _ := json.Marshal(task)
+		remaining -= len(encoded) + 1
+		if remaining < 0 {
+			r.ReplicaPartial = true
+			break
+		}
+		r.ReplicaTasks = append(r.ReplicaTasks, task)
+	}
+	return r
 }
