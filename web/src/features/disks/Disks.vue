@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SmartResults from "./SmartResults.vue";
 import SmartPlans from "./SmartPlans.vue";
 import Initialize from "./Initialize.vue";
 import Check from "./Check.vue";
@@ -22,7 +23,7 @@ import type { paths } from "../../openapi";
 type Inventory =
   paths["/api/disks"]["get"]["responses"][200]["content"]["application/json"]["data"];
 const props = defineProps<{ admin: boolean }>();
-const plans = ref(false);
+const tab = ref<"list" | "plans" | "history">("list");
 const route = useRoute();
 const { t, locale } = useI18n();
 const { data, error, isFetching, refetch } = useQuery({
@@ -189,6 +190,13 @@ const manageable = computed(
     !error.value &&
     data.value?.mode === "native",
 );
+watch(
+  manageable,
+  (ok) => {
+    if (!ok) tab.value = "list";
+  },
+  { flush: "sync" },
+);
 const canCheck = computed(
   () =>
     manageable.value &&
@@ -285,14 +293,23 @@ function capacity(n?: number) {
 <template>
   <section :aria-busy="isFetching" class="inventory" ref="inventory">
     <nav v-if="manageable">
-      <ElButton :aria-pressed="!plans" @click="plans = false">{{
+      <ElButton :aria-pressed="tab === 'list'" @click="tab = 'list'">{{
         label("diskList")
-      }}</ElButton><ElButton :aria-pressed="plans" @click="plans = true">{{
-        label("plans")
+      }}</ElButton><ElButton
+        :aria-pressed="tab === 'plans'"
+        @click="tab = 'plans'"
+        >{{ label("plans") }}</ElButton
+      >
+      <ElButton :aria-pressed="tab === 'history'" @click="tab = 'history'">{{
+        label("history")
       }}</ElButton>
     </nav>
+    <SmartResults
+      v-if="tab === 'history' && manageable"
+      @denied="denied = true"
+    />
     <SmartPlans
-      v-if="plans && manageable && data"
+      v-else-if="tab === 'plans' && manageable && data"
       :disks="data.items"
       @denied="denied = true"
     />
@@ -432,7 +449,7 @@ function capacity(n?: number) {
         </table>
       </template>
     </ResourceList>
-    <template v-if="!plans && data && !error && !denied">
+    <template v-if="tab === 'list' && data && !error && !denied">
       <p class="note">{{ label("hint") }} {{ label("role") }}</p>
       <ElDrawer
         v-model="open"
@@ -508,6 +525,7 @@ function capacity(n?: number) {
           >
             <h3>{{ label("check") }}</h3>
             <Check
+              @denied="denied = true"
               ref="check"
               :key="disk.name + disk.fingerprint"
               :name="disk.name"

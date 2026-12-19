@@ -1608,6 +1608,39 @@ paths:
                                   targets: { type: array, items: { type: string } }
                                   mounts: { type: array, items: { type: integer } }
         default: *error
+  /api/disks/history:
+    get:
+      security: *session
+      responses:
+        '200':
+          description: 管理员只读逐盘自检记录，时间为 Unix 毫秒
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [items, partial]
+                    properties:
+                      partial: { type: boolean }
+                      items:
+                        type: array
+                        items:
+                          type: object
+                          required: [timer, run, target, device, test, state, at, end, size]
+                          properties:
+                            timer: { type: string }
+                            run: { type: string }
+                            target: { type: string }
+                            device: { type: string }
+                            test: { type: string, enum: [short, long] }
+                            state: { type: string, enum: [started, inProgress, passed, failed, startFailed, unknown, busy, running, sleeping, powerUnknown, unsupported, unverified, identity, changed, tool] }
+                            at: { type: integer }
+                            end: { type: integer }
+                            size: { type: integer }
+        default: *error
   /api/disks/check:
     post:
       security: *session
@@ -1637,7 +1670,7 @@ paths:
                     type: object
                     required: [code, ticket]
                     properties:
-                      code: { type: string, enum: [ready, ok, started, busy, changed, unavailable, failed, missing, unsupported, unknown] }
+                      code: { type: string, enum: [ready, ok, started, startFailed, busy, changed, unavailable, failed, missing, unsupported, unknown] }
                       ticket: { type: string }
                       reading: *diskReading
                       power:

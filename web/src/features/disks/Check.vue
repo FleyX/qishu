@@ -8,6 +8,7 @@ import { write, message } from "../auth/session";
 import type { paths } from "../../openapi";
 type Post = paths["/api/disks/check"]["post"];
 type Reply = Post["responses"][200]["content"]["application/json"]["data"];
+const emit = defineEmits<{ denied: [] }>();
 const props = defineProps<{ name: string; fingerprint: string }>();
 const { t } = useI18n();
 const client = useQueryClient();
@@ -61,13 +62,19 @@ async function check(test?: "short" | "long") {
       ticket.value = result.ticket;
     else notice.value = "check_" + result.code;
   } catch (e) {
+    if (e instanceof ApiError && [401, 403].includes(e.status)) {
+      emit("denied");
+    }
     notice.value =
       body.confirmed &&
       !(e instanceof ApiError && [401, 403].includes(e.status))
         ? "check_unknown"
         : message(e);
   } finally {
-    if (!body.test || body.confirmed || notice.value === "check_changed") {
+    if (
+      !disposed &&
+      (!body.test || body.confirmed || notice.value === "check_changed")
+    ) {
       await Promise.all(
         ["monitor", "disks"].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),

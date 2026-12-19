@@ -865,6 +865,12 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 					failure(w, 503, "unavailable")
 					return
 				}
+			case "/api/disks/history":
+				if r.URL.RawQuery != "" {
+					err = auth.Invalid
+					break
+				}
+				data, err = s.SmartHistory(ctx, token)
 			case "/api/disks":
 				user, check := s.Observe(ctx, token, false)
 				if check != nil {
@@ -1134,6 +1140,7 @@ func authRoutes(r chi.Router, s *auth.Service, scanner *environment.Scanner, liv
 	r.Get("/api/operations", handler)
 	r.Post("/api/operations/{id}/cancel", handler)
 	r.Get("/api/disks", handler)
+	r.Get("/api/disks/history", handler)
 	r.Get("/api/zfs/monitor", handler)
 	r.Get("/api/zfs/pools", handler)
 	r.Post("/api/disks/check", handler)

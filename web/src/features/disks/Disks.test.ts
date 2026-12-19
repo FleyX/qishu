@@ -377,3 +377,70 @@ it("samples on entry and explicit refresh only, keeps failures local and stops o
     vi.unstubAllGlobals();
   }
 });
+
+it("shows per-disk history without starting tests and drops it on denial", async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/disks", component: Disks }],
+  });
+  await router.push("/disks");
+  const client = new QueryClient();
+  const target = "a".repeat(64);
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(snapshot([]))
+    .mockResolvedValueOnce(
+      Response.json({
+        data: {
+          partial: true,
+          items: [
+            "startFailed",
+            "failed",
+            "sleeping",
+            "inProgress",
+            "unknown",
+            "passed",
+          ].map((state, i) => ({
+            timer: "manual",
+            target,
+            run: String(i),
+            at: 10,
+            test: "short",
+            state,
+          })),
+        },
+      }),
+    );
+  vi.stubGlobal("fetch", fetch);
+  const page = mount(Disks, {
+    props: { admin: true },
+    global: {
+      plugins: [router, i18n, [VueQueryPlugin, { queryClient: client }]],
+    },
+  });
+  try {
+    await flushPromises();
+    await page.findAll("nav button")[2].trigger("click");
+    await flushPromises();
+    expect(page.text()).toContain(target);
+    expect(page.text()).toContain("启动失败");
+    expect(page.text()).toContain("自检失败");
+    expect(page.text()).toContain("跳过");
+    expect(page.text()).toContain("记录不完整");
+    expect(fetch.mock.calls.map((args) => args[0])).toEqual([
+      "/api/disks",
+      "/api/disks/history",
+    ]);
+    fetch.mockResolvedValueOnce(
+      Response.json({ error: { code: "forbidden" } }, { status: 403 }),
+    );
+    await client.refetchQueries({ queryKey: ["smartHistory"] });
+    await flushPromises();
+    expect(page.text()).not.toContain(target);
+    expect(page.find("nav").exists()).toBe(false);
+  } finally {
+    page.unmount();
+    client.clear();
+    vi.unstubAllGlobals();
+  }
+});

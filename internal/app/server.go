@@ -130,6 +130,7 @@ func serve(ctx context.Context, c config.Config, l net.Listener, service *auth.S
 		if !service.ObservationOnly {
 			samples := live.AlertSamples()
 			workers.Go(func() { service.RunDeliveries(workerCtx) })
+			workers.Go(func() { service.RunSmartAlerts(workerCtx) })
 			workers.Go(func() { service.RunAlerts(workerCtx, samples) })
 		}
 

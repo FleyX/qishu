@@ -14,6 +14,13 @@ func TestSmartPlanBoundary(t *testing.T) {
 	if parseSmart(d) == nil || !smartEdit.permits(Draft{}, d) || ordinaryEdit.permits(d, Draft{}) || ordinaryEdit.permits(Draft{}, d) {
 		t.Fatal("ownership")
 	}
+	legacy := d
+	before, rest, _ := strings.Cut(d.Script, "        if not running and 'attempt' not in row:")
+	_, after, _ := strings.Cut(rest, "        return ('running'")
+	legacy.Script = strings.Replace(before+"        return ('running'"+after, "size=len(plan['targets']), ", "", 1)
+	if !smartEdit.permits(legacy, d) || parseSmart(legacy) == nil {
+		t.Fatal("legacy plan")
+	}
 	foreign := d
 	foreign.Script += "echo changed"
 	if smartEdit.permits(foreign, d) || smartEdit.permits(d, foreign) {
@@ -75,6 +82,12 @@ plan['skip']=False
 for responses,current,expected in [([status(245)],True,'running'),([status(0,False)],True,'unsupported'),([status(0)],False,'changed'),([status(0),(0,b''),status(248)],True,'started'),([status(0),(0,b''),status(0)],True,'unknown'),([status(0),(4,b'')],True,'startFailed')]:
     assert m['check'](lambda *args:responses.pop(0),'sat',plan,lambda:current,{})==expected
     assert not responses
+old=m['json'].loads(status(0)[1])
+old['ata_smart_self_test_log']={'standard':{'table':[{'type':{'value':1},'status':{'value':0},'lifetime_hours':45}]}}
+steps=[(0,m['json'].dumps(old)),(0,b''),status(245)]
+row={}
+assert m['check'](lambda *args:steps.pop(0),'sat',plan,lambda:True,row)=='started'
+assert row['prior']==[[1,0,45]]
 with tempfile.TemporaryDirectory() as tmp:
     root=scope['ROOT']=m['Path'](tmp)
     def disk(name,id):

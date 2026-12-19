@@ -89,3 +89,30 @@ func TestSmartAlertEvidence(t *testing.T) {
 		t.Fatal(inbox, err)
 	}
 }
+
+func TestSelfTestAlerts(t *testing.T) {
+	ctx := t.Context()
+	s, now := fixture(t)
+	token := signedIn(t, s, "test")
+	p, err := s.Alerts(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Rules["smart"] = AlertRule{Enabled: true, Level: "warning"}
+	if err = s.ChangeAlerts(ctx, token, p); err != nil {
+		t.Fatal(err)
+	}
+	var h disks.TestHistory
+	for i, state := range []string{"startFailed", "failed", "sleeping", "unknown", "passed", "running"} {
+		h.Items = append(h.Items, disks.TestRecord{Timer: "manual", Run: "shared", Device: "sda", Target: strings.Repeat(string(rune('a'+i)), 64), State: state, At: now.UnixMilli()})
+	}
+	for range 2 {
+		if err = s.testAlerts(ctx, h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := s.Deliveries(ctx, token, 0)
+	if err != nil || len(rows) != 2 || !strings.Contains(rows[0].Summary, "自检失败") || !strings.Contains(rows[1].Summary, "启动失败") || !strings.Contains(rows[1].Summary, "sda@") {
+		t.Fatal(rows, err)
+	}
+}

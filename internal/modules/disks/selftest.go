@@ -26,7 +26,9 @@ type testLog struct {
 	} `json:"ata_smart_data"`
 	Log struct {
 		Standard struct {
+			Count *int `json:"count"`
 			Table []struct {
+				Hours  *uint64    `json:"lifetime_hours"`
 				Type   smartValue `json:"type"`
 				Status smartValue `json:"status"`
 			} `json:"table"`
@@ -36,6 +38,7 @@ type testLog struct {
 		Operation smartValue `json:"current_self_test_operation"`
 		Progress  *int       `json:"current_self_test_completion_percent"`
 		Table     []struct {
+			Hours  *uint64    `json:"power_on_hours"`
 			Code   smartValue `json:"self_test_code"`
 			Result smartValue `json:"self_test_result"`
 		} `json:"table"`
@@ -193,4 +196,35 @@ func selfCheck(t target, run func(...string) ([]byte, int), current func() bool)
 		after.Code = "started"
 	}
 	return after
+}
+
+func entries(b []byte, kind string) []entry {
+	var l testLog
+	if json.Unmarshal(b, &l) != nil {
+		return nil
+	}
+	rows := []entry{}
+	if kind == "nvme" {
+		if l.NVMe.Table == nil {
+			return nil
+		}
+		for _, r := range l.NVMe.Table {
+			if r.Code.Value == nil || r.Result.Value == nil || r.Hours == nil {
+				return nil
+			}
+			rows = append(rows, entry{uint64(*r.Code.Value), uint64(*r.Result.Value), *r.Hours})
+		}
+	} else {
+		log := l.Log.Standard
+		if log.Table == nil && (log.Count == nil || *log.Count != 0) {
+			return nil
+		}
+		for _, r := range log.Table {
+			if r.Type.Value == nil || r.Status.Value == nil || r.Hours == nil {
+				return nil
+			}
+			rows = append(rows, entry{uint64(*r.Type.Value), uint64(*r.Status.Value), *r.Hours})
+		}
+	}
+	return rows
 }

@@ -97,6 +97,16 @@ def check(run, kind, plan, current, row):
             if value and 'attempt' in row and value != {'short': 1, 'long': 2}[plan['test']]:
                 return 'unverified', None
             running = value != 0
+        if not running and 'attempt' not in row:
+            # 只保存关联所需的类型、结果和通电小时，避免原始报告进入记录。
+            rows = log.get('table')
+            if rows is None and log.get('count') == 0:
+                rows = []
+            if isinstance(rows, list) and len(rows) <= 21:
+                a, b, h = ('type', 'status', 'lifetime_hours') if kind == 'sat' else ('self_test_code', 'self_test_result', 'power_on_hours')
+                entries = [[r.get(a, {}).get('value'), r.get(b, {}).get('value'), r.get(h)] for r in rows]
+                if all(type(v) is int and 0 <= v <= 2**53 for entry in entries for v in entry):
+                    row['prior'] = entries
         return ('running' if running else 'idle'), hashlib.sha256(json.dumps(log, sort_keys=True).encode()).hexdigest()
 
     state, row['baseline'] = status()
@@ -171,7 +181,7 @@ def execute(timer, plan, record, pause=time.sleep):
     invocation = uuid.uuid4().hex
 
     def one(identity):
-        row = dict(timer=timer, run=invocation, target=identity, test=plan['test'],
+        row = dict(size=len(plan['targets']), timer=timer, run=invocation, target=identity, test=plan['test'],
                    at=time.time_ns() // 1000000)
         try:
             state = probe(identity, plan, row)

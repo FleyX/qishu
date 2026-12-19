@@ -1614,6 +1614,7 @@ export const i18n = createI18n({
       testState_unknown: "结果未知",
       testState_unsupported: "不支持自检",
       check_busy: "已有自检进行中，未重复启动。",
+      check_startFailed: "启动自检失败，请核对自检记录。",
       check_started:
         "已观察到自检运行，结果待定。稍后手动检测 SMART 核对报告。",
       diskCheck: "手动检测 SMART",
@@ -3736,6 +3737,7 @@ export const i18n = createI18n({
       testState_unknown: "Outcome unknown",
       testState_unsupported: "Self-tests unsupported",
       check_busy: "A test is running. No duplicate started.",
+      check_startFailed: "Failed to start the test. Check self-test history.",
       check_started:
         "Test running. Outcome pending. Check SMART manually later for the report.",
       diskCheck: "Check SMART manually",

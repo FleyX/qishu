@@ -71,6 +71,8 @@ type storedAlerts struct {
 	Policy           AlertPolicy
 	Since            int64
 	SMART            map[string]smartIncident `json:",omitempty"`
+	TestFailures     map[string]bool          `json:",omitempty"`
+	TestSince        int64                    `json:",omitempty"`
 }
 
 func defaultAlerts() AlertPolicy {
@@ -188,6 +190,9 @@ func (s *Service) ChangeAlerts(ctx context.Context, token string, p AlertPolicy)
 			if !p.Rules["service"].Enabled || p.Services[name] == "ignore" || incident.Cause == services.Stopped && p.Services[name] != "watch" {
 				delete(a.ServiceIncidents, name)
 			}
+		}
+		if !a.Policy.Rules["smart"].Enabled && p.Rules["smart"].Enabled {
+			a.TestSince = s.now().UnixMilli()
 		}
 		a.Policy = p
 		if !p.Rules["protection"].Enabled {

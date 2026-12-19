@@ -58,11 +58,12 @@ func (q Check) Valid() bool {
 }
 
 type Result struct {
-	Power    *PowerSample `json:"power,omitempty"`
-	Code     string       `json:"code"`
-	Ticket   string       `json:"ticket,omitempty"`
-	Sequence string       `json:"sequence,omitempty"`
-	Reading  *Reading     `json:"reading,omitempty"`
+	startFailed bool
+	Power       *PowerSample `json:"power,omitempty"`
+	Code        string       `json:"code"`
+	Ticket      string       `json:"ticket,omitempty"`
+	Sequence    string       `json:"sequence,omitempty"`
+	Reading     *Reading     `json:"reading,omitempty"`
 }
 type target struct {
 	name, id, seq, kind, dev, test string
@@ -115,7 +116,44 @@ type grant struct {
 type Grants map[string]grant
 
 func (g Grants) Run(ctx context.Context, q Check, owner string) Result {
-	return g.run(ctx, q, owner, resolve, probeSMART)
+	return g.runRecorded(ctx, q, owner, resolve, probeSMART, func(row evidence) error { return row.append(smartStore, 0) })
+}
+func (g Grants) runRecorded(ctx context.Context, q Check, owner string, lookup func(context.Context, Check) (target, string), probe func(context.Context, target, *evidence) Result, save func(evidence) error) Result {
+	var row evidence
+	if q.Confirmed {
+		row = newManual(q)
+	}
+	accepted := false
+	result := g.run(ctx, q, owner, func(ctx context.Context, q Check) (target, string) {
+		accepted = true
+		return lookup(ctx, q)
+	}, func(ctx context.Context, t target) Result { return probe(ctx, t, &row) })
+	if accepted && q.Confirmed {
+		row.End = time.Now().UnixMilli()
+		row.State = result.Code
+		switch result.Code {
+		case "busy":
+			if result.Reading != nil && result.Reading.Test != nil && result.Reading.Test.State == "running" {
+				row.State = "running"
+			}
+		case "started", "changed", "unsupported":
+		case "missing":
+			row.State = "tool"
+		default:
+			row.State = "unverified"
+			if row.Attempt > 0 {
+				row.State = "unknown"
+				if result.startFailed {
+					row.State = "startFailed"
+					result.Code = "startFailed"
+				}
+			}
+		}
+		if save(row) != nil {
+			return Result{Code: "unknown"}
+		}
+	}
+	return result
 }
 func (g Grants) run(ctx context.Context, q Check, owner string, lookup func(context.Context, Check) (target, string), probe func(context.Context, target) Result) Result {
 	changed := Result{Code: "changed"}
@@ -160,7 +198,7 @@ func (g Grants) run(ctx context.Context, q Check, owner string, lookup func(cont
 	return r
 }
 
-func probeSMART(ctx context.Context, t target) Result {
+func probeSMART(ctx context.Context, t target, row *evidence) Result {
 	unknown := Result{Code: "unknown"}
 	// 自检须先核销票据。固定句柄并复核内核实例号。
 	node, err := unix.Open("/dev/"+t.name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
@@ -186,17 +224,50 @@ func probeSMART(ctx context.Context, t target) Result {
 	if ctx.Err() != nil || err != nil || strconv.FormatUint(seq, 10) != t.seq {
 		return unknown
 	}
+	// 主动检测不阻止健康读取，计划正持有排他锁时放弃本次归属判断。
+	canReconcile := t.test == "" && unix.Flock(fd, unix.LOCK_SH|unix.LOCK_NB) == nil
+	var log []entry
+	var startFailed bool
 	run := func(args ...string) ([]byte, int) {
 		args = append(args, "-d", t.kind, "/proc/self/fd/3")
 		cmd := exec.CommandContext(ctx, smartctl, args...)
 		cmd.ExtraFiles = []*os.File{f}
 		cmd.Env = []string{"LC_ALL=C"}
-		return runSMART(ctx, cmd)
+		start := len(args) > 1 && args[1] == "-t"
+		if start {
+			row.Attempt = time.Now().UnixMilli()
+			row.Prior = log
+		}
+		b, status := runSMART(ctx, cmd)
+		if start {
+			startFailed = status >= 0 && status&7 != 0
+		} else if status >= 0 && status&7 == 0 {
+			log = entries(b, t.kind)
+		} else {
+			log = nil
+		}
+		return b, status
 	}
-	return sampleSMART(t, run, func() bool {
+	current := func() bool {
 		current, code := resolve(ctx, Check{Name: t.name, Fingerprint: t.id, Test: t.test})
 		return code == "" && current == t && ctx.Err() == nil
-	})
+	}
+	result := sampleSMART(t, run, current)
+	result.startFailed = startFailed
+	if canReconcile && current() {
+		var report *SelfTest
+		if result.Code == "ok" && result.Reading != nil {
+			report = result.Reading.Test
+		}
+		if rows, partial := readHistory(smartStore, 0); !partial {
+			if update := reconcileTest(rows, t.id, log, report, time.Now().UnixMilli()); update != nil {
+				if update.append(smartStore, 0) != nil {
+					return Result{Code: "unknown", Power: result.Power, Reading: result.Reading}
+				}
+			}
+		}
+	}
+	return result
 }
 
 const smartLimit = 256 << 10

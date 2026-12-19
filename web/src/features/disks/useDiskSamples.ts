@@ -24,6 +24,13 @@ export function useDiskSamples(
     pending.value = false;
   }
   watch(
+    denied,
+    (lost) => {
+      if (lost) clear();
+    },
+    { flush: "sync" },
+  );
+  watch(
     admin,
     () => {
       clear();

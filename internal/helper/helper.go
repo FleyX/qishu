@@ -141,6 +141,12 @@ func (e endpoint) dispatch(ctx context.Context, c *net.UnixConn) (owned bool) {
 	switch kind {
 	case "transfer":
 		return e.startTransfer(ctx, c, body)
+	case "smartHistory":
+		if e.owner == 0 && e.currentWeb() {
+			if b, err := json.Marshal(disks.History()); err == nil && len(b) <= evidenceLimit {
+				c.Write(b)
+			}
+		}
 	case "listeners":
 		if e.owner == 0 && e.currentWeb() {
 			serveListeners(c)
@@ -409,6 +415,8 @@ func readFrame(r io.Reader) (string, []byte, error) {
 		return "", nil, errors.New("请求帧过长")
 	}
 	switch {
+	case string(body) == historyFrame:
+		return "smartHistory", body, nil
 	case string(body) == listenersFrame:
 		return "listeners", body, nil
 	case string(body) == eventsFrame:

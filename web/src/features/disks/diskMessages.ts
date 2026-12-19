@@ -1,6 +1,7 @@
 export const diskMessages = {
   "zh-CN": {
     diskList: "磁盘列表",
+    history: "自检记录",
     plans: "SMART 测试计划",
     raw: "原始容量",
     model: "型号",
@@ -26,6 +27,7 @@ export const diskMessages = {
   },
   en: {
     diskList: "Disk list",
+    history: "Self-test history",
     plans: "SMART test plans",
     raw: "Raw size",
     model: "Model",

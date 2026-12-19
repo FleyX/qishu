@@ -2413,6 +2413,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/disks/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 管理员只读逐盘自检记录，时间为 Unix 毫秒 */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                partial: boolean;
+                                items: {
+                                    timer: string;
+                                    run: string;
+                                    target: string;
+                                    device: string;
+                                    /** @enum {string} */
+                                    test: "short" | "long";
+                                    /** @enum {string} */
+                                    state: "started" | "inProgress" | "passed" | "failed" | "startFailed" | "unknown" | "busy" | "running" | "sleeping" | "powerUnknown" | "unsupported" | "unverified" | "identity" | "changed" | "tool";
+                                    at: number;
+                                    end: number;
+                                    size: number;
+                                }[];
+                            };
+                        };
+                    };
+                };
+                /** @description 请求失败 */
+                default: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: {
+                                /** @enum {string} */
+                                code: "invalid_request" | "invalid_credentials" | "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "rate_limited" | "unavailable" | "confirmation_required" | "last_admin" | "account_conflict" | "settings_conflict" | "settings_readonly" | "settings_recovery" | "cannot_cancel" | "scan_busy" | "editor_invalid" | "editor_policy" | "editor_calendar" | "editor_expired" | "editor_identity" | "editor_reference" | "editor_script" | "editor_service_changed" | "editor_timer_changed" | "editor_script_changed" | "editor_conflict" | "editor_unsafe" | "editor_unknown" | "editor_removed" | "editor_restored" | "editor_unavailable" | "editor_peer_identity" | "editor_peer_denied" | "editor_peer_unavailable";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/disks/check": {
         parameters: {
             query?: never;
@@ -2451,7 +2517,7 @@ export interface paths {
                         "application/json": {
                             data: {
                                 /** @enum {string} */
-                                code: "ready" | "ok" | "started" | "busy" | "changed" | "unavailable" | "failed" | "missing" | "unsupported" | "unknown";
+                                code: "ready" | "ok" | "started" | "startFailed" | "busy" | "changed" | "unavailable" | "failed" | "missing" | "unsupported" | "unknown";
                                 ticket: string;
                                 reading?: {
                                     /** @enum {string} */

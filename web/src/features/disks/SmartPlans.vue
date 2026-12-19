@@ -7,6 +7,7 @@ import { useI18n } from "vue-i18n";
 import { request, ApiError } from "../../api";
 import { write, message } from "../auth/session";
 import Control from "../tasks/Control.vue";
+import SmartResults from "../disks/SmartResults.vue";
 import SmartLast from "../tasks/SmartLast.vue";
 import type { paths } from "../../openapi";
 type Inventory =
@@ -273,7 +274,10 @@ async function save() {
                 )
           }}
         </p>
-        <SmartLast :name="item.name" />
+        <SmartLast :name="item.name" @denied="deny" /><SmartResults
+          :timer="item.name"
+          @denied="deny"
+        />
         <ElButton :disabled="busy" @click="open(item.name)">{{
           t("edit")
         }}</ElButton>

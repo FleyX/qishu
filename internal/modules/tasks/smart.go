@@ -49,8 +49,18 @@ func (p SmartPlan) script(name string) string {
 func parseSmart(d Draft) *SmartPlan {
 	line, _, _ := strings.Cut(d.Script, "\n")
 	var p SmartPlan
-	if !smartName.MatchString(d.Name) || d.User != "root" || json.Unmarshal([]byte(strings.TrimPrefix(line, smartMarker)), &p) != nil || !p.valid() || d.Script != p.script(d.Name) {
+	if !smartName.MatchString(d.Name) || d.User != "root" || json.Unmarshal([]byte(strings.TrimPrefix(line, smartMarker)), &p) != nil || !p.valid() {
 		return nil
+	}
+	expected := p.script(d.Name)
+	if d.Script != expected {
+		// 旧脚本仍由主机独立运行，只接受完全一致的旧正文和当前参数头。
+		prefix := strings.TrimSuffix(expected, smartBody+"PY\n")
+		body, ok := strings.CutPrefix(d.Script, prefix)
+		body, end := strings.CutSuffix(body, "PY\n")
+		if !ok || !end || hash(body) != "87402a0b00d7ad4bab071d66e30c653fee8b94818e5e8930c32ae39fce376550" {
+			return nil
+		}
 	}
 	return &p
 }

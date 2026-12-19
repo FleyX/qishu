@@ -32,6 +32,21 @@ it.each([
           ],
           partial: true,
         });
+      if (path === "/api/disks/history")
+        return reply({
+          partial: false,
+          items: ["failed", "sleeping", "started"]
+            .map((state) => ({
+              timer: name,
+              run: "new",
+              state,
+              size: 3,
+              at: 100,
+            }))
+            .concat([
+              { timer: name, run: "old", state: "passed", size: 1, at: 1 },
+            ]),
+        });
       if (path.startsWith("/api/tasks/history"))
         return reply({ items: [{ result: "failed" }] });
       if (path === "/api/csrf") return reply({ csrf: "synthetic" });
@@ -63,6 +78,9 @@ it.each([
     try {
       await flushPromises();
       expect(page.findAll("article")).toHaveLength(1);
+      expect(page.text()).toContain("自检失败 × 1");
+      expect(page.text()).toContain("跳过 · 休眠 × 1");
+      expect(page.text()).not.toContain("通过 × 1");
       expect(page.find("form").exists()).toBe(false);
       expect(page.text()).toContain(
         new Date(row.next).toLocaleString(i18n.global.locale.value),

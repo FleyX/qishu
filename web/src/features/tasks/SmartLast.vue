@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useQuery } from "@tanstack/vue-query";
 import { useI18n } from "vue-i18n";
-import { request } from "../../api";
+import { watch } from "vue";
+import { ApiError, request } from "../../api";
 import type { paths } from "../../openapi";
 type History =
   paths["/api/tasks/history"]["get"]["responses"][200]["content"]["application/json"]["data"];
@@ -17,6 +18,14 @@ const { data, error, isPending } = useQuery<History>({
       signal,
     }),
 });
+const emit = defineEmits<{ denied: [] }>();
+watch(
+  error,
+  (e) => {
+    if (e instanceof ApiError && [401, 403].includes(e.status)) emit("denied");
+  },
+  { immediate: true },
+);
 </script>
 <template>
   <div>

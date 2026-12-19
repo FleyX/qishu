@@ -113,3 +113,11 @@ func Disk(ctx context.Context, q disks.Check, owner string) disks.Result {
 	}
 	return result
 }
+
+const historyFrame = "disk history\n"
+
+func SmartHistory(ctx context.Context) (disks.TestHistory, error) {
+	var out disks.TestHistory
+	err := readEvidence(ctx, historyFrame, &out)
+	return out, err
+}

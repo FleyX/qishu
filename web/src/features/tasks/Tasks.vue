@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SmartResults from "../disks/SmartResults.vue";
 import SmartLast from "./SmartLast.vue";
 import { computed, ref, watch } from "vue";
 import ResourceList, {
@@ -23,8 +24,9 @@ const session = useQueryClient().getQueryData<{
   role: string;
   observation?: boolean;
 }>(["session"]);
-const admin =
-  !props.recent && session?.role === "admin" && !session.observation;
+const admin = ref(
+  !props.recent && session?.role === "admin" && !session.observation,
+);
 const route = props.recent ? undefined : useRoute();
 const { t, te, locale } = useI18n();
 const { data, isPending, isFetching, error, refetch } = useQuery({
@@ -305,6 +307,15 @@ function next(task: Task) {
                     item.name.startsWith('qishu-smart_')
                   "
                   :name="item.name"
+                /><SmartResults
+                  @denied="admin = false"
+                  v-if="
+                    admin &&
+                    data.mode === 'native' &&
+                    item.owner === 'managed' &&
+                    item.name.startsWith('qishu-smart_')
+                  "
+                  :timer="item.name"
                 />
               </td>
               <td>{{ label(item.boot) }}</td>
