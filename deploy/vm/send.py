@@ -29,7 +29,7 @@ def initialize(stream, password_path=None):
     stream.flush()
 
 
-def confirm(channel, host, binary):
+def check_production_target(channel, host, binary):
     ready = channel.stdout.readline().split()
     if len(ready) != 3 or ready[0] != b"READY" or ready[2] not in (b"fresh", b"upgrade", b"manage"):
         sys.exit("生产主机预检失败")
@@ -40,8 +40,6 @@ def confirm(channel, host, binary):
     mode = "正常管理模式（允许系统写操作）" if ready[2] != b"upgrade" else "只读观察模式"
     print(f"生产 {host} Debian 13 {ready[1].decode()} {action}，{mode}")
     print(f"SHA-256 {hashlib.sha256(binary).hexdigest()}")
-    if input("输入完整生产主机名确认，其他输入取消：") != host:
-        sys.exit("已取消生产部署")
 
 
 def deploy(target, production=False, manage=False):
@@ -79,7 +77,7 @@ def deploy(target, production=False, manage=False):
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         try:
             if production:
-                confirm(proc, host, files[0])
+                check_production_target(proc, host, files[0])
             proc.stdin.write(json.dumps(manifest).encode() + b"\n")
             for data in files:
                 proc.stdin.write(data)

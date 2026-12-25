@@ -152,7 +152,7 @@ class Deployment(unittest.TestCase):
         self.assertIn("https://nas.example:9443", self.log.getvalue())
         with self.assertRaisesRegex(RuntimeError, "清单"):
             guest.deploy(self.stage, io.BytesIO())
-        with self.assertRaisesRegex(RuntimeError, "确认期间"):
+        with self.assertRaisesRegex(RuntimeError, "预检后安装状态变化"):
             guest.deploy(self.stage, io.BytesIO(), True)
         self.assertEqual(guest.production_mode(old, False), (True, "manage"))
         with patch.object(guest, "check_observation_http"):
@@ -162,6 +162,15 @@ class Deployment(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "开关"):
             guest.deploy(self.stage, io.BytesIO(), True, old)
         guest.ctl.assert_not_called()
+
+    def test_production_backup_directory(self):
+        with patch("time.strftime", return_value="qishu.20261218-090807"):
+            first = guest.backup_directory(True)
+            self.assertEqual(first, self.root / "backup/qishu.20261218-090807")
+            self.assertEqual(first.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(guest.backup_directory(True), first.with_name(first.name + ".1"))
+            self.assertTrue(first.is_dir())
+            guest.trusted.assert_called_with(first.parent, directory=True)
 
     def test_production_switch_and_upgrade(self):
         marker = guest.PANEL.parent / "observe"
@@ -179,7 +188,7 @@ class Deployment(unittest.TestCase):
         with patch.object(guest, "check_observation_http") as probe:
             guest.deploy(self.stage, io.BytesIO(), True, old, True, guest.observation_identity())
             self.assertFalse(marker.exists())
-            self.assertTrue(list(self.root.glob("qishu.*/observe")))
+            self.assertTrue(list(self.root.glob("backup/qishu.*/observe")))
             current = json.loads(guest.MARK.read_text())
             self.assertTrue(current["management"])
             guest.deploy(self.stage, io.BytesIO(), True, current, True)
@@ -209,14 +218,13 @@ class Deployment(unittest.TestCase):
                     self.assertEqual("ConditionPathExists=/etc/qishu/observe" in
                                      (self.stage / unit).read_text(), production and not manage)
 
-    def test_production_confirmation(self):
+    def test_production_preflight(self):
         channel = Mock()
         binary = b"\x7fELF\x02\x01" + bytes(12) + b">\x00"
-        for ready, reply in [(b"READY arm64 fresh", "nas.example"),
-                             (b"READY amd64 upgrade", "yes"), (b"", "nas.example")]:
+        for ready in (b"READY arm64 fresh", b"READY amd64 unknown", b""):
             channel.stdout = io.BytesIO(ready)
-            with patch("builtins.input", return_value=reply), self.assertRaises(SystemExit):
-                send.confirm(channel, "nas.example", binary)
+            with self.assertRaises(SystemExit):
+                send.check_production_target(channel, "nas.example", binary)
         channel.stdin.write.assert_not_called()
 
     def test_production_transport(self):
@@ -229,7 +237,7 @@ class Deployment(unittest.TestCase):
         with patch.dict(os.environ, CI=""), patch("subprocess.Popen") as ssh, \
                 patch.multiple(send, PROD_PASSWORD=password, FILES=files), \
                 patch.object(send, "Path", side_effect=lambda name: self.root if name == "local" else Path(name)), \
-                patch("subprocess.run") as run, patch("builtins.input", return_value="nas.example"), \
+                patch("subprocess.run") as run, patch("builtins.input", side_effect=AssertionError), \
                 patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True):
             ssh.return_value.__enter__.return_value = channel
             send.deploy("root@nas.example", True)

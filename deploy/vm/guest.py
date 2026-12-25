@@ -223,8 +223,27 @@ def stop():
         require(prop(unit, "ActiveState") == "inactive", "服务未停稳")
 
 
-def backup(old, production=False):
-    dest = Path(tempfile.mkdtemp(prefix="qishu.", dir=MARK.parent))
+def backup_directory(production):
+    if not production:
+        return Path(tempfile.mkdtemp(prefix="qishu.", dir=MARK.parent))
+    parent = MARK.parent / "backup"
+    parent.mkdir(mode=0o700, exist_ok=True)
+    trusted(parent, directory=True)
+    name = time.strftime("qishu.%Y%m%d-%H%M%S")
+    # 同秒重试或时钟回拨时保留已有备份。
+    for index in range(1000):
+        dest = parent / (name if not index else f"{name}.{index}")
+        try:
+            dest.mkdir(mode=0o700)
+            return dest
+        except FileExistsError:
+            continue
+    raise RuntimeError("备份目录重名过多")
+
+
+def backup(old, production):
+    dest = backup_directory(production)
+    stop()
     print(f"备份目录 {dest}", file=sys.stderr)
     require(snapshot(production, old.get("management", False)) == old, "停服期间资源发生变化")
     # 程序和状态目录同名，沿用手动部署的备份布局。
@@ -318,13 +337,12 @@ def activate(production=False, manage=False):
 def deploy(stage, stream, production=False, expected=None, manage=False, marker_id=None):
     old = preflight(production)
     if production:
-        require(expected == old, "确认期间安装状态变化")
+        require(expected == old, "预检后安装状态变化")
     previous = bool(old and old.get("management"))
     require(not production or old or manage, "首次安装须为管理模式")
     require(not previous or manage, "禁止隐式切换管理模式")
     password = None
     if old:
-        stop()
         saved = backup(old, production)
     else:
         print("FRESH", flush=True)
@@ -346,7 +364,7 @@ def deploy(stage, stream, production=False, expected=None, manage=False, marker_
         ctl("daemon-reload")
         verify_units()
         if old and manage and not previous:
-            # 停服、备份、单元替换均成功后，最后移除确认前核对的开关。
+            # 停服、备份、单元替换均成功后，最后移除预检时核对的开关。
             marker = PANEL.parent / "observe"
             verify_observation()
             require(observation_identity() == marker_id and digest(marker) == digest(saved[marker]),
@@ -418,8 +436,8 @@ def main():
             marker_id = observation_identity()
         arch = run("dpkg", "--print-architecture")
         print("READY", arch, action, flush=True)
-        # 确认前不在远端创建临时文件。
-        require(sys.stdin.buffer.peek(1), "未确认部署")
+        # 收到产物前不在远端创建临时文件。
+        require(sys.stdin.buffer.peek(1), "未收到部署产物")
     with tempfile.TemporaryDirectory(dir=MARK.parent) as tmp:
         stage = Path(tmp)
         receive(stage, sys.stdin.buffer, production, manage)
